@@ -19,6 +19,19 @@ import uuid
 from pathlib import Path
 
 from src.vine_parse.csv_manager import CSVManager
+from src.vine_parse import csv_contract as C
+
+def _csv_contract_problem(run_path: Path) -> str | None:
+    """Why a run's CSV files may not match this report, or None."""
+    manifest_path = run_path / "csv-files" / "parse-manifest.json"
+    if not manifest_path.is_file():
+        return None
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return "the parse manifest is unreadable"
+    return C.check_manifest(manifest if isinstance(manifest, dict) else {})
+
 
 try:
     import fcntl
@@ -111,7 +124,7 @@ class RunCatalog:
         candidate = (self.root / run_id).resolve()
         if candidate.parent != self.root or not candidate.is_dir():
             raise RunStoreError("run_not_found", f"run '{run_id}' was not found", 404)
-        if not (candidate / "csv-files" / "metadata.csv").is_file():
+        if not (candidate / "csv-files" / C.METADATA).is_file():
             raise RunStoreError("run_data_unavailable", "run has no report data", 422)
         return candidate
 
@@ -121,7 +134,7 @@ class RunCatalog:
         return sorted(
             path.name
             for path in self.root.iterdir()
-            if path.is_dir() and (path / "csv-files" / "metadata.csv").is_file()
+            if path.is_dir() and (path / "csv-files" / C.METADATA).is_file()
         )
 
 
@@ -265,6 +278,7 @@ class SnapshotStore:
                 "snapshot_bytes": sum(item["size_bytes"] or 0 for item in snapshots),
                 "data_quality": quality,
                 "parser_contract_version": parser_contract_version,
+                "csv_contract_problem": _csv_contract_problem(run_path),
                 "snapshots": sorted(
                     snapshots, key=lambda item: item["last_access_unix"], reverse=True
                 ),

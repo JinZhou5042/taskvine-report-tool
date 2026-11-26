@@ -11,6 +11,7 @@ from pathlib import Path
 from src.vine_parse.metric_facts import METRIC_SEMANTICS_VERSION
 from src.vine_report.metric_registry import metric_spec
 from src.vine_report.temporal_series import normalize_temporal_points, time_context
+from src.vine_parse import csv_contract as C
 
 
 def _definition(metric_id):
@@ -40,7 +41,7 @@ def _number(value):
 
 
 def _contracts(csv_dir: Path):
-    path = csv_dir / "metric_contracts.csv"
+    path = csv_dir / C.METRIC_CONTRACTS
     if not path.is_file():
         return {}
     with path.open(newline="", encoding="utf-8", errors="replace") as handle:

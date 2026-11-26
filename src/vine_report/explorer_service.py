@@ -7,6 +7,7 @@ import math
 from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
+from src.vine_parse import csv_contract as C
 
 
 TASK_RECORDS = {"successful_tasks", "unsuccessful_tasks"}
@@ -62,7 +63,7 @@ def file_records(csv_dir_value: str) -> tuple[dict, ...]:
             "source_workers": set(),
         })
 
-    for row in _rows(csv_dir, "file_sizes.csv"):
+    for row in _rows(csv_dir, C.FILE_SIZES):
         name = row.get("file_name", "").strip()
         if not name:
             continue
@@ -72,15 +73,15 @@ def file_records(csv_dir_value: str) -> tuple[dict, ...]:
         item["size_bytes"] = size_kb * 1024 if size_kb is not None else None
 
     for filename, field, target in (
-        ("file_retention_time.csv", "retention_time", "retention_seconds"),
-        ("file_concurrent_replicas.csv", "max_simul_replicas", "max_replicas"),
+        (C.FILE_RETENTION_TIME, "retention_time", "retention_seconds"),
+        (C.FILE_CONCURRENT_REPLICAS, "max_simul_replicas", "max_replicas"),
     ):
         for row in _rows(csv_dir, filename):
             name = row.get("file_name", "").strip()
             if name:
                 file(name)[target] = _number(row.get(field), int if target == "max_replicas" else float)
 
-    for row in _rows(csv_dir, "file_replica_activation_intervals.csv"):
+    for row in _rows(csv_dir, C.FILE_REPLICA_ACTIVATION_INTERVALS):
         name = row.get("filename", "").strip()
         if not name:
             continue
@@ -90,7 +91,7 @@ def file_records(csv_dir_value: str) -> tuple[dict, ...]:
         if worker:
             item["source_workers"].add(worker)
 
-    for row in _rows(csv_dir, "task_execution_details.csv"):
+    for row in _rows(csv_dir, C.TASK_EXECUTION_DETAILS):
         if row.get("record_type") not in TASK_RECORDS:
             continue
         task_id = _number(row.get("task_id"), int)
@@ -139,7 +140,7 @@ def worker_records(csv_dir_value: str) -> tuple[dict, ...]:
             "peak_cache_bytes": 0.0,
         })
 
-    for row in _rows(csv_dir, "worker_lifetime.csv"):
+    for row in _rows(csv_dir, C.WORKER_LIFETIME):
         endpoint = _worker_endpoint(row.get("Worker IP Port"))
         if not endpoint:
             continue
@@ -150,7 +151,7 @@ def worker_records(csv_dir_value: str) -> tuple[dict, ...]:
         if worker_id is not None:
             endpoint_by_id[worker_id] = endpoint
 
-    for row in _rows(csv_dir, "task_execution_details.csv"):
+    for row in _rows(csv_dir, C.TASK_EXECUTION_DETAILS):
         if row.get("record_type") not in TASK_RECORDS:
             continue
         worker_id = _number(row.get("worker_id"), int)
@@ -175,7 +176,7 @@ def worker_records(csv_dir_value: str) -> tuple[dict, ...]:
             item["categories"].add(category)
 
     # Parser output is chronological, so occupancy can be accumulated in one pass.
-    for row in _rows(csv_dir, "metric_worker_cache_occupancy.csv"):
+    for row in _rows(csv_dir, C.METRIC_WORKER_CACHE_OCCUPANCY):
         endpoint = _worker_endpoint(row.get("worker_id"))
         if not endpoint:
             continue

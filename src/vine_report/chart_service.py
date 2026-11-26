@@ -16,6 +16,7 @@ import polars as pl
 
 from .metric_registry import MetricSpec, metric_spec
 from .temporal_series import normalize_temporal_points, time_context
+from src.vine_parse import csv_contract as C
 
 
 class ChartQueryError(ValueError):
@@ -68,7 +69,7 @@ def normalize_query(args, default_max_points=1000) -> dict:
 
 
 def _contract(csv_dir: Path, spec: MetricSpec) -> dict:
-    path = csv_dir / "metric_contracts.csv"
+    path = csv_dir / C.METRIC_CONTRACTS
     accepted = {spec.id}
     if spec.id == "worker-storage-consumption":
         accepted.add("worker-cache-occupancy")
@@ -471,7 +472,7 @@ def _build_standard(csv_dir: Path, spec: MetricSpec, query: dict):
 
 
 def _legacy_cache_series(csv_dir: Path, query: dict):
-    frame = _read(csv_dir / "worker_storage_consumption.csv")
+    frame = _read(csv_dir / C.WORKER_STORAGE_CONSUMPTION)
     columns = [name for name in frame.columns if name not in {"time", "workflow_completion_percentage"}]
     selected = set(query["series"])
     if selected:
@@ -502,7 +503,7 @@ def _legacy_cache_series(csv_dir: Path, query: dict):
 
 
 def _build_cache_occupancy(csv_dir: Path, query: dict):
-    path = csv_dir / "metric_worker_cache_occupancy.csv"
+    path = csv_dir / C.METRIC_WORKER_CACHE_OCCUPANCY
     if not path.is_file():
         return _legacy_cache_series(csv_dir, query)
     frame = _read(path)

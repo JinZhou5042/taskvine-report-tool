@@ -1277,8 +1277,50 @@ class DataParser:
                 runs.append((int(number), int(match.group(1))))
         return runs
 
-    def _clean_debug_file(self, keep_from_line=None):
-        """Write debug.cleaned with the last Manager run of a debug log that holds several.
+    def _transactions_manager_start(self):
+        """(pid, epoch seconds) of the last MANAGER START in the transactions log, or None.
+
+        The transactions consumers (reconciliation, result application) use
+        the records after the last START, so that is the run to match.
+        """
+        path = Path(self.vine_logs_dir) / "transactions"
+        if not path.is_file():
+            return None
+        found = None
+        for record in LegacyTransactionSource(str(path)).records():
+            if record.error or record.entity != "MANAGER":
+                continue
+            fields = record.payload.split()
+            if len(fields) >= 2 and fields[1] == "START":
+                try:
+                    pid = int(fields[0])
+                except ValueError:
+                    continue
+                epoch = record.timestamp_us / 1e6 if record.timestamp_us is not None else None
+                found = (pid, epoch)
+        return found
+
+    def _run_prelude_start(self, start_line, pid):
+        """First line of the startup records the process logs right before its start."""
+        keep_from = start_line
+        preceding = []
+        with open(self.debug, 'rb') as handle:
+            for i, raw in enumerate(handle, 1):
+                if i >= start_line:
+                    break
+                if i >= start_line - 8:
+                    preceding.append(raw.decode("utf-8", errors="ignore"))
+        for text in reversed(preceding):
+            match = RECORD_PID_RE.match(text)
+            if not match or int(match.group(1)) != pid or not any(
+                marker in text for marker in STARTUP_PRELUDE_MARKERS
+            ):
+                break
+            keep_from -= 1
+        return keep_from
+
+    def _clean_debug_file(self, keep_from_line=None, keep_before_line=None):
+        """Write debug.cleaned with one Manager run of a debug log that holds several.
 
         A run starts at its "vine: manager start" record, or at the "tcp:
         listening on port" record the same process logs right before it.  Logs
@@ -1299,44 +1341,48 @@ class DataParser:
         debug_cleaned = os.path.join(self.vine_logs_dir, 'debug.cleaned')
         with open(self.debug, 'rb') as input_file, open(debug_cleaned, 'wb') as output_file:
             for i, line in enumerate(input_file, 1):
+                if keep_before_line is not None and i >= keep_before_line:
+                    break
                 if i >= keep_from_line:
                     output_file.write(line)
         return debug_cleaned
 
     def _select_manager_run(self):
-        """Keep only the last Manager run of the debug log; return the file to parse.
+        """Keep only one Manager run of the debug log; return the file to parse.
 
         Several runs appended to one debug log would otherwise merge.  The
-        last run is the one the transactions log's last MANAGER START names
-        (the timezone inference uses the same choice).
+        kept run is the one whose pid matches the transactions log's last
+        MANAGER START (the run the reconciliation compares against); when
+        several debug runs share that pid the last of them is kept.  Without
+        a transactions log or a pid match, the last run is kept.
         """
         runs = self._find_manager_runs(self.debug)
         if not runs:
             return None
-        start_line, pid = runs[-1]
+        index = len(runs) - 1
+        selection = "last"
+        target = self._transactions_manager_start() if len(runs) > 1 else None
+        if target is not None:
+            matches = [i for i, (_, pid) in enumerate(runs) if pid == target[0]]
+            if matches:
+                index = matches[-1]
+                selection = "transactions_pid"
+        start_line, pid = runs[index]
         self.manager_pid = pid
         if len(runs) == 1:
             return None
-        print(f"Found {len(runs)} manager runs in the debug file, only keeping the last one (pid {pid})")
+        print(f"Found {len(runs)} manager runs in the debug file, keeping run {index + 1} (pid {pid}, by {selection})")
         self.diagnostics.data["manager_runs_in_debug"] = len(runs)
+        self.diagnostics.data["manager_run_selection"] = {"index": index, "pid": pid, "method": selection}
         # Include the startup records the same process logs right before the
-        # start ("tcp: listening on port", "manager timezone at startup").
-        keep_from = start_line
-        preceding = []
-        with open(self.debug, 'rb') as handle:
-            for i, raw in enumerate(handle, 1):
-                if i >= start_line:
-                    break
-                if i >= start_line - 8:
-                    preceding.append(raw.decode("utf-8", errors="ignore"))
-        for text in reversed(preceding):
-            match = RECORD_PID_RE.match(text)
-            if not match or int(match.group(1)) != pid or not any(
-                marker in text for marker in STARTUP_PRELUDE_MARKERS
-            ):
-                break
-            keep_from -= 1
-        return self._clean_debug_file(keep_from)
+        # start ("tcp: listening on port", "manager timezone at startup"), and
+        # stop before the next run's own startup records.
+        keep_from = self._run_prelude_start(start_line, pid)
+        keep_before = None
+        if index + 1 < len(runs):
+            next_line, next_pid = runs[index + 1]
+            keep_before = self._run_prelude_start(next_line, next_pid)
+        return self._clean_debug_file(keep_from, keep_before)
 
     def _match_sending_task_to_worker_entry(self, task, when_running, is_library_task):
         if task.worker_entry is not None:

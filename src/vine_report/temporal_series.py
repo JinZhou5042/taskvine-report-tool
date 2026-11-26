@@ -8,6 +8,7 @@ import math
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
+from src.vine_parse import csv_contract as C
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +29,7 @@ def _finite(value):
 
 
 def _metadata(csv_dir: Path) -> dict:
-    path = csv_dir / "metadata.csv"
+    path = csv_dir / C.METADATA
     if not path.is_file():
         return {}
     with path.open(newline="", encoding="utf-8", errors="replace") as handle:
@@ -43,7 +44,7 @@ def _metadata(csv_dir: Path) -> dict:
 
 
 def _debug_domain(csv_dir: Path) -> tuple[float, float] | None:
-    path = csv_dir / "time_domain.csv"
+    path = csv_dir / C.TIME_DOMAIN
     if not path.is_file():
         return None
     with path.open(newline="", encoding="utf-8", errors="replace") as handle:

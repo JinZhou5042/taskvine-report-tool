@@ -64,10 +64,12 @@ class ParserRobustnessTest(unittest.TestCase):
     def tearDown(self):
         self.tempdir.cleanup()
 
-    def parse(self, debug_text, name="run"):
+    def parse(self, debug_text, name="run", transactions_text=None):
         run = self.root / name
         (run / "vine-logs").mkdir(parents=True)
         (run / "vine-logs" / "debug").write_text(debug_text, encoding="utf-8")
+        if transactions_text is not None:
+            (run / "vine-logs" / "transactions").write_text(transactions_text, encoding="utf-8")
         parser = DataParser(str(run))
         parser.parse_logs()
         return parser
@@ -154,6 +156,29 @@ class ParserRobustnessTest(unittest.TestCase):
         self.assertEqual(parser.manager_pid, 200)
         self.assertEqual(parser.manager.time_start, 1787140800.0)
         self.assertEqual(parser.diagnostics.data["manager_runs_in_debug"], 2)
+
+    def test_manager_run_matching_the_transactions_start_is_parsed(self):
+        first = run_head(pid=100, clock="11:00:00.00") + task_lifecycle(task_id=7, pid=100)
+        second = run_head(pid=200, clock="12:00:00.00") + task_lifecycle(task_id=1, pid=200)
+        transactions = (
+            "# time manager_pid MANAGER manager_pid START|END time_from_origin\n"
+            "1787137200000000 100 MANAGER 100 START 0\n"
+        )
+        parser = self.parse(first + second, transactions_text=transactions)
+        self.assertEqual(sorted(parser.tasks), [(7, 1)])
+        self.assertEqual(parser.manager_pid, 100)
+        self.assertEqual(parser.manager.time_start, 1787137200.0)
+        selection = parser.diagnostics.data["manager_run_selection"]
+        self.assertEqual((selection["index"], selection["method"]), (0, "transactions_pid"))
+
+    def test_unmatched_transactions_start_falls_back_to_the_last_run(self):
+        first = run_head(pid=100, clock="11:00:00.00") + task_lifecycle(task_id=7, pid=100)
+        second = run_head(pid=200, clock="12:00:00.00") + task_lifecycle(task_id=1, pid=200)
+        transactions = "1787140800000000 999 MANAGER 999 START 0\n"
+        parser = self.parse(first + second, name="nomatch", transactions_text=transactions)
+        self.assertEqual(sorted(parser.tasks), [(1, 1)])
+        self.assertEqual(parser.manager_pid, 200)
+        self.assertEqual(parser.diagnostics.data["manager_run_selection"]["method"], "last")
 
     def test_time_bounds_ignore_other_processes_and_pre_start_local_time(self):
         text = (

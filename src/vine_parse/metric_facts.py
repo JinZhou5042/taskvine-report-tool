@@ -16,13 +16,14 @@ import re
 from collections import Counter, defaultdict
 from pathlib import Path
 
+from . import csv_contract as C
 from .diagnostics import sha256_file
 from .file_info import UnindexedTransferEvent
 from .sources import LegacyTransactionSource
 
 
 METRIC_SEMANTICS_VERSION = 1
-METRIC_CONTRACT_FILENAME = "metric_contracts.csv"
+METRIC_CONTRACT_FILENAME = C.METRIC_CONTRACTS
 _JSON_OBJECT_RE = re.compile(r"\{[^{}]*\}")
 
 
@@ -382,8 +383,8 @@ class MetricFactBuilder:
             "peak_relative_error",
         ]
         if self.dp is None or not hasattr(self.dp, "files"):
-            _write_csv(self.csv_dir / "metric_worker_cache_occupancy.csv", fields, [])
-            _write_csv(self.csv_dir / "metric_worker_cache_occupancy_quality.csv", quality_fields, [])
+            _write_csv(self.csv_dir / C.METRIC_WORKER_CACHE_OCCUPANCY, fields, [])
+            _write_csv(self.csv_dir / C.METRIC_WORKER_CACHE_OCCUPANCY_QUALITY, quality_fields, [])
             return
 
         try:
@@ -460,7 +461,7 @@ class MetricFactBuilder:
                 inflight_signed[inflight_start][1] += float(size_mb)
                 inflight_signed[end][0] -= float(size_mb)
         events.sort(key=lambda row: (row["time"], row["worker_id"], row["residency_id"], -row["delta_bytes"]))
-        _write_csv(self.csv_dir / "metric_worker_cache_occupancy.csv", fields, events)
+        _write_csv(self.csv_dir / C.METRIC_WORKER_CACHE_OCCUPANCY, fields, events)
 
         coverage = projected / eligible if eligible else 0.0
         performance_samples = 0
@@ -535,7 +536,7 @@ class MetricFactBuilder:
             "peak_relative_error": peak_relative_error,
         }
         _write_csv(
-            self.csv_dir / "metric_worker_cache_occupancy_quality.csv",
+            self.csv_dir / C.METRIC_WORKER_CACHE_OCCUPANCY_QUALITY,
             quality_fields, [quality],
         )
         complete = bool(getattr(self.dp, "manager_end_observed", False))
@@ -564,13 +565,13 @@ class MetricFactBuilder:
         )
 
     def _write_empty_transaction_outputs(self):
-        _write_csv(self.csv_dir / "metric_workflow_pressure.csv", ["time", "queued", "executing", "retrieving"], [])
-        _write_csv(self.csv_dir / "metric_retry_pressure.csv", ["time", "bucket_seconds", "first_attempts", "retries", "first_attempt_rate_per_second", "retry_rate_per_second"], [])
-        _write_csv(self.csv_dir / "metric_task_throughput.csv", ["time", "bucket_seconds", "successful", "failed", "success_rate_per_second", "failure_rate_per_second"], [])
-        _write_csv(self.csv_dir / "metric_task_latency.csv", ["task_id", "attempt", "category", "outcome", "queue_seconds", "execution_seconds", "retrieval_seconds"], [])
-        _write_csv(self.csv_dir / "metric_failure_timeline.csv", ["time", "status", "count"], [])
-        _write_csv(self.csv_dir / "metric_worker_churn.csv", ["time", "bucket_seconds", "reason", "count", "events_per_second"], [])
-        _write_csv(self.csv_dir / "metric_transfer_throughput.csv", ["time", "bucket_seconds", "input_bytes", "output_bytes", "input_bytes_per_second", "output_bytes_per_second"], [])
+        _write_csv(self.csv_dir / C.METRIC_WORKFLOW_PRESSURE, ["time", "queued", "executing", "retrieving"], [])
+        _write_csv(self.csv_dir / C.METRIC_RETRY_PRESSURE, ["time", "bucket_seconds", "first_attempts", "retries", "first_attempt_rate_per_second", "retry_rate_per_second"], [])
+        _write_csv(self.csv_dir / C.METRIC_TASK_THROUGHPUT, ["time", "bucket_seconds", "successful", "failed", "success_rate_per_second", "failure_rate_per_second"], [])
+        _write_csv(self.csv_dir / C.METRIC_TASK_LATENCY, ["task_id", "attempt", "category", "outcome", "queue_seconds", "execution_seconds", "retrieval_seconds"], [])
+        _write_csv(self.csv_dir / C.METRIC_FAILURE_TIMELINE, ["time", "status", "count"], [])
+        _write_csv(self.csv_dir / C.METRIC_WORKER_CHURN, ["time", "bucket_seconds", "reason", "count", "events_per_second"], [])
+        _write_csv(self.csv_dir / C.METRIC_TRANSFER_THROUGHPUT, ["time", "bucket_seconds", "input_bytes", "output_bytes", "input_bytes_per_second", "output_bytes_per_second"], [])
 
     def _build_transaction_metrics(self, records):
         starts = []
@@ -739,8 +740,8 @@ class MetricFactBuilder:
             row["failed"] = int(row["failed"])
             row["success_rate_per_second"] = row["successful"] / row["bucket_seconds"]
             row["failure_rate_per_second"] = row["failed"] / row["bucket_seconds"]
-        _write_csv(self.csv_dir / "metric_task_throughput.csv", ["time", "bucket_seconds", "successful", "failed", "success_rate_per_second", "failure_rate_per_second"], throughput_rows)
-        _write_csv(self.csv_dir / "metric_task_latency.csv", ["task_id", "attempt", "category", "outcome", "queue_seconds", "execution_seconds", "retrieval_seconds"], latency_rows)
+        _write_csv(self.csv_dir / C.METRIC_TASK_THROUGHPUT, ["time", "bucket_seconds", "successful", "failed", "success_rate_per_second", "failure_rate_per_second"], throughput_rows)
+        _write_csv(self.csv_dir / C.METRIC_TASK_LATENCY, ["task_id", "attempt", "category", "outcome", "queue_seconds", "execution_seconds", "retrieval_seconds"], latency_rows)
 
         failure_buckets = defaultdict(Counter)
         width = max(1.0, math.ceil(max(0.0, end_epoch - start_epoch) / 400))
@@ -754,11 +755,11 @@ class MetricFactBuilder:
             for index in range(failure_bucket_count)
             for status in failure_statuses
         ]
-        _write_csv(self.csv_dir / "metric_failure_timeline.csv", ["time", "status", "count"], failure_rows)
+        _write_csv(self.csv_dir / C.METRIC_FAILURE_TIMELINE, ["time", "status", "count"], failure_rows)
 
         churn_rows = _worker_event_rows(worker_events, start_epoch, end_epoch)
         _write_csv(
-            self.csv_dir / "metric_worker_churn.csv",
+            self.csv_dir / C.METRIC_WORKER_CHURN,
             ["time", "bucket_seconds", "reason", "count", "events_per_second"], churn_rows,
         )
 
@@ -777,7 +778,7 @@ class MetricFactBuilder:
         for row in transfer_rows:
             row["input_bytes_per_second"] = row["input_bytes"] / row["bucket_seconds"]
             row["output_bytes_per_second"] = row["output_bytes"] / row["bucket_seconds"]
-        _write_csv(self.csv_dir / "metric_transfer_throughput.csv", ["time", "bucket_seconds", "input_bytes", "output_bytes", "input_bytes_per_second", "output_bytes_per_second"], transfer_rows)
+        _write_csv(self.csv_dir / C.METRIC_TRANSFER_THROUGHPUT, ["time", "bucket_seconds", "input_bytes", "output_bytes", "input_bytes_per_second", "output_bytes_per_second"], transfer_rows)
 
         total_attempts = len(app_attempts)
         # A run without task attempts has nothing left unclassified.
@@ -802,11 +803,11 @@ class MetricFactBuilder:
             )
         workflow_rows, workflow_observed = _workflow_pressure_rows(app_attempts, start_epoch, end_epoch)
         _write_csv(
-            self.csv_dir / "metric_workflow_pressure.csv",
+            self.csv_dir / C.METRIC_WORKFLOW_PRESSURE,
             ["time", "queued", "executing", "retrieving"], workflow_rows,
         )
         _write_csv(
-            self.csv_dir / "metric_retry_pressure.csv",
+            self.csv_dir / C.METRIC_RETRY_PRESSURE,
             ["time", "bucket_seconds", "first_attempts", "retries", "first_attempt_rate_per_second", "retry_rate_per_second"],
             _retry_pressure_rows(app_attempts, start_epoch, end_epoch),
         )
@@ -890,7 +891,7 @@ class MetricFactBuilder:
     def _build_capacity(self, rows, start_epoch):
         fields = ["time", "active_workers", "tasks_running", "total_cores", "committed_cores", "core_occupancy_ratio"]
         if not rows:
-            _write_csv(self.csv_dir / "metric_worker_capacity.csv", fields, [])
+            _write_csv(self.csv_dir / C.METRIC_WORKER_CAPACITY, fields, [])
             reason = "Performance source file has no usable samples."
             self._contract(
                 "worker-capacity", "UNAVAILABLE", "performance", 0, "cores",
@@ -929,7 +930,7 @@ class MetricFactBuilder:
             for key in ("active_workers", "tasks_running", "total_cores", "committed_cores"):
                 selected.add(max(range(len(output)), key=lambda index: output[index][key] or 0))
             output = [output[index] for index in sorted(selected)]
-        _write_csv(self.csv_dir / "metric_worker_capacity.csv", fields, output)
+        _write_csv(self.csv_dir / C.METRIC_WORKER_CAPACITY, fields, output)
 
         transfer_ok = True
         churn_ok = True

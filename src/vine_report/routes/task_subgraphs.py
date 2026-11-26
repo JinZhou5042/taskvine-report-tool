@@ -9,6 +9,7 @@ from src.utils import *
 import re
 import polars as pl
 import time
+from src.vine_parse import csv_contract as C
 
 
 def create_response(legend=None, subgraph_id=0, num_task_tries=0, svg_content='', error=None, status_code=200):
@@ -444,7 +445,7 @@ def get_task_subgraphs(args):
         if not csv_dir:
             return create_response(error='CSV directory not configured', status_code=500)
 
-        df_subgraphs = read_csv_frame(os.path.join(csv_dir, 'task_subgraphs.csv'))
+        df_subgraphs = read_csv_frame(os.path.join(csv_dir, C.TASK_SUBGRAPHS))
         
         # handle filename search when subgraph_id=0 and filename is provided
         if subgraph_id == 0 and filename:

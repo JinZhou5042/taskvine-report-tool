@@ -1,4 +1,5 @@
 from .data_parser import DataParser
+from . import csv_contract as C
 from collections import defaultdict
 from src.utils import *
 
@@ -92,34 +93,34 @@ class CSVManager:
         # csv files
         self.csv_files_dir = os.path.join(self.runtime_template, 'csv-files')
         ensure_dir(self.csv_files_dir, replace=False)
-        self.csv_file_time_domain = os.path.join(self.csv_files_dir, 'time_domain.csv')
-        self.csv_file_file_concurrent_replicas = os.path.join(self.csv_files_dir, 'file_concurrent_replicas.csv')
-        self.csv_file_metadata = os.path.join(self.csv_files_dir, 'metadata.csv')
-        self.csv_file_file_created_size = os.path.join(self.csv_files_dir, 'file_created_size.csv')
-        self.csv_file_file_transferred_size = os.path.join(self.csv_files_dir, 'file_transferred_size.csv')
-        self.csv_file_worker_concurrency = os.path.join(self.csv_files_dir, 'worker_concurrency.csv')
-        self.csv_file_retention_time = os.path.join(self.csv_files_dir, 'file_retention_time.csv')
-        self.csv_file_task_execution_time = os.path.join(self.csv_files_dir, 'task_execution_time.csv')
-        self.csv_file_task_response_time = os.path.join(self.csv_files_dir, 'task_response_time.csv')
-        self.csv_file_task_concurrency = os.path.join(self.csv_files_dir, 'task_concurrency.csv')
-        self.csv_file_task_concurrency_recovery_only = os.path.join(self.csv_files_dir, 'task_concurrency_recovery_only.csv')
-        self.csv_file_task_retrieval_time = os.path.join(self.csv_files_dir, 'task_retrieval_time.csv')
-        self.csv_file_task_dependencies = os.path.join(self.csv_files_dir, 'task_dependencies.csv')
-        self.csv_file_task_dependents = os.path.join(self.csv_files_dir, 'task_dependents.csv')
-        self.csv_file_task_completion_percentiles = os.path.join(self.csv_files_dir, 'task_completion_percentiles.csv')
-        self.csv_file_sizes = os.path.join(self.csv_files_dir, 'file_sizes.csv')
-        self.csv_file_worker_lifetime = os.path.join(self.csv_files_dir, 'worker_lifetime.csv')
-        self.csv_file_worker_executing_tasks = os.path.join(self.csv_files_dir, 'worker_executing_tasks.csv')
-        self.csv_file_worker_waiting_retrieval_tasks = os.path.join(self.csv_files_dir, 'worker_waiting_retrieval_tasks.csv')
-        self.csv_file_worker_incoming_transfers = os.path.join(self.csv_files_dir, 'worker_incoming_transfers.csv')
-        self.csv_file_worker_outgoing_transfers = os.path.join(self.csv_files_dir, 'worker_outgoing_transfers.csv')
-        self.csv_file_worker_storage_consumption = os.path.join(self.csv_files_dir, 'worker_storage_consumption.csv')
-        self.csv_file_worker_storage_consumption_percentage = os.path.join(self.csv_files_dir, 'worker_storage_consumption_percentage.csv')
-        self.csv_file_cache_residency = os.path.join(self.csv_files_dir, 'cache_residency.csv')
-        self.parquet_file_cache_residency = os.path.join(self.csv_files_dir, 'cache_residency.parquet')
-        self.csv_file_task_subgraphs = os.path.join(self.csv_files_dir, 'task_subgraphs.csv')
-        self.csv_file_task_execution_details = os.path.join(self.csv_files_dir, 'task_execution_details.csv')
-        self.csv_file_file_replica_activation_intervals = os.path.join(self.csv_files_dir, 'file_replica_activation_intervals.csv')
+        self.csv_file_time_domain = os.path.join(self.csv_files_dir, C.TIME_DOMAIN)
+        self.csv_file_file_concurrent_replicas = os.path.join(self.csv_files_dir, C.FILE_CONCURRENT_REPLICAS)
+        self.csv_file_metadata = os.path.join(self.csv_files_dir, C.METADATA)
+        self.csv_file_file_created_size = os.path.join(self.csv_files_dir, C.FILE_CREATED_SIZE)
+        self.csv_file_file_transferred_size = os.path.join(self.csv_files_dir, C.FILE_TRANSFERRED_SIZE)
+        self.csv_file_worker_concurrency = os.path.join(self.csv_files_dir, C.WORKER_CONCURRENCY)
+        self.csv_file_retention_time = os.path.join(self.csv_files_dir, C.FILE_RETENTION_TIME)
+        self.csv_file_task_execution_time = os.path.join(self.csv_files_dir, C.TASK_EXECUTION_TIME)
+        self.csv_file_task_response_time = os.path.join(self.csv_files_dir, C.TASK_RESPONSE_TIME)
+        self.csv_file_task_concurrency = os.path.join(self.csv_files_dir, C.TASK_CONCURRENCY)
+        self.csv_file_task_concurrency_recovery_only = os.path.join(self.csv_files_dir, C.TASK_CONCURRENCY_RECOVERY_ONLY)
+        self.csv_file_task_retrieval_time = os.path.join(self.csv_files_dir, C.TASK_RETRIEVAL_TIME)
+        self.csv_file_task_dependencies = os.path.join(self.csv_files_dir, C.TASK_DEPENDENCIES)
+        self.csv_file_task_dependents = os.path.join(self.csv_files_dir, C.TASK_DEPENDENTS)
+        self.csv_file_task_completion_percentiles = os.path.join(self.csv_files_dir, C.TASK_COMPLETION_PERCENTILES)
+        self.csv_file_sizes = os.path.join(self.csv_files_dir, C.FILE_SIZES)
+        self.csv_file_worker_lifetime = os.path.join(self.csv_files_dir, C.WORKER_LIFETIME)
+        self.csv_file_worker_executing_tasks = os.path.join(self.csv_files_dir, C.WORKER_EXECUTING_TASKS)
+        self.csv_file_worker_waiting_retrieval_tasks = os.path.join(self.csv_files_dir, C.WORKER_WAITING_RETRIEVAL_TASKS)
+        self.csv_file_worker_incoming_transfers = os.path.join(self.csv_files_dir, C.WORKER_INCOMING_TRANSFERS)
+        self.csv_file_worker_outgoing_transfers = os.path.join(self.csv_files_dir, C.WORKER_OUTGOING_TRANSFERS)
+        self.csv_file_worker_storage_consumption = os.path.join(self.csv_files_dir, C.WORKER_STORAGE_CONSUMPTION)
+        self.csv_file_worker_storage_consumption_percentage = os.path.join(self.csv_files_dir, C.WORKER_STORAGE_CONSUMPTION_PERCENTAGE)
+        self.csv_file_cache_residency = os.path.join(self.csv_files_dir, C.CACHE_RESIDENCY)
+        self.parquet_file_cache_residency = os.path.join(self.csv_files_dir, C.CACHE_RESIDENCY_PARQUET)
+        self.csv_file_task_subgraphs = os.path.join(self.csv_files_dir, C.TASK_SUBGRAPHS)
+        self.csv_file_task_execution_details = os.path.join(self.csv_files_dir, C.TASK_EXECUTION_DETAILS)
+        self.csv_file_file_replica_activation_intervals = os.path.join(self.csv_files_dir, C.FILE_REPLICA_ACTIVATION_INTERVALS)
 
         # svg files
         self.svg_files_dir = os.path.join(self.runtime_template, 'svg-files')
@@ -189,13 +190,13 @@ class CSVManager:
         """Write completed transfers by class, and every vault checkpoint (vine-graph fork) on its own."""
         import csv
         summary = self.dp.diagnostics.data.get("transfer_summary") or {}
-        with open(os.path.join(self.csv_files_dir, 'transfer_classes.csv'), 'w', newline='') as handle:
+        with open(os.path.join(self.csv_files_dir, C.TRANSFER_CLASSES), 'w', newline='') as handle:
             writer = csv.writer(handle)
             writer.writerow(['transfer_class', 'count', 'bytes'])
             for name, entry in sorted(summary.items()):
                 writer.writerow([name, entry['count'], entry['bytes']])
         checkpoints = getattr(self.dp.manager, 'checkpoints', None) or {}
-        with open(os.path.join(self.csv_files_dir, 'checkpoint_transfers.csv'), 'w', newline='') as handle:
+        with open(os.path.join(self.csv_files_dir, C.CHECKPOINT_TRANSFERS), 'w', newline='') as handle:
             writer = csv.writer(handle)
             writer.writerow(['checkpoint_id', 'file_name', 'source', 'source_worker', 'size_bytes', 'inline',
                              'required', 'urgent', 'connect_back', 'outcome', 'start_time', 'end_time'])

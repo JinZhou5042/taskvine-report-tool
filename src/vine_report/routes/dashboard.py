@@ -12,6 +12,7 @@ from flask import Blueprint, current_app, g, jsonify, request
 import polars as pl
 from src.vine_report.chart_service import cache_occupancy_peak_bytes
 from src.vine_report.explorer_service import file_records, worker_records
+from src.vine_parse import csv_contract as C
 
 
 dashboard_bp = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
@@ -73,7 +74,7 @@ def _coerce(value: str):
 
 def _metadata(csv_dir: Path) -> dict:
     result = {}
-    with (csv_dir / "metadata.csv").open(newline="", encoding="utf-8") as handle:
+    with (csv_dir / C.METADATA).open(newline="", encoding="utf-8") as handle:
         for row in csv.DictReader(handle):
             result[row["key"]] = _coerce(row["value"])
     return result
@@ -125,13 +126,13 @@ def _max_series_value(path: Path, column: str) -> float | None:
 
 def _summary_stamp(csv_dir: Path) -> tuple:
     names = (
-        "metadata.csv", "task_execution_time.csv", "task_response_time.csv",
-        "worker_concurrency.csv", "worker_lifetime.csv",
-        "file_transferred_size.csv", "file_created_size.csv",
-        "worker_storage_consumption.csv",
-        "metric_contracts.csv", "metric_task_latency.csv",
-        "metric_task_throughput.csv", "metric_worker_capacity.csv",
-        "metric_transfer_throughput.csv",
+        C.METADATA, C.TASK_EXECUTION_TIME, C.TASK_RESPONSE_TIME,
+        C.WORKER_CONCURRENCY, C.WORKER_LIFETIME,
+        C.FILE_TRANSFERRED_SIZE, C.FILE_CREATED_SIZE,
+        C.WORKER_STORAGE_CONSUMPTION,
+        C.METRIC_CONTRACTS, C.METRIC_TASK_LATENCY,
+        C.METRIC_TASK_THROUGHPUT, C.METRIC_WORKER_CAPACITY,
+        C.METRIC_TRANSFER_THROUGHPUT,
     )
     csv_stamp = tuple(
         (name, (csv_dir / name).stat().st_mtime_ns if (csv_dir / name).exists() else 0)
@@ -146,7 +147,7 @@ def _summary_stamp(csv_dir: Path) -> tuple:
 
 
 def _metric_contracts(csv_dir: Path) -> dict:
-    path = csv_dir / "metric_contracts.csv"
+    path = csv_dir / C.METRIC_CONTRACTS
     if not path.is_file():
         return {}
     with path.open(newline="", encoding="utf-8", errors="replace") as handle:
@@ -161,7 +162,7 @@ def _validated_metric_summary(csv_dir: Path) -> dict | None:
 
     attempts = []
     task_pass = all(contracts.get(key, {}).get("status") == "PASS" for key in ("task-throughput", "task-latency"))
-    task_path = csv_dir / "metric_task_latency.csv"
+    task_path = csv_dir / C.METRIC_TASK_LATENCY
     if task_pass and task_path.is_file():
         with task_path.open(newline="", encoding="utf-8", errors="replace") as handle:
             for row in csv.DictReader(handle):
@@ -191,8 +192,8 @@ def _validated_metric_summary(csv_dir: Path) -> dict | None:
     busy_failed = sum(
         _number_or_none(row.get("execution_seconds")) or 0 for _, _, row in attempts if row.get("outcome") != "SUCCESS"
     )
-    capacity = csv_dir / "metric_worker_capacity.csv"
-    transfer = csv_dir / "metric_transfer_throughput.csv"
+    capacity = csv_dir / C.METRIC_WORKER_CAPACITY
+    transfer = csv_dir / C.METRIC_TRANSFER_THROUGHPUT
     transfer_pass = contracts.get("transfer-throughput", {}).get("status") == "PASS" and transfer.is_file()
     transferred_bytes = None
     if transfer_pass:
@@ -250,8 +251,8 @@ def _read_steps(path: Path, columns: tuple[str, ...]) -> list[tuple]:
 
 def _scheduler_pressure(csv_dir: Path) -> dict:
     """Time-weighted core occupancy and the share of time tasks queued while cores sat idle."""
-    capacity = _read_steps(csv_dir / "metric_worker_capacity.csv", ("total_cores", "committed_cores"))
-    pressure = _read_steps(csv_dir / "metric_workflow_pressure.csv", ("queued",))
+    capacity = _read_steps(csv_dir / C.METRIC_WORKER_CAPACITY, ("total_cores", "committed_cores"))
+    pressure = _read_steps(csv_dir / C.METRIC_WORKFLOW_PRESSURE, ("queued",))
     if not capacity:
         return {}
     events = sorted({row[0] for row in capacity} | {row[0] for row in pressure})
@@ -279,7 +280,7 @@ def _scheduler_pressure(csv_dir: Path) -> dict:
 
 
 def _worker_loss(csv_dir: Path) -> dict | None:
-    path = csv_dir / "metric_worker_churn.csv"
+    path = csv_dir / C.METRIC_WORKER_CHURN
     if not path.is_file():
         return None
     counts: dict[str, float] = {}
@@ -335,8 +336,16 @@ def _data_quality(run_dir: Path) -> dict:
 
     source = diagnostics.get("source", {})
     compatibility = diagnostics.get("compatibility", {})
+    status = diagnostics.get("status", "UNKNOWN")
+    reasons = list(diagnostics.get("partial_reasons", []))
+    contract = _csv_contract_check(manifest_path)
+    if contract["problem"] is not None:
+        reasons.append(contract["reason"])
+        if status == "PASS":
+            status = "PARTIAL"
     return {
-        "status": diagnostics.get("status", "UNKNOWN"),
+        "status": status,
+        "csv_contract": contract,
         "diagnostics_available": True,
         "manifest_available": manifest_path.is_file(),
         "parser_contract_version": diagnostics.get("parser_contract_version"),
@@ -348,8 +357,27 @@ def _data_quality(run_dir: Path) -> dict:
         "unhandled_lines": source.get("unhandled_lines"),
         "protocol_candidate_unhandled_lines": source.get("protocol_candidate_unhandled_lines"),
         "timezone_evidence": compatibility.get("timezone"),
-        "reasons": diagnostics.get("partial_reasons", []),
+        "reasons": reasons,
     }
+
+
+def _csv_contract_check(manifest_path: Path) -> dict:
+    """Compare the run's CSV contract version with the one this report reads."""
+    result = {"expected": C.CSV_CONTRACT_VERSION, "found": None, "problem": None, "reason": None}
+    if not manifest_path.is_file():
+        return result
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        result.update(problem="the parse manifest is unreadable", reason="parse_manifest_unreadable")
+        return result
+    if not isinstance(manifest, dict):
+        manifest = {}
+    result["found"] = manifest.get(C.MANIFEST_KEY)
+    problem = C.check_manifest(manifest)
+    if problem is not None:
+        result.update(problem=problem, reason="csv_contract_version_mismatch")
+    return result
 
 
 def _finding(
@@ -523,20 +551,20 @@ def _cached_summary(csv_dir_string: str, stamp: tuple, run_id: str) -> dict:
             "unsuccessful": int(meta.get("recovery_unsuccessful") or 0),
         },
         "timing": {
-            "execution": validated["execution"] if validated is not None else _series_stats(csv_dir / "task_execution_time.csv", "Execution Time"),
-            "response": validated["response"] if validated is not None else _series_stats(csv_dir / "task_response_time.csv", "Response Time"),
-            "worker_lifetime": _series_stats(csv_dir / "worker_lifetime.csv", "LifeTime (s)"),
+            "execution": validated["execution"] if validated is not None else _series_stats(csv_dir / C.TASK_EXECUTION_TIME, "Execution Time"),
+            "response": validated["response"] if validated is not None else _series_stats(csv_dir / C.TASK_RESPONSE_TIME, "Response Time"),
+            "worker_lifetime": _series_stats(csv_dir / C.WORKER_LIFETIME, "LifeTime (s)"),
         },
         "peak_active_workers": validated["peak_active_workers"] if validated is not None else _max_series_value(
-            csv_dir / "worker_concurrency.csv", "Active Workers (count)"
+            csv_dir / C.WORKER_CONCURRENCY, "Active Workers (count)"
         ),
         "transferred_mb": validated["transferred_mb"] if validated is not None else _max_series_value(
-            csv_dir / "file_transferred_size.csv", "cumulative_size_mb"
+            csv_dir / C.FILE_TRANSFERRED_SIZE, "cumulative_size_mb"
         ),
         "manager_io_mb": validated["transferred_mb"] if validated is not None else None,
-        "replicated_mb": _max_series_value(csv_dir / "file_transferred_size.csv", "cumulative_size_mb"),
+        "replicated_mb": _max_series_value(csv_dir / C.FILE_TRANSFERRED_SIZE, "cumulative_size_mb"),
         "created_mb": _max_series_value(
-            csv_dir / "file_created_size.csv", "cumulative_size_mb"
+            csv_dir / C.FILE_CREATED_SIZE, "cumulative_size_mb"
         ),
         # Peak cache is shown only when its source passed validation.
         "peak_storage_mb": (
@@ -674,7 +702,7 @@ def tasks():
     if status not in {"all", "successful", "unsuccessful"}:
         raise DashboardAPIError("invalid_parameter", "status is not supported")
     rows = []
-    path = run_dir / "csv-files" / "task_execution_details.csv"
+    path = run_dir / "csv-files" / C.TASK_EXECUTION_DETAILS
     if not path.is_file():
         raise DashboardAPIError("run_data_unavailable", "task details are unavailable", 422)
     try:

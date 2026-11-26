@@ -11,6 +11,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Dict, Optional
 
+from .csv_contract import CSV_CONTRACT_VERSION, MANIFEST_KEY as CSV_MANIFEST_KEY
 from .protocol import PROTOCOL_CANDIDATE_RE
 from .sources import LegacyTransactionSource
 
@@ -478,6 +479,7 @@ def write_parse_manifest(runtime_template: str, diagnostics: Dict) -> Path:
         "schema_version": 1,
         "created_at": utc_now(),
         "parser_contract_version": PARSER_CONTRACT_VERSION,
+        CSV_MANIFEST_KEY: CSV_CONTRACT_VERSION,
         "tool_version": diagnostics.get("tool_version"),
         "status": diagnostics.get("status"),
         "source": {
