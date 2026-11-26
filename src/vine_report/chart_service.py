@@ -363,7 +363,7 @@ def _build_heatmap(csv_dir: Path, spec: MetricSpec, query: dict):
     peak = float(cells.max()) if cells.size else 0.0
     nonzero = cells[cells > 0]
     # Color saturates at a robust peak so one burst does not wash out the rest.
-    color_max = float(np.percentile(nonzero, 99)) if nonzero.size else peak
+    color_max = float(np.percentile(nonzero, 95)) if nonzero.size else peak
     color_max = max(1.0, min(peak, math.ceil(color_max)))
     integral = bool(np.all(np.equal(np.mod(cells, 1), 0)))
     values = [
