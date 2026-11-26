@@ -3,7 +3,7 @@ import { durationAxisSpec } from './time_format.js';
 import { metricContractDetails, metricContractError } from './metric_contract.js';
 import {
     PALETTE, CATEGORICAL, seriesColor, humanLabel, bytesAxisSpec, formatBytes, formatCount,
-    formatDurationShort, compactDuration, niceDomain,
+    formatDurationShort, compactDuration, niceDomain, BYTES_TICK_EXPRESSION,
 } from './chart_kit.js';
 
 const VIEW_LABELS = {
@@ -221,7 +221,7 @@ export class GenericMetricModule extends BaseModule {
             this.setBottomScaleType('symlog');
             xTicks = logBinTicks(edges, unit);
             xExpr = unit === 'seconds' ? `(${compactDuration.toString()})`
-                : unit === 'bytes' ? '(d) => { if (Number(d) === 0) return "0"; const u=[[1125899906842624,"PiB"],[1099511627776,"TiB"],[1073741824,"GiB"],[1048576,"MiB"],[1024,"KiB"],[1,"B"]].find(x => Math.abs(d) >= x[0]) || [1,"B"]; return d3.format("~g")(d/u[0]) + " " + u[1]; }'
+                : unit === 'bytes' ? BYTES_TICK_EXPRESSION
                     : '(d) => d3.format("~s")(d)';
         } else {
             this.setBottomScaleType('linear');

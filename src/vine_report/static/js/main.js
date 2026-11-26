@@ -1,6 +1,8 @@
 import { moduleClasses, enabledModuleConfigs, installMetricCatalog } from './modules/configs.js';
 import { formatDuration } from './modules/time_format.js';
-import { formatDurationShort, formatDurationKPI } from './modules/chart_kit.js';
+import {
+    formatDurationShort, formatDurationKPI, formatNumber, formatPercent, formatBytes, formatBytesFromMB,
+} from './modules/chart_kit.js';
 
 const REQUIRED_SERVER_CAPABILITY = 'source-backed-metrics-v1';
 
@@ -64,35 +66,6 @@ function escapeHTML(value) {
     const element = document.createElement('div');
     element.textContent = value == null ? '' : String(value);
     return element.innerHTML;
-}
-
-function formatNumber(value, digits = 0) {
-    if (value == null || !Number.isFinite(Number(value))) return '—';
-    return new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(Number(value));
-}
-
-function formatPercent(value, digits = 1) {
-    if (value == null || !Number.isFinite(Number(value))) return '—';
-    return `${(Number(value) * 100).toFixed(digits)}%`;
-}
-
-function formatBytesFromMB(mb) {
-    if (mb == null || !Number.isFinite(Number(mb))) return '—';
-    mb = Number(mb);
-    if (mb >= 1024 * 1024) return `${(mb / 1024 / 1024).toPrecision(3).replace(/\.?0+$/, '')} TiB`;
-    if (mb >= 1024) return `${(mb / 1024).toPrecision(3).replace(/\.?0+$/, '')} GiB`;
-    if (mb >= 1) return `${mb.toPrecision(3).replace(/\.?0+$/, '')} MiB`;
-    return `${(mb * 1024).toPrecision(3).replace(/\.?0+$/, '')} KiB`;
-}
-
-function formatBytes(bytes) {
-    if (bytes == null || !Number.isFinite(Number(bytes))) return '—';
-    const units = ['B', 'KiB', 'MiB', 'GiB', 'TiB'];
-    let value = Math.abs(Number(bytes));
-    let index = 0;
-    while (value >= 1024 && index < units.length - 1) { value /= 1024; index += 1; }
-    const sign = Number(bytes) < 0 ? '-' : '';
-    return `${sign}${formatNumber(value, value < 10 ? 2 : 1)} ${units[index]}`;
 }
 
 function beginRequest() {

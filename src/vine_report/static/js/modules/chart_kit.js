@@ -136,11 +136,39 @@ function byteUnit(magnitude) {
 
 /** Format bytes with three significant digits in binary units. */
 export function formatBytes(value, suffix = '') {
+    if (value == null) return '—';
     const number = Number(value);
     if (!Number.isFinite(number)) return '—';
     if (number === 0) return `0 B${suffix}`;
     const unit = byteUnit(Math.abs(number));
     return `${d3.format('.3~g')(number / unit.factor)} ${unit.label}${suffix}`;
+}
+
+/** Self-contained tick label for mixed-unit byte axes (log bins); serializable. */
+function bytesTick(d) {
+    if (Number(d) === 0) return '0';
+    const units = [[2 ** 50, 'PiB'], [2 ** 40, 'TiB'], [2 ** 30, 'GiB'], [2 ** 20, 'MiB'], [2 ** 10, 'KiB'], [1, 'B']];
+    const [factor, label] = units.find(([f]) => Math.abs(d) >= f) || [1, 'B'];
+    return `${d3.format('~g')(d / factor)} ${label}`;
+}
+export const BYTES_TICK_EXPRESSION = `(${bytesTick.toString()})`;
+
+/** Byte count given in MiB (parser outputs sizes in MB = MiB). */
+export function formatBytesFromMB(mb) {
+    if (mb == null || !Number.isFinite(Number(mb))) return '—';
+    return formatBytes(Number(mb) * 2 ** 20);
+}
+
+/** Plain number with thousands separators. */
+export function formatNumber(value, digits = 0) {
+    if (value == null || !Number.isFinite(Number(value))) return '—';
+    return new Intl.NumberFormat('en-US', { maximumFractionDigits: digits }).format(Number(value));
+}
+
+/** Fraction 0..1 as a percentage. */
+export function formatPercent(value, digits = 1) {
+    if (value == null || !Number.isFinite(Number(value))) return '—';
+    return `${(Number(value) * 100).toFixed(digits)}%`;
 }
 
 /**
