@@ -22,6 +22,8 @@ def get_worker_executing_tasks(args):
             'x_tick_formatter': d3_time_formatter(),
             'y_tick_formatter': d3_int_formatter(),
         })
+    except FileNotFoundError:
+        return jsonify({'error': 'no worker executing tasks data for this run'}), 404
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_worker_executing_tasks: {e}")
         raise ChartBuildError(str(e)) from e

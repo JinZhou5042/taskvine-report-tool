@@ -2,9 +2,11 @@
   "name": "taskvine-report-tool-e2e",
   "private": true,
   "scripts": {
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "test:js": "node --test tests/js/*.test.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.62.1"
+    "@playwright/test": "1.62.1",
+    "d3": "7.9.0"
   }
 }

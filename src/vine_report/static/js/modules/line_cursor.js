@@ -26,7 +26,7 @@ export function normalizeLinePoints(rawPoints) {
         .sort((a, b) => a[0] - b[0]);
 }
 
-function sampleSortedLineAtX(points, x, interpolation = 'linear') {
+export function sampleSortedLineAtX(points, x, interpolation = 'linear') {
     if (!points.length || x < points[0][0] || x > points.at(-1)[0]) return null;
 
     const rightIndex = lowerBound(points, x);

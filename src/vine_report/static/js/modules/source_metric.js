@@ -531,3 +531,4 @@ export class SourceMetricModule extends BaseModule {
 }
 
 export { compactDuration };
+export { robustPeak, stepExtentIn, stepEnvelope, changesIn };
