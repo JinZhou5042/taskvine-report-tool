@@ -1,3 +1,4 @@
+import math
 from collections import defaultdict
 
 from flask import Blueprint, jsonify, current_app
@@ -34,36 +35,36 @@ TASK_STATUS_TO_CHECKBOX_NAME = {
 }
 
 LEGEND_SCHEMA = {
-    'workers': ('Workers', 'Workers', 'lightgrey'),
+    'workers': ('Worker sessions', 'Connected', '#d5dade'),
 
-    'successful-committing-to-worker': ('Successful Tasks', 'Committing', '#0ecfc8'),
-    'successful-executing-on-worker':  ('Successful Tasks', 'Executing', 'steelblue'),
-    'successful-retrieving-to-manager': ('Successful Tasks', 'Retrieving', '#cc5a12'),
+    'successful-committing-to-worker': ('Successful attempts', 'Committing', '#9cc3dd'),
+    'successful-executing-on-worker':  ('Successful attempts', 'Executing', '#2f6f9f'),
+    'successful-retrieving-to-manager': ('Successful attempts', 'Retrieving', '#2a9d9d'),
 
-    'recovery-successful': ('Recovery Tasks', 'Successful', '#FF69B4'),
-    'recovery-unsuccessful': ('Recovery Tasks', 'Unsuccessful', '#E3314F'),
+    'recovery-successful': ('Recovery attempts', 'Successful', '#8a5cc2'),
+    'recovery-unsuccessful': ('Recovery attempts', 'Unsuccessful', '#c9a3e6'),
 
-    'unsuccessful-input-missing': ('Unsuccessful Tasks', 'Input Missing', '#FFB6C1'),
-    'unsuccessful-output-missing': ('Unsuccessful Tasks', 'Output Missing', '#FF69B4'),
-    'unsuccessful-stdout-missing': ('Unsuccessful Tasks', 'Stdout Missing', '#FF1493'),
-    'unsuccessful-signal': ('Unsuccessful Tasks', 'Signal', '#CD5C5C'),
-    'unsuccessful-resource-exhaustion': ('Unsuccessful Tasks', 'Resource Exhaustion', '#8B0000'),
-    'unsuccessful-max-end-time': ('Unsuccessful Tasks', 'Max End Time', '#B22222'),
-    'unsuccessful-unknown': ('Unsuccessful Tasks', 'Unknown', '#A52A2A'),
-    'unsuccessful-forsaken': ('Unsuccessful Tasks', 'Forsaken', '#E331EE'),
-    'unsuccessful-max-retries': ('Unsuccessful Tasks', 'Max Retries', '#8B4513'),
-    'unsuccessful-max-wall-time': ('Unsuccessful Tasks', 'Max Wall Time', '#D2691E'),
-    'unsuccessful-monitor-error': ('Unsuccessful Tasks', 'Monitor Error', '#FF4444'),
-    'unsuccessful-output-transfer-error': ('Unsuccessful Tasks', 'Output Transfer Error', '#FF6B6B'),
-    'unsuccessful-location-missing': ('Unsuccessful Tasks', 'Location Missing', '#FF8787'),
-    'unsuccessful-cancelled': ('Unsuccessful Tasks', 'Cancelled', '#FFA07A'),
-    'unsuccessful-library-exit': ('Unsuccessful Tasks', 'Library Exit', '#FA8072'),
-    'unsuccessful-sandbox-exhaustion': ('Unsuccessful Tasks', 'Sandbox Exhaustion', '#E9967A'),
-    'unsuccessful-missing-library': ('Unsuccessful Tasks', 'Missing Library', '#F08080'),
-    'unsuccessful-worker-disconnected': ('Unsuccessful Tasks', 'Worker Disconnected', '#FF0000'),
+    'unsuccessful-input-missing': ('Unsuccessful attempts', 'Input missing', '#f2a65a'),
+    'unsuccessful-output-missing': ('Unsuccessful attempts', 'Output missing', '#e8833a'),
+    'unsuccessful-stdout-missing': ('Unsuccessful attempts', 'Stdout missing', '#d0692a'),
+    'unsuccessful-signal': ('Unsuccessful attempts', 'Signal', '#a83232'),
+    'unsuccessful-resource-exhaustion': ('Unsuccessful attempts', 'Resource exhaustion', '#7f1d1d'),
+    'unsuccessful-max-end-time': ('Unsuccessful attempts', 'Max end time', '#b45309'),
+    'unsuccessful-unknown': ('Unsuccessful attempts', 'Unknown', '#6b7280'),
+    'unsuccessful-forsaken': ('Unsuccessful attempts', 'Forsaken', '#b5657f'),
+    'unsuccessful-max-retries': ('Unsuccessful attempts', 'Max retries', '#92400e'),
+    'unsuccessful-max-wall-time': ('Unsuccessful attempts', 'Max wall time', '#c2410c'),
+    'unsuccessful-monitor-error': ('Unsuccessful attempts', 'Monitor error', '#dc2626'),
+    'unsuccessful-output-transfer-error': ('Unsuccessful attempts', 'Output transfer error', '#ef7b6b'),
+    'unsuccessful-location-missing': ('Unsuccessful attempts', 'Location missing', '#f59e0b'),
+    'unsuccessful-cancelled': ('Unsuccessful attempts', 'Cancelled', '#9ca3af'),
+    'unsuccessful-library-exit': ('Unsuccessful attempts', 'Library exit', '#be185d'),
+    'unsuccessful-sandbox-exhaustion': ('Unsuccessful attempts', 'Sandbox exhaustion', '#9f1239'),
+    'unsuccessful-missing-library': ('Unsuccessful attempts', 'Missing library', '#db2777'),
+    'unsuccessful-worker-disconnected': ('Unsuccessful attempts', 'Worker disconnected', '#9a7b3c'),
     # Tasks without worker (never dispatched or dispatch failed)
-    'unsuccessful-undispatched': ('Unsuccessful Tasks', 'Undispatched', '#9370DB'),
-    'unsuccessful-failed-to-dispatch': ('Unsuccessful Tasks', 'Failed to Dispatch', '#8A2BE2'),
+    'unsuccessful-undispatched': ('Unsuccessful attempts', 'Undispatched', '#eab308'),
+    'unsuccessful-failed-to-dispatch': ('Unsuccessful attempts', 'Failed to dispatch', '#ca8a04'),
 }
 
 def calculate_legend(successful_tasks, unsuccessful_tasks, workers):
@@ -117,13 +118,13 @@ def calculate_legend(successful_tasks, unsuccessful_tasks, workers):
         })
 
     # Set group totals using metadata
-    group_map['Successful Tasks']['total'] = metadata.get('successful_tasks', 0)
-    group_map['Unsuccessful Tasks']['total'] = metadata.get('unsuccessful_tasks', 0)
-    group_map['Recovery Tasks']['total'] = metadata.get('recovery_tasks', 0)
-    group_map['Workers']['total'] = metadata.get('total_workers', 0)
+    group_map['Successful attempts']['total'] = metadata.get('successful_tasks', 0)
+    group_map['Unsuccessful attempts']['total'] = metadata.get('unsuccessful_tasks', 0)
+    group_map['Recovery attempts']['total'] = metadata.get('recovery_tasks', 0)
+    group_map['Worker sessions']['total'] = metadata.get('total_workers', 0)
 
     legend = []
-    for group in ['Successful Tasks', 'Unsuccessful Tasks', 'Recovery Tasks', 'Workers']:
+    for group in ['Successful attempts', 'Unsuccessful attempts', 'Recovery attempts', 'Worker sessions']:
         legend.append({
             'group': group,
             'total': group_map[group]['total'],
@@ -143,6 +144,55 @@ def downsample_tasks(tasks, key="execution_time", max_tasks=None):
     tasks = sorted(tasks, key=lambda x: x[key], reverse=True)
 
     return tasks[:max_tasks]
+
+PACK_MIN_WORKERS = 300
+PACK_MAX_RATIO = 0.6
+
+
+def _assign_lanes(workers, tasks):
+    """Rewrite worker ids to reusable row lanes when that saves most rows.
+
+    Each worker occupies a lane from its first connect to its last disconnect;
+    a lane is reused by the next worker that connects after it frees up.
+    The original id is kept in ``worker_number``. Returns True when packed.
+    """
+    spans = []
+    for worker in workers:
+        starts = [t for t in worker['time_connected'] if t is not None]
+        ends = [t for t in worker['time_disconnected'] if t is not None]
+        if not starts:
+            continue
+        spans.append((min(starts), max(ends) if ends else float('inf'), worker))
+    if len(spans) < PACK_MIN_WORKERS:
+        return False
+    spans.sort(key=lambda item: item[0])
+    lane_free_at = []
+    lane_of = {}
+    for start, end, worker in spans:
+        lane = next((i for i, free in enumerate(lane_free_at) if free <= start), None)
+        if lane is None:
+            lane = len(lane_free_at)
+            lane_free_at.append(end)
+        else:
+            lane_free_at[lane] = end
+        lane_of[worker['id']] = lane + 1
+    if len(lane_free_at) > PACK_MAX_RATIO * len(spans):
+        return False
+    next_lane = len(lane_free_at) + 1
+    for worker in workers:
+        worker['worker_number'] = worker['id']
+        if worker['id'] not in lane_of:
+            lane_of[worker['id']] = next_lane
+            next_lane += 1
+        worker['id'] = lane_of[worker['id']]
+    for task in tasks:
+        task['worker_number'] = task['worker_id']
+        if task['worker_id'] not in lane_of:
+            lane_of[task['worker_id']] = next_lane
+            next_lane += 1
+        task['worker_id'] = lane_of[task['worker_id']]
+    return True
+
 
 @task_execution_details_bp.route('/task-execution-details')
 @check_and_reload_data()
@@ -221,6 +271,10 @@ def get_task_execution_details():
                 'gpus': task_execution_safe_int(row, 'gpus') or 0,
             })
 
+        # Many short-lived workers turn the chart into an empty diagonal: reuse
+        # rows (lanes) once a worker has disconnected.
+        packed = _assign_lanes(workers, successful_tasks + unsuccessful_tasks)
+
         # Build y_domain from workers AND tasks (tasks may reference workers not in list, e.g. no hash)
         band_set = set()
         for w in workers:
@@ -230,13 +284,24 @@ def get_task_execution_details():
             band_set.add(f"{t['worker_id']}-{t['core_id']}")
         y_domain = sorted(band_set, key=lambda k: (int(k.split('-')[0]), int(k.split('-')[1])))
 
-        if len(y_domain) <= 5:
-            y_tick_values = y_domain
+        # Label round worker numbers (1, 200, 400, ...) at their first core band.
+        first_band = {}
+        for band in y_domain:
+            first_band.setdefault(int(band.split('-')[0]), band)
+        worker_ids = sorted(first_band)
+        if len(worker_ids) <= 6:
+            y_tick_values = [first_band[w] for w in worker_ids]
         else:
-            num_ticks = 5
-            step = (len(y_domain) - 1) / (num_ticks - 1)
-            indices = [round(i * step) for i in range(num_ticks)]
-            y_tick_values = [y_domain[i] for i in indices]
+            span = worker_ids[-1] - worker_ids[0]
+            raw = span / 5
+            magnitude = 10 ** math.floor(math.log10(raw)) if raw > 0 else 1
+            step = next(m * magnitude for m in (1, 2, 2.5, 5, 10) if m * magnitude >= raw)
+            wanted = [worker_ids[0]] + [int(v) for v in range(int(math.ceil(worker_ids[0] / step) * step), worker_ids[-1] + 1, max(1, int(step)))]
+            y_tick_values = []
+            for target in wanted:
+                nearest = min(worker_ids, key=lambda w: abs(w - target))
+                if first_band[nearest] not in y_tick_values:
+                    y_tick_values.append(first_band[nearest])
 
         x_domain = get_current_time_domain()
         
@@ -250,7 +315,8 @@ def get_task_execution_details():
             'x_tick_formatter': d3_time_formatter(),
             'y_domain': y_domain,
             'y_tick_values': y_tick_values,
-            'y_tick_formatter': d3_worker_core_formatter()
+            'y_tick_formatter': d3_worker_core_formatter(),
+            'packed': packed,
         }
 
         return jsonify(data)

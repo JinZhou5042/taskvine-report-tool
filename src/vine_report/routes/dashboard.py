@@ -180,10 +180,17 @@ def _validated_metric_summary(csv_dir: Path) -> dict | None:
     successful = sum(row.get("outcome") == "SUCCESS" for _, row in final_by_task.values()) if task_pass else None
     total = len(final_by_task) if task_pass else None
 
-    execution = [_number_or_none(row.get("execution_seconds")) for _, _, row in attempts]
-    queue = [_number_or_none(row.get("queue_seconds")) for _, _, row in attempts]
+    # Timing KPIs describe the work that succeeded; failed attempts are counted separately.
+    succeeded = [row for _, _, row in attempts if row.get("outcome") == "SUCCESS"]
+    execution = [_number_or_none(row.get("execution_seconds")) for row in succeeded]
+    queue = [_number_or_none(row.get("queue_seconds")) for row in succeeded]
     execution = [value for value in execution if value is not None]
     queue = [value for value in queue if value is not None]
+    failed_attempts = sum(row.get("outcome") != "SUCCESS" for _, _, row in attempts)
+    busy_all = sum(_number_or_none(row.get("execution_seconds")) or 0 for _, _, row in attempts)
+    busy_failed = sum(
+        _number_or_none(row.get("execution_seconds")) or 0 for _, _, row in attempts if row.get("outcome") != "SUCCESS"
+    )
     capacity = csv_dir / "metric_worker_capacity.csv"
     transfer = csv_dir / "metric_transfer_throughput.csv"
     transfer_pass = contracts.get("transfer-throughput", {}).get("status") == "PASS" and transfer.is_file()
@@ -198,6 +205,11 @@ def _validated_metric_summary(csv_dir: Path) -> dict | None:
     return {
         "total_tasks": total,
         "total_attempts": len(attempts) if task_pass else None,
+        "failed_attempts": failed_attempts if task_pass else None,
+        "wasted_execution_fraction": busy_failed / busy_all if task_pass and busy_all > 0 else None,
+        "wasted_execution_seconds": busy_failed if task_pass else None,
+        **(_scheduler_pressure(csv_dir) if capacity_pass else {}),
+        "worker_loss": _worker_loss(csv_dir),
         "successful_tasks": successful,
         "unsuccessful_tasks": total - successful if task_pass else None,
         "success_rate": successful / total if task_pass and total else None,
@@ -214,6 +226,71 @@ def _validated_metric_summary(csv_dir: Path) -> dict | None:
             for key, contract in contracts.items()
         },
     }
+
+
+def _cache_contract_ok(csv_dir: Path) -> bool:
+    contracts = _metric_contracts(csv_dir)
+    if not contracts:
+        return True
+    return contracts.get("worker-cache-occupancy", {}).get("status") == "PASS"
+
+
+def _read_steps(path: Path, columns: tuple[str, ...]) -> list[tuple]:
+    rows = []
+    if not path.is_file():
+        return rows
+    with path.open(newline="", encoding="utf-8", errors="replace") as handle:
+        for row in csv.DictReader(handle):
+            values = tuple(_number_or_none(row.get(column)) for column in ("time", *columns))
+            if values[0] is not None:
+                rows.append(values)
+    rows.sort(key=lambda item: item[0])
+    return rows
+
+
+def _scheduler_pressure(csv_dir: Path) -> dict:
+    """Time-weighted core occupancy and the share of time tasks queued while cores sat idle."""
+    capacity = _read_steps(csv_dir / "metric_worker_capacity.csv", ("total_cores", "committed_cores"))
+    pressure = _read_steps(csv_dir / "metric_workflow_pressure.csv", ("queued",))
+    if not capacity:
+        return {}
+    events = sorted({row[0] for row in capacity} | {row[0] for row in pressure})
+    ci = pi = 0
+    total = committed = queued = 0.0
+    span = occupied = idle_queued = 0.0
+    for index, time in enumerate(events):
+        while ci < len(capacity) and capacity[ci][0] <= time:
+            total, committed = capacity[ci][1] or 0.0, capacity[ci][2] or 0.0
+            ci += 1
+        while pi < len(pressure) and pressure[pi][0] <= time:
+            queued = pressure[pi][1] or 0.0
+            pi += 1
+        if index + 1 >= len(events) or total <= 0:
+            continue
+        width = events[index + 1] - time
+        ratio = min(1.0, committed / total)
+        span += width
+        occupied += ratio * width
+        if queued > 0 and ratio < 0.5:
+            idle_queued += width
+    if span <= 0:
+        return {}
+    return {"mean_core_occupancy": occupied / span, "idle_while_queued_fraction": idle_queued / span}
+
+
+def _worker_loss(csv_dir: Path) -> dict | None:
+    path = csv_dir / "metric_worker_churn.csv"
+    if not path.is_file():
+        return None
+    counts: dict[str, float] = {}
+    with path.open(newline="", encoding="utf-8", errors="replace") as handle:
+        for row in csv.DictReader(handle):
+            counts[row.get("reason") or ""] = counts.get(row.get("reason") or "", 0.0) + (_number_or_none(row.get("count")) or 0)
+    sessions = counts.get("CONNECTED", 0.0)
+    lost = sum(value for reason, value in counts.items() if reason in {"FAILURE", "XFER_ERRORS", "FAST_ABORT"})
+    if not sessions:
+        return None
+    return {"sessions": int(sessions), "lost": int(lost), "fraction": lost / sessions}
 
 
 def _number_or_none(value):
@@ -295,69 +372,113 @@ def _finding(
     }
 
 
+def _fmt_duration(seconds: float) -> str:
+    seconds = float(seconds)
+    if seconds < 1:
+        return f"{seconds * 1000:.3g} ms"
+    if seconds < 60:
+        return f"{seconds:.3g} s"
+    if seconds < 3600:
+        return f"{seconds / 60:.3g} min"
+    if seconds < 86400:
+        return f"{seconds / 3600:.3g} h"
+    return f"{seconds / 86400:.3g} d"
+
+
+SEVERITY_ORDER = {"critical": 0, "warning": 1, "neutral": 2, "positive": 3}
+MAX_FINDINGS = 6
+
+
 def _build_findings(summary: dict) -> list[dict]:
     findings = []
-    quality = summary.get("data_quality", {})
-    if quality.get("status") in {"PARTIAL", "FAIL"}:
-        findings.append(_finding(
-            "warning" if quality.get("status") == "PARTIAL" else "critical",
-            "Source evidence is incomplete",
-            "Some metrics are hidden because their source contract did not pass validation.",
-            "data_quality",
-        ))
+    # data quality is shown by the header badge, not repeated here
+
     rate = summary["success_rate"]
     if rate is not None and rate < 0.8:
         findings.append(_finding(
-            "critical", "Low task success rate",
-            f"Only {rate * 100:.1f}% of application tasks completed successfully.",
+            "critical", "Low success rate",
+            f"{rate * 100:.1f}% of application tasks succeeded.",
             "success_rate", rate, "lt", 0.8,
         ))
     elif rate is not None and rate < 0.98:
         findings.append(_finding(
-            "warning", "Task failures need review",
-            f"The run completed with a {100 - rate * 100:.1f}% unsuccessful-task rate.",
+            "warning", "Some tasks failed",
+            f"{100 - rate * 100:.1f}% of application tasks did not succeed.",
             "success_rate", rate, "lt", 0.98,
         ))
-    elif rate is not None:
+
+    attempts = summary.get("total_attempts") or 0
+    failed = summary.get("failed_attempts")
+    if failed is not None and attempts:
+        share = failed / attempts
+        if share > 0.2:
+            findings.append(_finding(
+                "critical" if share > 0.5 else "warning", "Many attempts failed",
+                f"{failed:,} of {attempts:,} attempts failed ({share * 100:.0f}%).",
+                "failed_attempt_fraction", share, "gt", 0.2,
+            ))
+
+    wasted = summary.get("wasted_execution_fraction")
+    if wasted is not None and wasted > 0.1:
         findings.append(_finding(
-            "positive", "Task completion is healthy",
-            f"{rate * 100:.1f}% of application tasks completed successfully.",
-            "success_rate", rate, "gte", 0.98,
+            "warning", "Compute spent on failed attempts",
+            f"{wasted * 100:.0f}% of execution time ({_fmt_duration(summary['wasted_execution_seconds'])}) "
+            "went to attempts that did not succeed.",
+            "wasted_execution_fraction", wasted, "gt", 0.1,
+        ))
+
+    loss = summary.get("worker_loss")
+    if loss and loss["sessions"] >= 5 and loss["fraction"] > 0.2:
+        findings.append(_finding(
+            "warning", "Workers lost",
+            f"{loss['lost']:,} of {loss['sessions']:,} worker sessions ended by failure or transfer errors.",
+            "worker_loss_fraction", loss["fraction"], "gt", 0.2,
+        ))
+
+    idle = summary.get("idle_while_queued_fraction")
+    if idle is not None and idle > 0.1:
+        findings.append(_finding(
+            "warning", "Idle cores while tasks waited",
+            f"For {idle * 100:.0f}% of the run, tasks were queued while under half of the cores were committed.",
+            "idle_while_queued_fraction", idle, "gt", 0.1,
         ))
 
     execution = summary["timing"]["execution"]
     response = summary["timing"]["response"]
-    if execution["p50"] and execution["p95"] and execution["p95"] > execution["p50"] * 5:
+    if execution["p50"] and execution["p95"] and execution["p95"] > 30 and execution["p95"] > execution["p50"] * 5:
         findings.append(_finding(
-            "warning", "Long-tail execution detected",
-            f"P95 execution time is {execution['p95']:.1f}s, more than 5x the median.",
+            "warning", "Long execution tail",
+            f"p95 execution time is {_fmt_duration(execution['p95'])}, "
+            f"{execution['p95'] / execution['p50']:.0f}x the median ({_fmt_duration(execution['p50'])}).",
             "execution_p95_to_p50_ratio", execution["p95"] / execution["p50"], "gt", 5,
         ))
-    if response["mean"] and execution["mean"] and response["mean"] > execution["mean"]:
+    if response["mean"] and execution["mean"] and response["mean"] > 10 and response["mean"] > execution["mean"]:
         findings.append(_finding(
-            "warning", "Scheduling latency dominates",
-            f"Mean response time ({response['mean']:.1f}s) exceeds mean execution time ({execution['mean']:.1f}s).",
+            "warning", "Waiting longer than running",
+            f"Mean wait before running ({_fmt_duration(response['mean'])}) is longer than mean execution "
+            f"({_fmt_duration(execution['mean'])}).",
             "response_to_execution_ratio", response["mean"] / execution["mean"], "gt", 1,
         ))
 
     recovery = summary["recovery"]
     if recovery["total"]:
         recovery_rate = recovery["successful"] / recovery["total"]
-        severity = "positive" if recovery_rate >= 0.95 else "warning"
-        findings.append(_finding(
-            severity, "Recovery activity observed",
-            f"{recovery['successful']:,} of {recovery['total']:,} recovery tasks succeeded ({recovery_rate * 100:.1f}%).",
-            "recovery_rate", recovery_rate, "gte" if severity == "positive" else "lt", 0.95,
-        ))
+        if recovery_rate < 0.95:
+            findings.append(_finding(
+                "warning", "Recovery tasks failed",
+                f"{recovery['successful']:,} of {recovery['total']:,} recovery tasks succeeded ({recovery_rate * 100:.1f}%).",
+                "recovery_rate", recovery_rate, "lt", 0.95,
+            ))
 
     if not findings:
         findings.append(_finding(
-            "neutral", "Run data is available",
-            "No rule-based anomaly crossed the current dashboard thresholds.",
+            "positive", "No issues",
+            f"{rate * 100:.1f}% of application tasks succeeded."
+            if rate is not None else "No issues found.",
             "data_available",
         ))
-    return findings[:4]
-
+    findings.sort(key=lambda item: SEVERITY_ORDER.get(item["severity"], 9))
+    return findings[:MAX_FINDINGS]
 
 @lru_cache(maxsize=64)
 def _cached_summary(csv_dir_string: str, stamp: tuple, run_id: str) -> dict:
@@ -382,6 +503,12 @@ def _cached_summary(csv_dir_string: str, stamp: tuple, run_id: str) -> dict:
         "duration_seconds": duration,
         "total_tasks": total,
         "total_attempts": validated["total_attempts"] if validated is not None else total,
+        "failed_attempts": (validated or {}).get("failed_attempts"),
+        "wasted_execution_fraction": (validated or {}).get("wasted_execution_fraction"),
+        "wasted_execution_seconds": (validated or {}).get("wasted_execution_seconds"),
+        "mean_core_occupancy": (validated or {}).get("mean_core_occupancy"),
+        "idle_while_queued_fraction": (validated or {}).get("idle_while_queued_fraction"),
+        "worker_loss": (validated or {}).get("worker_loss"),
         "total_all_tasks": int(meta.get("total_all_tasks") or (total or 0)),
         "library_tasks": int(meta.get("total_library_tasks") or 0),
         "successful_tasks": successful,
@@ -406,12 +533,15 @@ def _cached_summary(csv_dir_string: str, stamp: tuple, run_id: str) -> dict:
         "transferred_mb": validated["transferred_mb"] if validated is not None else _max_series_value(
             csv_dir / "file_transferred_size.csv", "cumulative_size_mb"
         ),
+        "manager_io_mb": validated["transferred_mb"] if validated is not None else None,
+        "replicated_mb": _max_series_value(csv_dir / "file_transferred_size.csv", "cumulative_size_mb"),
         "created_mb": _max_series_value(
             csv_dir / "file_created_size.csv", "cumulative_size_mb"
         ),
+        # Peak cache is shown only when its source passed validation.
         "peak_storage_mb": (
             lambda peak: peak / 2**20 if peak is not None else None
-        )(cache_occupancy_peak_bytes(csv_dir)),
+        )(cache_occupancy_peak_bytes(csv_dir)) if _cache_contract_ok(csv_dir) else None,
     }
     summary["metric_contracts"] = validated["metric_contracts"] if validated is not None else {}
     summary["findings"] = _build_findings(summary)
@@ -462,7 +592,7 @@ def _comparison_from_summaries(summaries: list[dict]) -> dict:
     baseline = summaries[0]
     keys = (
         "duration_seconds", "success_rate", "total_tasks", "workers",
-        "throughput_tasks_per_second", "transferred_mb", "peak_storage_mb",
+        "throughput_tasks_per_second", "transferred_mb", "replicated_mb", "peak_storage_mb",
     )
     rows = []
     for item in summaries:

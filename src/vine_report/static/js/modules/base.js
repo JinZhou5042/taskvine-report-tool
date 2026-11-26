@@ -1,7 +1,7 @@
-import { Toolbox } from './toolbox.js?v=5.0';
-import { LineCursor } from './line_cursor.js?v=1.4';
-import { durationAxisSpec } from './time_format.js?v=1.0';
-import { hasPinnedTooltip, pinTooltip, unpinTooltip } from './tooltip_pin.js?v=1.1';
+import { Toolbox } from './toolbox.js';
+import { LineCursor } from './line_cursor.js';
+import { durationAxisSpec } from './time_format.js';
+import { hasPinnedTooltip, pinTooltip, unpinTooltip } from './tooltip_pin.js';
 
 let jsPDF = null;
 let svg2pdf = null;
@@ -126,6 +126,15 @@ export class BaseModule {
         this._markInteractions = new WeakMap();
         this._markEventsBound = false;
         this._plotClipId = null;
+
+        /* axis titles ({x, y}) drawn beside the axes; set by subclasses */
+        this.axisTitles = null;
+        this.showGrid = true;
+        this.symlogConstant = 1;
+    }
+
+    setAxisTitles(titles) {
+        this.axisTitles = titles || null;
     }
 
     switchFolder(folder, revision = null, generation = 0) {
@@ -136,6 +145,10 @@ export class BaseModule {
         this._requestSequence += 1;
         this._renderSequence += 1;
         this._cdfMode = false;
+        /* per-run view state must not leak into the next run */
+        this._yManual = false;
+        this.seriesVisibility?.clear();
+        this._resizeDirty = false;
         /* if the folder is switched, clear the plot */
         this.clearPlot();
     }
@@ -232,10 +245,9 @@ export class BaseModule {
             if (!isReadyToPlot || renderSequence !== this._renderSequence) {
                 return;
             }
-            this._invokePlot();
-            if (this._globalTimeWindow) {
-                this.applyGlobalTimeWindow(...this._globalTimeWindow);
-            }
+            const windowed = this._globalTimeWindow
+                && this.applyGlobalTimeWindow(...this._globalTimeWindow, { animate: false });
+            if (!windowed) this._invokePlot();
         } catch (error) {
             if (error?.name === 'AbortError') return;
             if (renderSequence !== this._renderSequence) return;
@@ -265,14 +277,14 @@ export class BaseModule {
     }
 
     _setDurationBottomAxis(domain, tickCount = 6) {
-        if (this.data?.axes?.x?.unit !== 'seconds') return false;
+        if ((this.data?.axes?.x?.unit ?? this.xUnit) !== 'seconds') return false;
         const axis = durationAxisSpec(domain, tickCount);
         this.setBottomTickValues(axis.tickValues);
         this.setBottomFormatter(axis.formatter);
         return true;
     }
 
-    applyGlobalTimeWindow(startPercent = 0, endPercent = 100) {
+    applyGlobalTimeWindow(startPercent = 0, endPercent = 100, { animate = true } = {}) {
         this._globalTimeWindow = [startPercent, endPercent];
         const fullDomain = this.data?.x_domain;
         if (!Array.isArray(fullDomain) || fullDomain.length !== 2 || this.bottomScaleType !== 'linear') {
@@ -292,9 +304,7 @@ export class BaseModule {
                 this._computeLinearTicks(domain, 6), this.bottomFormatter
             ));
         }
-        this.clearSVG();
-        this._plotAxes();
-        this._invokePlot();
+        this.redrawFitted({ animate });
         return true;
     }
 
@@ -363,9 +373,7 @@ export class BaseModule {
         this.setBottomDomain([newMin, newMax]);
 
         if (this._setDurationBottomAxis([newMin, newMax])) {
-            this.clearSVG();
-            this._plotAxes();
-            this._invokePlot();
+            this.redrawFitted();
             return;
         }
     
@@ -383,10 +391,7 @@ export class BaseModule {
         });
     
         this.setBottomTickValues(newTicks);
-        
-        this.clearSVG();
-        this._plotAxes();
-        this._invokePlot();
+        this.redrawFitted();
     }      
 
     createToolboxItemSetXMin() {
@@ -426,11 +431,12 @@ export class BaseModule {
         const newMin = ymin !== null ? +ymin : oldMin;
         const newMax = ymax !== null ? +ymax : oldMax;
     
-        if (isNaN(newMin) || isNaN(newMax) || newMin < 0 || newMax <= newMin) {
+        if (isNaN(newMin) || isNaN(newMax) || newMax <= newMin) {
             console.warn(`Invalid new domain: [${newMin}, ${newMax}]`);
             return;
         }
     
+        this._yManual = true;
         this.setLeftDomain([newMin, newMax]);
     
         const oldTicks = this.leftTickValues;
@@ -478,33 +484,11 @@ export class BaseModule {
     }
 
     _selectAllLegendCheckboxes() {
-        this._queryAllLegendCheckboxes()
-            .property('checked', true)
-            .each((d, i, nodes) => {
-                const element = d3.select(nodes[i]).node();
-                if (element) {
-                    const id = element.getAttribute('id');
-                    const visible = true;
-                    this.legendOnToggle(id, visible);
-                } else {
-                    console.warn('Invalid element in each()');
-                }
-            });
+        this._setAllLegendVisibility(true);
     }
 
     _unselectAllLegendCheckboxes() {
-        this._queryAllLegendCheckboxes()
-            .property('checked', false)
-            .each((d, i, nodes) => {
-                const element = d3.select(nodes[i]).node();
-                if (element) {
-                    const id = element.getAttribute('id');
-                    const visible = false;
-                    this.legendOnToggle(id, visible);
-                } else {
-                    console.warn('Invalid element in each()');
-                }
-            });
+        this._setAllLegendVisibility(false);
     }
 
     createToolboxItemSelectAll() {
@@ -800,6 +784,133 @@ export class BaseModule {
         return data;
     }
 
+    /**
+     * Fetch series from other metrics to draw alongside this one, e.g. Total cores
+     * on Workflow Pressure. Each spec: {metric, series?, label?, dashed?}.
+     * Returns [{name, label, points, dashed}] and never throws.
+     */
+    async _loadCompanions(specs) {
+        if (!Array.isArray(specs) || !specs.length || !this._folder) return [];
+        const loaded = await Promise.all(specs.map(async spec => {
+            try {
+                const url = this._revision
+                    ? `/api/v1/runs/${encodeURIComponent(this._folder)}/revisions/${encodeURIComponent(this._revision)}/metrics/${encodeURIComponent(spec.metric)}`
+                    : `/api/${encodeURIComponent(spec.metric)}?folder=${encodeURIComponent(this._folder)}`;
+                const response = await fetch(url);
+                const body = await response.json();
+                const data = body?.schema_version === 'report-api/v1' ? body.data : body;
+                const list = data?.series || [];
+                const found = spec.series ? list.find(item => item.name === spec.series) : list[0];
+                if (!found?.points?.length) return null;
+                return {
+                    name: spec.label || found.name,
+                    label: spec.label || found.name,
+                    points: found.points,
+                    dashed: Boolean(spec.dashed),
+                    companion: true,
+                };
+            } catch (error) {
+                return null;
+            }
+        }));
+        return loaded.filter(Boolean);
+    }
+
+    /*
+     * Shared y-axis rules (every chart):
+     *  - y fits only the visible series, inside the current x window;
+     *  - x never changes on a legend toggle;
+     *  - fixed-meaning axes (ratio, percent, CDF) never refit: yExtent returns null;
+     *  - units (rate period, byte unit) are chosen once from all data and kept;
+     *  - nothing visible -> keep the previous range;
+     *  - manual Y limits switch fitting off until Reset.
+     * Subclasses implement yExtent(xWindow) -> [lo, hi] | null and set
+     * data._yKind ('count' | 'bytes' | 'seconds'), data._yFactor, data._yHeadroom.
+     */
+    yExtent() { return null; }
+
+    yAxisFromExtent(extent, data = this.data) {
+        let [lo, hi] = extent.map(Number);
+        if (!Number.isFinite(lo)) lo = 0;
+        if (!Number.isFinite(hi) || hi <= lo) hi = lo + 1;
+        const headroom = data?._yHeadroom ?? 1.04;
+        hi = hi > 0 ? hi * headroom : hi;
+        const kind = data?._yKind || 'count';
+        if (kind === 'bytes') {
+            const f = data._yFactor || 1;
+            const nice = d3.scaleLinear().domain([lo / f, hi / f]).nice(4).domain();
+            return { domain: nice.map(v => v * f), ticks: d3.ticks(nice[0], nice[1], 4).map(v => v * f) };
+        }
+        if (kind === 'seconds') {
+            const domain = [lo, hi];
+            return { domain, ticks: durationAxisSpec(domain, 5).tickValues };
+        }
+        const domain = d3.scaleLinear().domain([lo, hi]).nice(5).domain();
+        let ticks = d3.ticks(domain[0], domain[1], 6);
+        if (domain[1] - domain[0] <= 6) ticks = d3.range(Math.ceil(domain[0]), Math.floor(domain[1]) + 1);
+        else ticks = ticks.filter(t => Number.isInteger(t));
+        return { domain, ticks };
+    }
+
+    fitYToVisible() {
+        if (!this.data || this._yManual || this.leftScaleType !== 'linear') return false;
+        const extent = this.yExtent(this.bottomDomain || this.data.x_domain);
+        if (!extent) return false;
+        const { domain, ticks } = this.yAxisFromExtent(extent);
+        this._yPrevDomain = Array.isArray(this.leftDomain) ? this.leftDomain.slice() : null;
+        this.setLeftDomain(domain);
+        this.setLeftTickValues(this._dedupeTicksByFormatter(ticks, this.leftFormatter));
+        return true;
+    }
+
+    /** Refit y to what is visible, redraw, and animate the y axis between ranges. */
+    redrawFitted({ animate = true } = {}) {
+        if (this._batchToggle || !this.data) return;
+        this.fitYToVisible();
+        if (!animate) this._yPrevDomain = null;
+        this.clearSVG();
+        this._plotAxes();
+        this._invokePlot();
+        this._animateYAxis();
+    }
+
+    /** Apply a visibility change to every legend item, then redraw once. */
+    _setAllLegendVisibility(visible) {
+        const checkboxes = this._queryAllLegendCheckboxes().property('checked', visible).nodes();
+        this._batchToggle = true;
+        try {
+            checkboxes.forEach(element => {
+                const id = element.getAttribute('id');
+                if (this._legendToggleHandler) this._legendToggleHandler(id, visible);
+                else this.legendOnToggle(id, visible);
+            });
+        } finally {
+            this._batchToggle = false;
+        }
+        this.redrawFitted();
+    }
+
+    _animateYAxis() {
+        const previous = this._yPrevDomain;
+        this._yPrevDomain = null;
+        const now = this.leftScale?.domain?.();
+        if (!previous || !now || !this.leftAxis || !this.svg) return;
+        if (previous[0] === now[0] && previous[1] === now[1]) return;
+        const target = this.leftScale;
+        const from = target.copy().domain(previous);
+        const group = this.svg.select('g.axis-left');
+        if (group.empty()) return;
+        const style = () => {
+            group.selectAll('text').style('font-size', this.tickFontSize).attr('fill', '#4a5157');
+            group.selectAll('.tick line').attr('stroke', '#9aa3ab');
+            group.select('.domain').attr('stroke', '#9aa3ab');
+        };
+        group.call(this.leftAxis.scale(from));
+        style();
+        group.transition().duration(250).call(this.leftAxis.scale(target)).on('end', style);
+        this.leftAxis.scale(target);
+    }
+
     plot() {}
 
     _initZoomTrackingAfterRender() {
@@ -1007,6 +1118,8 @@ export class BaseModule {
     createScale(scaleType) {
         if (scaleType === 'linear') {
             return d3.scaleLinear();
+        } else if (scaleType === 'symlog') {
+            return d3.scaleSymlog().constant(this.symlogConstant || 1);
         } else if (scaleType === 'band') {
             return d3.scaleBand();
         } else {
@@ -1129,11 +1242,170 @@ export class BaseModule {
         }
         if (this.leftScaleType) {
             this.svg.append('g')
+                .attr('class', 'axis axis-left')
                 .attr('transform', `translate(0, 0)`)
                 .call(this.leftAxis)
                 .selectAll('text')
                 .style('font-size', this.tickFontSize);
         }
+        this._plotGridAndTitles(svgWidth, svgHeight, margin);
+    }
+
+    _plotGridAndTitles(svgWidth, svgHeight, margin) {
+        this.plotWidth = svgWidth;
+        this.plotHeight = svgHeight;
+        this.svg.selectAll('.domain').attr('stroke', '#9aa3ab');
+        this.svg.selectAll('.tick line').attr('stroke', '#9aa3ab');
+        this.svg.selectAll('.tick text').attr('fill', '#4a5157');
+        if (this.showGrid && this.leftScaleType && this.leftScaleType !== 'band' && Array.isArray(this.leftTickValues)) {
+            const grid = this.svg.insert('g', ':first-child').attr('class', 'chart-grid').attr('aria-hidden', 'true');
+            this.leftTickValues.forEach(value => {
+                const y = this.leftScale(value);
+                if (!Number.isFinite(y) || y <= 0.5 || y >= svgHeight - 0.5) return;
+                grid.append('line')
+                    .attr('x1', 0).attr('x2', svgWidth)
+                    .attr('y1', y).attr('y2', y)
+                    .attr('stroke', '#e6e9ec').attr('stroke-width', 1);
+            });
+        }
+        const titles = this.axisTitles || {};
+        if (titles.x) {
+            this.svg.append('text')
+                .attr('class', 'axis-title axis-title-x')
+                .attr('x', svgWidth / 2)
+                .attr('y', svgHeight + margin.bottom - 10)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#5b6268')
+                .style('font-size', '12.5px')
+                .text(titles.x);
+        }
+        if (titles.y) {
+            this.svg.append('text')
+                .attr('class', 'axis-title axis-title-y')
+                .attr('transform', `translate(${-margin.left + 14}, ${svgHeight / 2}) rotate(-90)`)
+                .attr('text-anchor', 'middle')
+                .attr('fill', '#5b6268')
+                .style('font-size', '12.5px')
+                .text(titles.y);
+        }
+    }
+
+    /**
+     * Stacked bars over a shared x grid.  `layers` is [{id, name, color,
+     * values: [[x0, x1, value], ...], sign: 1|-1}]; negative-sign layers stack
+     * downward from zero so joins and leaves can share one diverging chart.
+     */
+    plotStackedBars(layers, options = {}) {
+        const { tooltip = null, gap = 0.12 } = options;
+        const up = new Map();
+        const down = new Map();
+        const group = this.svg.append('g')
+            .attr('class', 'stacked-bars')
+            .attr('clip-path', this._plotClipId ? `url(#${this._plotClipId})` : null);
+        layers.forEach(layer => {
+            const layerGroup = group.append('g').attr('id', layer.id).attr('class', `bar-layer ${layer.id}`);
+            layer.values.forEach(([x0, x1, value]) => {
+                const v = Number(value);
+                if (!Number.isFinite(v) || v === 0) return;
+                const key = x0;
+                const sign = (layer.sign || 1) * Math.sign(v);
+                const base = sign > 0 ? (up.get(key) || 0) : (down.get(key) || 0);
+                const top = base + sign * Math.abs(v);
+                if (sign > 0) up.set(key, top); else down.set(key, top);
+                const left = this.bottomScale(x0);
+                const right = this.bottomScale(x1);
+                const width = Math.max(0.8, (right - left) * (1 - gap));
+                const y0 = this.leftScale(base);
+                const y1 = this.leftScale(top);
+                const rect = layerGroup.append('rect')
+                    .attr('x', left + (right - left) * gap / 2)
+                    .attr('width', width)
+                    .attr('y', Math.min(y0, y1))
+                    .attr('height', Math.max(0.5, Math.abs(y1 - y0)))
+                    .attr('fill', layer.color);
+                if (tooltip) {
+                    this._bindPinnableMark(rect, {
+                        tooltipHTML: () => tooltip(layer, x0, x1, Math.abs(v)),
+                        highlight: node => d3.select(node).attr('fill', this.highlightColor),
+                        restore: node => d3.select(node).attr('fill', layer.color),
+                        label: `${layer.name}; click to pin details`,
+                    });
+                }
+            });
+        });
+        if (down.size) {
+            this.svg.append('line')
+                .attr('x1', 0).attr('x2', this.plotWidth)
+                .attr('y1', this.leftScale(0)).attr('y2', this.leftScale(0))
+                .attr('stroke', '#7d868e').attr('stroke-width', 1);
+        }
+    }
+
+    /**
+     * Heatmap rendered as one raster image (rows x columns) so hundreds of
+     * workers stay fast; hover reports the row, column, and value.
+     */
+    plotHeatmap(matrix, options = {}) {
+        const { rows, columns, values } = matrix;
+        const max = matrix.color_max ?? matrix.max;
+        const { color = d3.interpolateBlues, rowLabel = r => r, columnLabel = c => c, valueLabel = v => v } = options;
+        if (!rows?.length || !columns?.length) return;
+        const canvas = document.createElement('canvas');
+        canvas.width = columns.length;
+        canvas.height = rows.length;
+        const context = canvas.getContext('2d');
+        const image = context.createImageData(columns.length, rows.length);
+        const top = Math.max(Number(max) || 0, 1e-9);
+        rows.forEach((_row, r) => {
+            const line = values[r] || [];
+            for (let c = 0; c < columns.length; c += 1) {
+                const v = Number(line[c]) || 0;
+                const offset = (r * columns.length + c) * 4;
+                if (v <= 0) {
+                    image.data.set([246, 247, 248, 255], offset);
+                    continue;
+                }
+                const rgb = d3.rgb(color(0.18 + 0.82 * Math.min(1, v / top)));
+                image.data.set([rgb.r, rgb.g, rgb.b, 255], offset);
+            }
+        });
+        context.putImageData(image, 0, 0);
+        const x0 = this.bottomScale(columns[0][0]);
+        const x1 = this.bottomScale(columns.at(-1)[1]);
+        const group = this.svg.append('g').attr('class', 'heatmap')
+            .attr('clip-path', this._plotClipId ? `url(#${this._plotClipId})` : null);
+        group.append('image')
+            .attr('href', canvas.toDataURL())
+            .attr('x', x0).attr('y', 0)
+            .attr('width', Math.max(1, x1 - x0)).attr('height', this.plotHeight)
+            .attr('preserveAspectRatio', 'none')
+            .style('image-rendering', 'pixelated');
+        const tooltip = document.getElementById('vine-tooltip');
+        const overlay = group.append('rect')
+            .attr('x', x0).attr('y', 0)
+            .attr('width', Math.max(1, x1 - x0)).attr('height', this.plotHeight)
+            .attr('fill', 'transparent');
+        const marker = group.append('rect').attr('fill', 'none').attr('stroke', this.highlightColor)
+            .attr('stroke-width', 1.5).style('display', 'none').attr('pointer-events', 'none');
+        overlay.on('mousemove', event => {
+            const [px, py] = d3.pointer(event, overlay.node());
+            const c = Math.min(columns.length - 1, Math.max(0, Math.floor((px - x0) / (x1 - x0) * columns.length)));
+            const r = Math.min(rows.length - 1, Math.max(0, Math.floor(py / this.plotHeight * rows.length)));
+            const cellW = (x1 - x0) / columns.length;
+            const cellH = this.plotHeight / rows.length;
+            marker.style('display', null)
+                .attr('x', x0 + c * cellW).attr('y', r * cellH)
+                .attr('width', Math.max(2, cellW)).attr('height', Math.max(2, cellH));
+            if (tooltip) {
+                tooltip.innerHTML = `${rowLabel(rows[r], r)}<br>${columnLabel(columns[c], c)}<br>${valueLabel(values[r]?.[c] || 0)}`;
+                tooltip.style.visibility = 'visible';
+                tooltip.style.top = `${event.pageY + 12}px`;
+                tooltip.style.left = `${event.pageX + 12}px`;
+            }
+        }).on('mouseleave', () => {
+            marker.style('display', 'none');
+            if (tooltip) tooltip.style.visibility = 'hidden';
+        });
     }
 
     plotPath(points, options = {}) {
@@ -1463,9 +1735,11 @@ export class BaseModule {
         }
 
         margin.top += this.padding;
-        margin.right += this.padding;
-        margin.bottom += this.padding;
-        margin.left += this.padding;
+        margin.right += this.padding * 0.75;
+        margin.bottom += this.padding * 0.55;
+        margin.left += this.padding * 0.4;
+        if (this.axisTitles?.x) margin.bottom += 22;
+        if (this.axisTitles?.y) margin.left += 22;
 
         marginProbeGroup.remove();
         this.clearSVG();
@@ -1685,11 +1959,23 @@ export class BaseModule {
 
     resizePlot() {
         if (!this.data || !this.svgContainer?.isConnected) return;
+        /* hidden views have no width: redraw when the view is shown again */
+        if (!this.svgContainer.clientWidth) {
+            this._resizeDirty = true;
+            return;
+        }
+        this._resizeDirty = false;
         this.clearSVG();
         this._setAxesFromFetchedData();
         this._plotAxes();
         this._setupZoomAndScroll();
-        this._invokePlot();
+        this._redrawWithState();
+    }
+
+    /** Redraw honoring the global time window and the y-fit rules. */
+    _redrawWithState() {
+        if (this._globalTimeWindow && this.applyGlobalTimeWindow(...this._globalTimeWindow, { animate: false })) return;
+        this.redrawFitted({ animate: false });
     }
 
 
@@ -1772,6 +2058,8 @@ export class BaseModule {
 
         /** 3. exit CDF mode if active */
         this._cdfMode = false;
+        this._yManual = false;
+        this.seriesVisibility?.clear();
 
         /** 4. plot the axes from the fetched data */
         this._setAxesFromFetchedData();
@@ -1782,8 +2070,8 @@ export class BaseModule {
             this.checked = true;
         });
 
-        /** 6. plot the data */
-        this._invokePlot();
+        /** 6. plot the data (keeps the global time window, refits y) */
+        this._redrawWithState();
     }
 
     _invokePlot() {
@@ -1938,6 +2226,7 @@ export class BaseModule {
     }
 
     _dedupeTicksByFormatter(ticks, formatter) {
+        if (this.allowDuplicateTickLabels) return ticks;
         if (!Array.isArray(ticks) || ticks.length <= 1 || typeof formatter !== 'function') {
             return ticks;
         }
@@ -1990,6 +2279,7 @@ export class BaseModule {
         this.legendContainer.html('');
         this.legendCheckboxName = checkboxName;
         this.legendSingleSelect = singleSelect;
+        this._legendToggleHandler = onToggle;
 
         const row = this.legendContainer.append('div').attr('class', 'legend-row');
         items.forEach(item => {

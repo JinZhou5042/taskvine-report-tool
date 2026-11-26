@@ -1,5 +1,5 @@
-import { formatDuration } from './time_format.js?v=1.0';
-import { pinTooltip, tooltipPinnedByOther, unpinTooltip } from './tooltip_pin.js?v=1.1';
+import { formatDuration } from './time_format.js';
+import { pinTooltip, tooltipPinnedByOther, unpinTooltip } from './tooltip_pin.js';
 
 function finitePoint(point) {
     return Array.isArray(point)
@@ -144,11 +144,11 @@ export class LineCursor {
     }
 
     _valuesAt(x) {
-        const [yMin, yMax] = d3.extent(this.yScale.domain());
         return this.series.flatMap((item, index) => {
             if (!this.isVisible(item, index)) return [];
             const point = sampleSortedLineAtX(item.points, x, item.interpolation || this.interpolation);
-            if (!point || point[1] < yMin || point[1] > yMax) return [];
+            /* values above a fitted axis are still reported; the marker is pinned to the edge */
+            if (!point) return [];
             return [{ ...item, index, x: point[0], y: point[1] }];
         });
     }
@@ -186,7 +186,11 @@ export class LineCursor {
             .join('circle')
             .attr('class', 'line-cursor-marker')
             .attr('cx', cursorX)
-            .attr('cy', item => this.yScale(item.y))
+            .attr('cy', item => {
+                const scale = item.yScale || this.yScale;
+                const [lo, hi] = d3.extent(scale.domain());
+                return scale(Math.max(lo, Math.min(hi, item.y)));
+            })
             .attr('r', 4)
             .attr('fill', '#fff')
             .attr('stroke', item => item.color || '#444');

@@ -1,5 +1,6 @@
-import { moduleClasses, enabledModuleConfigs, installMetricCatalog } from './modules/configs.js?v=6.7';
-import { formatDuration } from './modules/time_format.js?v=1.0';
+import { moduleClasses, enabledModuleConfigs, installMetricCatalog } from './modules/configs.js';
+import { formatDuration } from './modules/time_format.js';
+import { formatDurationShort, formatDurationKPI } from './modules/chart_kit.js';
 
 const REQUIRED_SERVER_CAPABILITY = 'source-backed-metrics-v1';
 
@@ -78,9 +79,10 @@ function formatPercent(value, digits = 1) {
 function formatBytesFromMB(mb) {
     if (mb == null || !Number.isFinite(Number(mb))) return '—';
     mb = Number(mb);
-    if (mb >= 1024 * 1024) return `${(mb / 1024 / 1024).toFixed(1)} TB`;
-    if (mb >= 1024) return `${(mb / 1024).toFixed(1)} GB`;
-    return `${mb.toFixed(mb < 10 ? 1 : 0)} MB`;
+    if (mb >= 1024 * 1024) return `${(mb / 1024 / 1024).toPrecision(3).replace(/\.?0+$/, '')} TiB`;
+    if (mb >= 1024) return `${(mb / 1024).toPrecision(3).replace(/\.?0+$/, '')} GiB`;
+    if (mb >= 1) return `${mb.toPrecision(3).replace(/\.?0+$/, '')} MiB`;
+    return `${(mb * 1024).toPrecision(3).replace(/\.?0+$/, '')} KiB`;
 }
 
 function formatBytes(bytes) {
@@ -254,7 +256,7 @@ async function loadGroup(group, scope = currentRunScope()) {
             const card = document.querySelector(`[data-module="${config.id}"]`);
             card?.classList.add('is-loading');
             module.switchFolder(scope.run, scope.revision, scope.generation);
-            if (config.timeLinked) module._globalTimeWindow = [state.timeStart, state.timeEnd];
+            if (config.time_linked) module._globalTimeWindow = [state.timeStart, state.timeEnd];
             try {
                 await module.fetchDataAndPlot();
             } catch (error) {
@@ -275,6 +277,33 @@ async function loadGroup(group, scope = currentRunScope()) {
     }
 }
 
+/* Slider input fires often: redraw visible charts once per frame; charts in
+   hidden views only remember the window and redraw when shown. */
+let pendingWindow = null;
+function scheduleTimeWindow(startValue, endValue) {
+    const first = pendingWindow === null;
+    pendingWindow = [startValue, endValue];
+    if (!first) return;
+    requestAnimationFrame(() => {
+        const [lo, hi] = pendingWindow;
+        pendingWindow = null;
+        enabledModuleConfigs.filter(config => config.time_linked).forEach(config => {
+            const module = moduleObjects[config.id];
+            if (!module) return;
+            module._globalTimeWindow = [lo, hi];
+            if (module.data && module.svgContainer?.clientWidth) module.applyGlobalTimeWindow(lo, hi);
+            else module._resizeDirty = true;
+        });
+    });
+}
+
+function redrawDirtyModules(view) {
+    enabledModuleConfigs.filter(config => config.group === view).forEach(config => {
+        const module = moduleObjects[config.id];
+        if (module?._resizeDirty) module.resizePlot();
+    });
+}
+
 async function selectView(view, push = true) {
     if (!document.querySelector(`[data-view="${view}"]`)) view = 'overview';
     state.view = view;
@@ -283,6 +312,7 @@ async function selectView(view, push = true) {
     $('#app-sidebar').classList.remove('open');
     updateURL(!push);
     await loadGroup(view);
+    redrawDirtyModules(view);
     if (view === 'explorer' && state.run) await loadExplorer();
     $('.workspace').scrollTo({ top: 0, behavior: 'smooth' });
 }
@@ -301,39 +331,76 @@ function renderFindings(findings) {
 }
 
 function renderLatency(summary) {
-    const metrics = [
-        ['Execution median', summary.timing.execution.p50],
-        ['Execution P95', summary.timing.execution.p95],
-        ['Response mean', summary.timing.response.mean],
-        ['Worker lifetime median', summary.timing.worker_lifetime.p50],
-    ];
-    const maximum = Math.max(1, ...metrics.map(([, value]) => Number(value) || 0));
-    $('#latency-bars').innerHTML = metrics.map(([label, value]) => `
-        <div class="latency-row"><label>${label}</label><div class="latency-track"><span style="width:${Math.max(0, (Number(value) || 0) / maximum * 100)}%"></span></div><strong>${formatDuration(value)}</strong></div>
-    `).join('');
+    const rows = [
+        ['Queue wait', 'ready → running', summary.timing.response],
+        ['Execution', 'on the worker', summary.timing.execution],
+        ['Worker session', 'connected lifetime', summary.timing.worker_lifetime],
+    ].filter(([, , stats]) => stats && Number.isFinite(Number(stats.p50)));
+    if (!rows.length) {
+        $('#latency-bars').innerHTML = '<div class="inline-state">No timing data is available.</div>';
+        return;
+    }
+    const values = rows.flatMap(([, , stats]) => [stats.p50, stats.p95, stats.max].map(Number)).filter(v => v > 0);
+    const lo = Math.max(1e-3, Math.min(...values) * 0.8);
+    const hi = Math.max(...values) * 1.1;
+    const position = value => {
+        const v = Math.max(lo, Number(value) || lo);
+        return Math.max(0, Math.min(100, (Math.log10(v) - Math.log10(lo)) / (Math.log10(hi) - Math.log10(lo)) * 100));
+    };
+    const ticks = [0.001, 0.01, 0.1, 1, 10, 60, 600, 3600, 36000, 86400].filter(v => v >= lo && v <= hi);
+    const tickLabel = v => (v < 1 ? `${v * 1000} ms` : v < 60 ? `${v} s` : v < 3600 ? `${v / 60} min` : v < 86400 ? `${v / 3600} h` : `${v / 86400} d`);
+    $('#latency-bars').innerHTML = `
+        <div class="timing-profile" title="Log scale. Dot: median. Bar: median to p95. Tick: max.">
+            ${rows.map(([label, hint, stats]) => `
+                <div class="timing-row" title="median ${formatDurationShort(stats.p50)} · p95 ${formatDurationShort(stats.p95)} · max ${formatDurationShort(stats.max)}">
+                    <div class="timing-label"><strong>${label}</strong><small>${hint}</small></div>
+                    <div class="timing-track">
+                        ${ticks.map(v => `<span class="timing-grid" style="left:${position(v)}%"></span>`).join('')}
+                        <span class="timing-range" style="left:${position(stats.p50)}%;width:${Math.max(0.8, position(stats.p95) - position(stats.p50))}%"></span>
+                        <span class="timing-median" style="left:${position(stats.p50)}%"></span>
+                        <span class="timing-max" style="left:${position(stats.max)}%"></span>
+                    </div>
+                    <div class="timing-values"><strong>${formatDurationShort(stats.p50)}</strong><small>p95 ${formatDurationShort(stats.p95)}</small></div>
+                </div>`).join('')}
+            <div class="timing-axis">
+                <span></span>
+                <div class="timing-axis-track">${ticks.map(v => `<span style="left:${position(v)}%">${tickLabel(v)}</span>`).join('')}</div>
+                <span></span>
+            </div>
+        </div>`;
 }
 
 function renderSummary(summary) {
     state.summary = summary;
-    $('#overview-empty').classList.add('hidden');
     $('#overview-dashboard').classList.remove('hidden');
     setText('overview-title', summary.run);
     const start = summary.start_time ? new Date(summary.start_time * 1000).toLocaleString() : 'Unknown start';
-    setText('overview-subtitle', `${start} · ${formatDuration(summary.duration_seconds)} wall time · ${formatNumber(summary.files)} files`);
+    setText('overview-subtitle', `${start} · ${formatNumber(summary.files)} files`);
     setText('kpi-tasks', formatNumber(summary.total_tasks));
+    const perSecond = Number(summary.throughput_tasks_per_second);
+    const attempts = summary.total_attempts && summary.total_attempts !== summary.total_tasks
+        ? `${formatNumber(summary.total_attempts)} attempts · ` : '';
     setText('kpi-throughput', summary.throughput_tasks_per_second == null
-        ? 'Unavailable under current data contract'
-        : `${formatNumber(summary.throughput_tasks_per_second, 2)} successful tasks / second`);
+        ? 'Throughput unavailable'
+        : `${attempts}${perSecond >= 1 ? `${formatNumber(perSecond, 1)} tasks/s` : perSecond * 60 >= 1 ? `${formatNumber(perSecond * 60, 1)} tasks/min` : `${formatNumber(perSecond * 3600, 1)} tasks/h`}`);
     setText('kpi-success', formatPercent(summary.success_rate));
-    setText('kpi-failures', `${formatNumber(summary.unsuccessful_tasks)} unsuccessful tasks`);
-    setText('kpi-duration', formatDuration(summary.duration_seconds));
-    setText('kpi-execution', `${formatDuration(summary.timing.execution.p50)} median execution`);
+    const failedAttempts = Number(summary.failed_attempts || 0);
+    setText('kpi-failures', failedAttempts
+        ? `${formatNumber(summary.unsuccessful_tasks)} tasks failed · ${formatNumber(failedAttempts)} failed attempts`
+        : `${formatNumber(summary.unsuccessful_tasks)} tasks failed`);
+    setText('kpi-duration', formatDurationKPI(summary.duration_seconds));
+    setText('kpi-execution', `median successful run ${formatDurationShort(summary.timing.execution.p50)}`);
     setText('kpi-workers', formatNumber(summary.peak_active_workers));
-    setText('kpi-worker-total', `${formatNumber(summary.workers)} total connections`);
-    setText('kpi-transfer', formatBytesFromMB(summary.transferred_mb));
-    setText('kpi-files', `${formatNumber(summary.files)} tracked files`);
-    setText('kpi-storage', formatBytesFromMB(summary.peak_storage_mb));
-    setText('kpi-created', `${formatBytesFromMB(summary.created_mb)} created`);
+    setText('kpi-worker-total', summary.mean_core_occupancy != null
+        ? `${formatNumber(summary.workers)} sessions · ${formatPercent(summary.mean_core_occupancy, 0)} cores committed`
+        : `${formatNumber(summary.workers)} sessions`);
+    const replicated = summary.replicated_mb ?? summary.transferred_mb;
+    setText('kpi-transfer', formatBytesFromMB(replicated));
+    setText('kpi-files', summary.manager_io_mb != null
+        ? `${formatBytesFromMB(summary.manager_io_mb)} through the manager`
+        : `${formatNumber(summary.files)} tracked files`);
+    setText('kpi-storage', summary.peak_storage_mb == null ? '—' : formatBytesFromMB(summary.peak_storage_mb));
+    setText('kpi-created', `${formatBytesFromMB(summary.created_mb)} distinct data`);
     renderFindings(summary.findings || []);
     renderLatency(summary);
 
@@ -343,12 +410,11 @@ function renderSummary(summary) {
         : summary.findings?.some(item => item.severity === 'critical') ? 'critical'
         : summary.findings?.some(item => item.severity === 'warning') ? 'warning' : 'healthy';
     const badge = $('#health-badge');
+    /* only data quality goes here; run problems are listed under Checks */
     badge.className = `health-badge ${severity}`;
-    badge.querySelector('strong').textContent = quality.status === 'FAIL' ? 'Invalid report data'
-        : quality.status === 'PARTIAL' ? 'Partial report data'
-        : quality.status === 'UNKNOWN' ? 'Data quality unknown'
-        : severity === 'healthy' ? 'Healthy run'
-        : severity === 'warning' ? 'Review suggested' : 'Action required';
+    badge.classList.toggle('hidden', quality.status === 'PASS');
+    badge.querySelector('strong').textContent = quality.status === 'FAIL' ? 'Invalid data'
+        : quality.status === 'PARTIAL' ? 'Partial data' : 'Data quality unknown';
     const qualityReason = (quality.reasons || []).join(', ');
     badge.title = qualityReason || `Parser evidence: ${quality.status}`;
 }
@@ -568,7 +634,7 @@ async function loadSlowTasks(scope = currentRunScope()) {
         if (!isCurrentScope(scope)) return;
         $('#slow-task-list').innerHTML = payload.tasks.map(task => `
             <button class="compact-task" type="button" data-task-id="${task.task_id}" data-try-id="${task.try_id}">
-                <span class="compact-task-id">#${task.task_id}</span><span><strong>${escapeHTML(task.category)}</strong><small>${escapeHTML(task.worker || 'Not dispatched')}</small></span><span class="compact-task-time">${formatDuration(task.execution_seconds)}</span>
+                <span class="compact-task-id">#${task.task_id}</span><span><strong>${escapeHTML(task.category)}</strong><small>${escapeHTML(task.worker || 'Not dispatched')}</small></span><span class="compact-task-time">${formatDurationShort(task.execution_seconds)}</span>
             </button>`).join('') || '<div class="inline-state">No task rows available.</div>';
         $('#slow-task-list').querySelectorAll('.compact-task').forEach((button, index) => {
             button.addEventListener('click', () => openEntityDrawer('tasks', payload.tasks[index]));
@@ -635,7 +701,7 @@ function comparisonMetric(summary, key) {
     const formatters = {
         duration_seconds: formatDuration, success_rate: formatPercent, total_tasks: formatNumber,
         workers: formatNumber, throughput_tasks_per_second: value => `${formatNumber(value, 2)}/s`,
-        transferred_mb: formatBytesFromMB, peak_storage_mb: formatBytesFromMB,
+        transferred_mb: formatBytesFromMB, replicated_mb: formatBytesFromMB, peak_storage_mb: formatBytesFromMB,
     };
     return formatters[key](summary[key]);
 }
@@ -644,7 +710,7 @@ function renderComparison(payload) {
     const metrics = [
         ['Wall time', 'duration_seconds', 'lower'], ['Success rate', 'success_rate', 'higher'],
         ['Application tasks', 'total_tasks', 'neutral'], ['Worker connections', 'workers', 'neutral'],
-        ['Throughput', 'throughput_tasks_per_second', 'higher'], ['Data moved', 'transferred_mb', 'neutral'],
+        ['Throughput', 'throughput_tasks_per_second', 'higher'], ['Data transferred', 'replicated_mb', 'neutral'],
         ['Peak storage', 'peak_storage_mb', 'lower'],
     ];
     const headings = payload.runs.map(item => `<th>${escapeHTML(item.summary.run)}${item.summary.run === payload.baseline ? '<br><small>Baseline</small>' : ''}</th>`).join('');
@@ -659,7 +725,7 @@ function renderComparison(payload) {
 
 async function runComparison() {
     const selected = Array.from($('#compare-run-options').querySelectorAll('input:checked')).map(input => input.value);
-    if (selected.length < 2) return toast('Select at least one candidate run.');
+    if (selected.length < 2) return toast('Select another run to compare.');
     const button = $('#run-comparison');
     button.disabled = true;
     const scope = currentRunScope();
@@ -705,9 +771,7 @@ function setupTimeFilters() {
                 other.querySelector('.time-end').value = endValue;
                 other.querySelector('.time-output').textContent = `${startValue}% — ${endValue}%`;
             });
-            enabledModuleConfigs.filter(config => config.timeLinked).forEach(config => {
-                moduleObjects[config.id]?.applyGlobalTimeWindow(startValue, endValue);
-            });
+            scheduleTimeWindow(startValue, endValue);
             updateURL();
         };
         start.addEventListener('input', () => apply(start));
@@ -788,7 +852,7 @@ async function shareView() {
     updateURL();
     try {
         await navigator.clipboard.writeText(window.location.href);
-        toast('Shareable view link copied.');
+        toast('Link copied.');
     } catch {
         window.prompt('Copy this view link:', window.location.href);
     }

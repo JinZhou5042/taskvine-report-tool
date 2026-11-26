@@ -25,7 +25,7 @@ export function getTaskInnerHTML(task) {
 export function getWorkerInnerHTML(worker) {
     return `
         cores: ${worker.cores}<br>
-        worker id: ${worker.id}<br>
+        worker id: ${worker.worker_number ?? worker.id}<br>
         worker entry: ${worker.worker_entry}<br>
     `
 }

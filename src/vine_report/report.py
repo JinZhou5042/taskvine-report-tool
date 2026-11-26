@@ -127,6 +127,9 @@ def create_app(
 
     app = Flask(__name__, template_folder=template_dir, static_folder=static_dir)
     logger = Logger()
+    # Static assets are revalidated on every load (ETag/304), so no manual
+    # ?v= cache-busting is needed and a stale module can never be served.
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 0
     app.config["APP_LOGGER"] = logger
     app.config["RUN_CATALOG"] = RunCatalog(logs_dir)
     app.config["SNAPSHOT_STORE"] = SnapshotStore(app.config["RUN_CATALOG"], logger)

@@ -11,6 +11,7 @@ from collections import defaultdict
 from functools import lru_cache
 from pathlib import Path
 
+import numpy as np
 import polars as pl
 
 from .metric_registry import MetricSpec, metric_spec
@@ -193,6 +194,191 @@ def _rank_wide_series(frame, columns, limit):
         "omitted_series": len(columns) - len(chosen),
         "series_selection": "highest observed absolute value",
     }
+
+
+DISTRIBUTION_BINS = 40
+LOG_BINS_PER_DECADE = 5
+HEATMAP_COLUMNS = 240
+
+
+def _distribution_edges(values: list[float]) -> tuple[list[float], str]:
+    """Shared bin edges for every group of one distribution chart.
+
+    Small integer domains get one bar per value; heavy-tailed positive data
+    gets log-spaced bins (5 per decade, with a leading [0, first edge) bin
+    for zeros); everything else gets nice linear bins.
+    """
+    if not values:
+        return [0.0, 1.0], "linear"
+    low, high = min(values), max(values)
+    distinct = sorted(set(values))
+    if all(float(v).is_integer() for v in distinct) and high - low <= 60:
+        return [v - 0.5 for v in range(int(low), int(high) + 1)] + [high + 0.5], "discrete"
+    positive = [v for v in values if v > 0]
+    if low >= 0 and positive and max(positive) / min(positive) >= 100:
+        start = math.floor(math.log10(min(positive)) * LOG_BINS_PER_DECADE) / LOG_BINS_PER_DECADE
+        stop = math.ceil(math.log10(max(positive)) * LOG_BINS_PER_DECADE) / LOG_BINS_PER_DECADE
+        steps = max(1, int(round((stop - start) * LOG_BINS_PER_DECADE)))
+        edges = [10 ** (start + index / LOG_BINS_PER_DECADE) for index in range(steps + 1)]
+        edges[-1] = max(edges[-1], high)
+        if low <= 0 < edges[0]:
+            edges.insert(0, 0.0)
+        return edges, "log"
+    if high == low:
+        return [low - 0.5, high + 0.5], "linear"
+    ticks = np.linspace(low, high, DISTRIBUTION_BINS + 1)
+    return [float(edge) for edge in ticks], "linear"
+
+
+def _histogram(values: list[float], edges: list[float]) -> list[int]:
+    counts, _ = np.histogram(np.asarray(values, dtype=float), bins=np.asarray(edges, dtype=float))
+    return [int(count) for count in counts]
+
+
+def _summary_stats(values: list[float]) -> dict:
+    if not values:
+        return {"count": 0}
+    array = np.asarray(values, dtype=float)
+    return {
+        "count": int(array.size),
+        "min": float(array.min()),
+        "p50": float(np.percentile(array, 50)),
+        "p90": float(np.percentile(array, 90)),
+        "p99": float(np.percentile(array, 99)),
+        "max": float(array.max()),
+        "mean": float(array.mean()),
+        "sum": float(array.sum()),
+    }
+
+
+def _build_distribution(csv_dir: Path, spec: MetricSpec, query: dict):
+    """Distribution of a per-entity value over all rows (no sampling)."""
+    frame = _read(csv_dir / spec.artifact)
+    y_field, scale = spec.y_field, spec.value_scale
+    if y_field is None:
+        for candidate, candidate_scale in spec.options.get("value_fields", {}).items():
+            if candidate in frame.columns:
+                y_field, scale = candidate, float(candidate_scale)
+                break
+    if y_field is None or y_field not in frame.columns:
+        raise ChartQueryError("metric artifact has no supported value column")
+    groups: dict[str, list[float]] = defaultdict(list)
+    names = spec.options.get("groups", {})
+    group_column = None
+    if spec.mode == "grouped_points":
+        group_column = spec.extra_fields[int(spec.options.get("group_index", 4)) - 2]
+    columns = [y_field] + ([group_column] if group_column else [])
+    for row in frame.select(columns).drop_nulls([y_field]).iter_rows():
+        value = _finite(row[0])
+        if value is None:
+            continue
+        key = ("1" if bool(row[1]) else "0") if group_column else "all"
+        groups[key].append(value * scale)
+    everything = [value for values in groups.values() for value in values]
+    edges, binning = _distribution_edges(everything)
+    order = sorted(groups, key=lambda key: (key != "1", key))
+    series = []
+    for key in order:
+        values = groups[key]
+        series.append({
+            "id": key,
+            "name": names.get(key, key) if group_column else spec.options.get("distribution", {}).get("entity_plural", spec.title).capitalize(),
+            "bins": [[edges[i], edges[i + 1], count] for i, count in enumerate(_histogram(values, edges))],
+            "stats": _summary_stats(values),
+            "points": [],
+        })
+    metadata = {"input_points": len(everything), "binning": binning, "stats": _summary_stats(everything)}
+    return series, metadata, edges
+
+
+PACK_MIN_ROWS = 100
+PACK_MAX_RATIO = 0.6
+
+
+def _pack_rows(cells, ranking):
+    """Greedy lanes: a row joins the first lane whose last active column ends
+    before the row's first active column. Returns lanes (lists of row indices)
+    when that saves enough rows, else None."""
+    if len(ranking) < PACK_MIN_ROWS:
+        return None
+    lanes, lane_end = [], []
+    for i in ranking:
+        active = np.flatnonzero(cells[i] > 0)
+        start, end = int(active[0]), int(active[-1])
+        lane = next((k for k, last in enumerate(lane_end) if last < start), None)
+        if lane is None:
+            lanes.append([i])
+            lane_end.append(end)
+        else:
+            lanes[lane].append(i)
+            lane_end[lane] = end
+    return lanes if len(lanes) <= PACK_MAX_RATIO * len(ranking) else None
+
+
+def _lane_name(names):
+    return names[0] if len(names) == 1 else f"{names[0]} +{len(names) - 1} later"
+
+
+def _build_heatmap(csv_dir: Path, spec: MetricSpec, query: dict):
+    """Worker x time matrix: the peak state of every worker in each time bin."""
+    frame = _read(csv_dir / spec.artifact)
+    columns = [name for name in frame.columns if name not in {spec.x_field, *spec.excluded_columns}]
+    if not columns or frame.height == 0:
+        return {"rows": [], "columns": [], "values": [], "max": 0}, {"input_points": 0}
+    context = time_context(str(csv_dir))
+    times = frame[spec.x_field].cast(pl.Float64).to_numpy() + context.offset_for(spec.time_origin)
+    matrix = frame.select(columns).fill_null(strategy="forward").fill_null(0).to_numpy().astype(float)
+    order = np.argsort(times, kind="stable")
+    times, matrix = times[order], matrix[order]
+    if context.domain is not None:
+        start, end = context.domain
+    else:
+        start, end = float(times.min()), float(times.max())
+    if query.get("start") is not None:
+        start = query["start"]
+    if query.get("end") is not None:
+        end = query["end"]
+    if end <= start:
+        end = start + 1.0
+    edges = np.linspace(start, end, HEATMAP_COLUMNS + 1)
+    first = np.searchsorted(times, edges[:-1], side="right")
+    last = np.searchsorted(times, edges[1:], side="right")
+    cells = np.zeros((len(columns), HEATMAP_COLUMNS))
+    for index in range(HEATMAP_COLUMNS):
+        carry = matrix[first[index] - 1] if first[index] > 0 else np.zeros(len(columns))
+        inside = matrix[first[index]:last[index]]
+        cells[:, index] = np.maximum(carry, inside.max(axis=0)) if inside.size else carry
+    active = cells.max(axis=1) > 0
+    onset = np.where(cells > 0, np.arange(HEATMAP_COLUMNS), HEATMAP_COLUMNS).min(axis=1)
+    ranking = sorted((i for i in range(len(columns)) if active[i]), key=lambda i: (onset[i], columns[i]))
+    row_names = [columns[i] for i in ranking]
+    packed = False
+    lanes = _pack_rows(cells, ranking)
+    if lanes is not None:
+        packed = True
+        cells = np.stack([cells[members].max(axis=0) for members in lanes]) if lanes else cells[:0]
+        row_names = [_lane_name([columns[i] for i in members]) for members in lanes]
+        ranking = list(range(len(lanes)))
+    peak = float(cells.max()) if cells.size else 0.0
+    nonzero = cells[cells > 0]
+    # Color saturates at a robust peak so one burst does not wash out the rest.
+    color_max = float(np.percentile(nonzero, 99)) if nonzero.size else peak
+    color_max = max(1.0, min(peak, math.ceil(color_max)))
+    integral = bool(np.all(np.equal(np.mod(cells, 1), 0)))
+    values = [
+        [int(v) if integral else round(float(v), 3) for v in cells[i]] for i in ranking
+    ]
+    total = cells.sum(axis=0)
+    return {
+        "rows": row_names,
+        "packed": packed,
+        "columns": [[float(edges[i]), float(edges[i + 1])] for i in range(HEATMAP_COLUMNS)],
+        "values": values,
+        "max": peak,
+        "color_max": color_max,
+        "total": [round(float(v), 3) for v in total],
+    }, {"input_points": int(frame.height * len(columns)), "available_series": len(columns),
+        "active_series": len(ranking)}
 
 
 def _build_standard(csv_dir: Path, spec: MetricSpec, query: dict):
@@ -383,6 +569,16 @@ def _cached_payload(csv_dir_string: str, metric_id: str, query_items: tuple) -> 
         raise ChartQueryError(f"unknown standard metric: {metric_id}")
     query = dict(query_items)
     query["series"] = tuple(query.get("series", ()))
+    views = spec.options.get("views", [])
+    view = query.get("view") or spec.options.get("default_view")
+    if not query.get("view") and query.get("series") and view in {"heatmap", "distribution"}:
+        view = None  # an explicit series selection asks for the per-series view
+    if view and views and view not in views:
+        raise ChartQueryError(f"view must be one of: {', '.join(views)}")
+    if view == "distribution":
+        return _distribution_payload(csv_dir, spec, query)
+    if view == "heatmap":
+        return _heatmap_payload(csv_dir, spec, query)
     if spec.mode == "cache_occupancy":
         series, metadata = _build_cache_occupancy(csv_dir, query)
     elif spec.mode == "custom":
@@ -419,6 +615,45 @@ def _cached_payload(csv_dir_string: str, metric_id: str, query_items: tuple) -> 
         },
         "metadata": metadata,
         "point_fields": [spec.x_field, spec.y_field or "value", *spec.extra_fields],
+    }
+
+
+def _distribution_payload(csv_dir: Path, spec: MetricSpec, query: dict) -> dict:
+    series, metadata, edges = _build_distribution(csv_dir, spec, query)
+    peak = max((bin_[2] for item in series for bin_ in item["bins"]), default=0)
+    stacked = [0.0] * (len(edges) - 1)
+    for item in series:
+        for index, bin_ in enumerate(item["bins"]):
+            stacked[index] += bin_[2]
+    distribution = spec.options.get("distribution", {})
+    return {
+        "metric_id": spec.id, "available": bool(metadata["input_points"]), "contract": _contract(csv_dir, spec),
+        "renderer": "histogram", "curve": "linear", "view": "distribution",
+        "axes": {
+            "x": {"unit": spec.y_unit, "domain": [edges[0], edges[-1]], "scale": metadata["binning"],
+                  "label": distribution.get("value_label", spec.title)},
+            "y": {"unit": "count", "domain": [0, max(stacked, default=peak) or 1],
+                  "label": f"Number of {distribution.get('entity_plural', 'items')}"},
+        },
+        "series": series, "query": query, "metadata": metadata,
+        "sampling": {"method": "exact-histogram", "input_points": metadata["input_points"],
+                     "output_points": len(edges) - 1, "lossy": False},
+        "point_fields": [spec.x_field, spec.y_field or "value", *spec.extra_fields],
+    }
+
+
+def _heatmap_payload(csv_dir: Path, spec: MetricSpec, query: dict) -> dict:
+    heatmap, metadata = _build_heatmap(csv_dir, spec, query)
+    domain = [heatmap["columns"][0][0], heatmap["columns"][-1][1]] if heatmap["columns"] else [0, 1]
+    return {
+        "metric_id": spec.id, "available": bool(heatmap["rows"]), "contract": _contract(csv_dir, spec),
+        "renderer": "heatmap", "curve": spec.curve, "view": "heatmap",
+        "axes": {"x": {"unit": "seconds", "domain": domain, "label": "Runtime"},
+                 "y": {"unit": "category", "label": spec.options.get("row_label", "Worker")}},
+        "heatmap": heatmap, "series": [], "query": query, "metadata": metadata,
+        "sampling": {"method": "per-bin-peak", "input_points": metadata["input_points"],
+                     "output_points": len(heatmap["rows"]) * len(heatmap["columns"]), "lossy": True},
+        "point_fields": [],
     }
 
 

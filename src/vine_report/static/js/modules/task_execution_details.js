@@ -1,5 +1,6 @@
-import { BaseModule } from './base.js?v=6.3';
-import { getTaskInnerHTML, getWorkerInnerHTML } from './utils.js?v=5.0';
+import { BaseModule } from './base.js';
+import { getTaskInnerHTML, getWorkerInnerHTML } from './utils.js';
+import { durationAxisSpec } from './time_format.js';
 
 export class TaskExecutionDetailsModule extends BaseModule {
     constructor(id, title, api_url) {
@@ -7,6 +8,15 @@ export class TaskExecutionDetailsModule extends BaseModule {
 
         this.setBottomScaleType('linear');
         this.setLeftScaleType('band');
+        this.xUnit = 'seconds';
+        this.setAxisTitles({ x: 'Runtime', y: 'Worker (one row per core)' });
+    }
+
+    transformFetchedData(data) {
+        if (!data || data.error || !Array.isArray(data.x_domain)) return data;
+        const axis = durationAxisSpec(data.x_domain, 7);
+        this.setAxisTitles({ x: 'Runtime', y: data.packed ? 'Worker row (reused after disconnect)' : 'Worker (one row per core)' });
+        return { ...data, x_tick_values: axis.tickValues, x_tick_formatter: axis.formatterExpression };
     }
 
     _getLegendColor(taskType) {
@@ -25,12 +35,12 @@ export class TaskExecutionDetailsModule extends BaseModule {
         if (!this.legendContainer) return;
     
         this.checkboxStates = {};
-        const groups = this.data['legend'].map(group => ({
+        const groups = this.data['legend'].filter(group => group.total > 0 || group.items.some(item => item.count > 0)).map(group => ({
             groupLabel: `${group.group} (${group.total})`,
             showGroupLabel: true,
             items: group.items.map(item => ({
                 id: item.id,
-                label: group.group === 'Successful Tasks' ? item.label : `${item.label} (${item.count})`,
+                label: group.group === 'Successful attempts' ? item.label : `${item.label} (${item.count})`,
                 color: item.color,
                 checked: true,
                 showLabel: true
