@@ -16,7 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
-CSV_CONTRACT_VERSION = 1
+CSV_CONTRACT_VERSION = 2
 MANIFEST_KEY = "csv_contract_version"
 
 # Column types: "str", "int", "float" (numeric, may be empty), "bool" (0/1 or
@@ -175,8 +175,9 @@ ARTIFACTS: dict[str, CsvArtifact] = {a.name: a for a in (
     _a(METRIC_WORKER_CHURN, (("time", FLOAT), ("bucket_seconds", FLOAT), ("reason", STR),
                              ("count", INT), ("events_per_second", FLOAT))),
     _a(METRIC_TRANSFER_THROUGHPUT, (("time", FLOAT), ("bucket_seconds", FLOAT), ("input_bytes", FLOAT),
-                                    ("output_bytes", FLOAT), ("input_bytes_per_second", FLOAT),
-                                    ("output_bytes_per_second", FLOAT))),
+                                    ("output_bytes", FLOAT), ("peer_bytes", FLOAT),
+                                    ("input_bytes_per_second", FLOAT), ("output_bytes_per_second", FLOAT),
+                                    ("peer_bytes_per_second", FLOAT))),
     _a(METRIC_WORKER_CAPACITY, (("time", FLOAT), ("active_workers", INT), ("tasks_running", INT),
                                 ("total_cores", FLOAT), ("committed_cores", FLOAT),
                                 ("core_occupancy_ratio", FLOAT))),

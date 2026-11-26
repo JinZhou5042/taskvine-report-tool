@@ -571,7 +571,7 @@ class MetricFactBuilder:
         _write_csv(self.csv_dir / C.METRIC_TASK_LATENCY, ["task_id", "attempt", "category", "outcome", "queue_seconds", "execution_seconds", "retrieval_seconds"], [])
         _write_csv(self.csv_dir / C.METRIC_FAILURE_TIMELINE, ["time", "status", "count"], [])
         _write_csv(self.csv_dir / C.METRIC_WORKER_CHURN, ["time", "bucket_seconds", "reason", "count", "events_per_second"], [])
-        _write_csv(self.csv_dir / C.METRIC_TRANSFER_THROUGHPUT, ["time", "bucket_seconds", "input_bytes", "output_bytes", "input_bytes_per_second", "output_bytes_per_second"], [])
+        _write_csv(self.csv_dir / C.METRIC_TRANSFER_THROUGHPUT, ["time", "bucket_seconds", "input_bytes", "output_bytes", "peer_bytes", "input_bytes_per_second", "output_bytes_per_second", "peer_bytes_per_second"], [])
 
     def _build_transaction_metrics(self, records):
         starts = []
@@ -774,11 +774,20 @@ class MetricFactBuilder:
                 values["output_bytes"] = size_bytes
                 total_output += size_bytes
             transfer_bucket_events.append((timestamp, values))
-        transfer_rows = _bucket_rows(transfer_bucket_events, start_epoch, end_epoch, ["input_bytes", "output_bytes"])
+        # Worker-to-worker copies never pass the manager; they come from the debug log.
+        for file in getattr(self.dp, "files", {}).values():
+            for transfer in file.get_flattened_transfers():
+                if getattr(transfer, "origin", None) != "peer" or transfer.time_stage_in is None:
+                    continue
+                size_bytes = float(transfer.size_mb or file.size_mb or 0) * 2**20
+                transfer_bucket_events.append((float(transfer.time_stage_in), {"peer_bytes": size_bytes}))
+        keys = ["input_bytes", "output_bytes", "peer_bytes"]
+        transfer_bucket_events = [(t, {key: v.get(key, 0.0) for key in keys}) for t, v in transfer_bucket_events]
+        transfer_rows = _bucket_rows(transfer_bucket_events, start_epoch, end_epoch, keys)
         for row in transfer_rows:
-            row["input_bytes_per_second"] = row["input_bytes"] / row["bucket_seconds"]
-            row["output_bytes_per_second"] = row["output_bytes"] / row["bucket_seconds"]
-        _write_csv(self.csv_dir / C.METRIC_TRANSFER_THROUGHPUT, ["time", "bucket_seconds", "input_bytes", "output_bytes", "input_bytes_per_second", "output_bytes_per_second"], transfer_rows)
+            for key in keys:
+                row[f"{key}_per_second"] = row[key] / row["bucket_seconds"]
+        _write_csv(self.csv_dir / C.METRIC_TRANSFER_THROUGHPUT, ["time", "bucket_seconds", "input_bytes", "output_bytes", "peer_bytes", "input_bytes_per_second", "output_bytes_per_second", "peer_bytes_per_second"], transfer_rows)
 
         total_attempts = len(app_attempts)
         # A run without task attempts has nothing left unclassified.
