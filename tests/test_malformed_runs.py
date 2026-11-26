@@ -13,8 +13,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.vine_parse import parse as vine_parse
-from src.vine_report.report import create_app
+from taskvine_report.vine_parse import parse as vine_parse
+from taskvine_report.vine_report.report import create_app
 
 FIXTURE = Path(__file__).parent / "fixtures" / "producer-logs" / "fork-max-retries" / "vine-logs"
 

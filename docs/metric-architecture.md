@@ -1,6 +1,6 @@
 # Metric architecture
 
-The report has one public metric registry: `src/vine_report/metric_registry.py`.
+The report has one public metric registry: `taskvine_report/vine_report/metric_registry.py`.
 It owns metric IDs, user-facing text, units, renderer selection, source semantics,
 and bounded-series policy. Do not duplicate these values in routes or browser
 modules.

@@ -5,8 +5,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
-from src.vine_parse.data_parser import DataParser
-from src.vine_parse.diagnostics import (
+from taskvine_report.vine_parse.data_parser import DataParser
+from taskvine_report.vine_parse.diagnostics import (
     LogCompatibilityError,
     ShapeNormalizer,
     inspect_run,
@@ -14,10 +14,10 @@ from src.vine_parse.diagnostics import (
     normalized_shape,
     write_parse_manifest,
 )
-from src import __version__
-from src.utils import check_pip_updates
-from src.vine_parse.parse import main
-from src.vine_parse.sources import LegacyDebugSource, LegacyTransactionSource
+from taskvine_report import __version__
+from taskvine_report.utils import check_pip_updates
+from taskvine_report.vine_parse.parse import main
+from taskvine_report.vine_parse.sources import LegacyDebugSource, LegacyTransactionSource
 
 
 TIMEZONE = (
@@ -76,12 +76,12 @@ class LogCompatibilityTest(unittest.TestCase):
 
     def test_update_check_is_opt_in_and_nonblocking_by_default(self):
         with mock.patch.dict("os.environ", {}, clear=True):
-            with mock.patch("src.utils.subprocess.run") as run:
+            with mock.patch("taskvine_report.utils.subprocess.run") as run:
                 check_pip_updates()
         run.assert_not_called()
 
         with mock.patch.dict("os.environ", {"TASKVINE_CHECK_UPDATES": "1"}):
-            with mock.patch("src.utils.subprocess.run") as run:
+            with mock.patch("taskvine_report.utils.subprocess.run") as run:
                 run.return_value.returncode = 1
                 check_pip_updates()
         run.assert_called_once()
@@ -206,7 +206,7 @@ class LogCompatibilityTest(unittest.TestCase):
             "Task 9 state change: BROKEN\n"
         )
         self.make_run("cli-fail", TIMEZONE + LISTENING + malformed)
-        with mock.patch("src.vine_parse.parse.check_pip_updates"):
+        with mock.patch("taskvine_report.vine_parse.parse.check_pip_updates"):
             exit_code = main(
                 ["--logs-dir", str(self.root), "--templates", "cli-fail", "--downsampling", "0"]
             )

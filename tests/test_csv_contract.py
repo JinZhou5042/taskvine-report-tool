@@ -8,10 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src.vine_parse import csv_contract as C
-from src.vine_parse.parse import main
-from src.vine_report.metric_registry import METRIC_SPECS
-from src.vine_report.routes.dashboard import _data_quality
+from taskvine_report.vine_parse import csv_contract as C
+from taskvine_report.vine_parse.parse import main
+from taskvine_report.vine_report.metric_registry import METRIC_SPECS
+from taskvine_report.vine_report.routes.dashboard import _data_quality
 
 FIXTURES = Path(__file__).parent / "fixtures" / "producer-logs"
 
@@ -32,7 +32,7 @@ class CsvContractTest(unittest.TestCase):
         cls.runs = []
         for name in ("fork-vault-reads", "upstream-library"):
             shutil.copytree(FIXTURES / name, cls.root / name)
-            with mock.patch("src.vine_parse.parse.check_pip_updates"):
+            with mock.patch("taskvine_report.vine_parse.parse.check_pip_updates"):
                 code = main(["--logs-dir", str(cls.root), "--templates", name])
             assert code in (0, 2), code
             cls.runs.append(cls.root / name)

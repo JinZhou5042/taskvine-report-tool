@@ -90,17 +90,17 @@ npx playwright test --output=/tmp/vine-report-playwright-results
 
 ## Relevant code map
 
-- Parser orchestration: `src/vine_parse/data_parser.py`
-- Native debug classifier: `src/vine_parse/native/debug_native.c`
-- Metric contracts and queries: `src/vine_report/metric_registry.py`,
-  `src/vine_report/chart_service.py`, `src/vine_report/temporal_series.py`
-- Shared chart implementation: `src/vine_report/static/js/modules/base.js`
-- Shared line cursor: `src/vine_report/static/js/modules/line_cursor.js`
-- Shared tooltip pinning: `src/vine_report/static/js/modules/tooltip_pin.js`
-- Legend layout: `src/vine_report/static/css/legend.css`
-- Card scrolling and chart layout: `src/vine_report/static/css/app.css`,
-  `src/vine_report/static/css/section.css`
-- Entity explorer: search `src/vine_report/static/js/main.js` and API routes for
+- Parser orchestration: `taskvine_report/vine_parse/data_parser.py`
+- Native debug classifier: `taskvine_report/vine_parse/native/debug_native.c`
+- Metric contracts and queries: `taskvine_report/vine_report/metric_registry.py`,
+  `taskvine_report/vine_report/chart_service.py`, `taskvine_report/vine_report/temporal_series.py`
+- Shared chart implementation: `taskvine_report/vine_report/static/js/modules/base.js`
+- Shared line cursor: `taskvine_report/vine_report/static/js/modules/line_cursor.js`
+- Shared tooltip pinning: `taskvine_report/vine_report/static/js/modules/tooltip_pin.js`
+- Legend layout: `taskvine_report/vine_report/static/css/legend.css`
+- Card scrolling and chart layout: `taskvine_report/vine_report/static/css/app.css`,
+  `taskvine_report/vine_report/static/css/section.css`
+- Entity explorer: search `taskvine_report/vine_report/static/js/main.js` and API routes for
   `explorer`.
 
 Real validation data:

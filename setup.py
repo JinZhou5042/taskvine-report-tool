@@ -11,7 +11,7 @@ import re
 
 def get_version():
     """Read version from __init__.py without importing the package"""
-    init_path = os.path.join(os.path.dirname(__file__), 'src', '__init__.py')
+    init_path = os.path.join(os.path.dirname(__file__), 'taskvine_report', '__init__.py')
     with open(init_path, 'r', encoding='utf-8') as f:
         content = f.read()
     version_match = re.search(r'^__version__ = [\'"]([^\'"]*)[\'"]', content, re.M)
@@ -37,11 +37,11 @@ setup(
         "Bug Reports": "https://github.com/cooperative-computing-lab/taskvine-report-tool/issues",
         "CCL Homepage": "https://ccl.cse.nd.edu/",
     },
-    packages=["src", "src.vine_parse", "src.vine_parse.sources", "src.vine_report", "src.vine_report.routes", "src.vine_export"],
+    packages=["taskvine_report", "taskvine_report.vine_parse", "taskvine_report.vine_parse.sources", "taskvine_report.vine_report", "taskvine_report.vine_report.routes", "taskvine_report.vine_export"],
     ext_modules=[
         Extension(
-            "src.vine_parse._debug_native",
-            sources=["src/vine_parse/native/debug_native.c"],
+            "taskvine_report.vine_parse._debug_native",
+            sources=["taskvine_report/vine_parse/native/debug_native.c"],
             optional=True,
             extra_compile_args=["/O2"] if os.name == "nt" else ["-O3"],
         )
@@ -91,14 +91,14 @@ setup(
     },
     entry_points={
         "console_scripts": [
-            "vine_parse=src.vine_parse.parse:main",
-            "vine_report=src.vine_report.report:main",
-            "vine_export=src.vine_export.export:main",
+            "vine_parse=taskvine_report.vine_parse.parse:main",
+            "vine_report=taskvine_report.vine_report.report:main",
+            "vine_export=taskvine_report.vine_export.export:main",
         ],
     },
     include_package_data=True,
     package_data={
-        "src.vine_report": [
+        "taskvine_report.vine_report": [
             "templates/*",
             "templates/**/*",
             "static/*",

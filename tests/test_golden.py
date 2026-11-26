@@ -18,8 +18,8 @@ from pathlib import Path
 
 import pytest
 
-from src.vine_parse import parse as vine_parse
-from src.vine_report.report import create_app
+from taskvine_report.vine_parse import parse as vine_parse
+from taskvine_report.vine_report.report import create_app
 
 GOLDEN_DIR = Path(__file__).parent / "golden"
 LOGS_ROOT = Path(os.environ.get(

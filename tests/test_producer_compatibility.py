@@ -10,11 +10,11 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from src.vine_parse import data_parser as data_parser_module
-from src.vine_parse.data_parser import DataParser
-from src.vine_parse.diagnostics import LogCompatibilityError
-from src.vine_parse.metric_facts import _signed_deltas, _step_function, _window_bound
-from src.vine_parse.sources import SourceRecord, expand_task_descriptions
+from taskvine_report.vine_parse import data_parser as data_parser_module
+from taskvine_report.vine_parse.data_parser import DataParser
+from taskvine_report.vine_parse.diagnostics import LogCompatibilityError
+from taskvine_report.vine_parse.metric_facts import _signed_deltas, _step_function, _window_bound
+from taskvine_report.vine_parse.sources import SourceRecord, expand_task_descriptions
 
 FIXTURES = Path(__file__).parent / "fixtures" / "producer-logs"
 HEAD = "2026/11/23 17:32:03.99 vine_manager[1]vine: "

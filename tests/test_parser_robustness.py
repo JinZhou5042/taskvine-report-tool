@@ -4,10 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.vine_parse.data_parser import DataParser, PROBE_LINK_RE, WRONG_PASSWORD_RE
-from src.vine_parse.manager_info import ManagerInfo
-from src.vine_parse.metric_facts import _bucket_rows, _debug_status_outcome
-from src.vine_parse.worker_info import WorkerInfo
+from taskvine_report.vine_parse.data_parser import DataParser, PROBE_LINK_RE, WRONG_PASSWORD_RE
+from taskvine_report.vine_parse.manager_info import ManagerInfo
+from taskvine_report.vine_parse.metric_facts import _bucket_rows, _debug_status_outcome
+from taskvine_report.vine_parse.worker_info import WorkerInfo
 
 
 ADDR = "10.0.0.1:9000"

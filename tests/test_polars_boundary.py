@@ -4,7 +4,7 @@ from pathlib import Path
 
 import polars as pl
 
-from src.utils import (
+from taskvine_report.utils import (
     cumulative_size_frame,
     parse_worker_time_list,
     read_csv_frame,
@@ -12,7 +12,7 @@ from src.utils import (
     file_list_formatter,
     file_size_column,
 )
-from src.vine_report.routes.worker_storage_consumption import aggregate_storage_data
+from taskvine_report.vine_report.routes.worker_storage_consumption import aggregate_storage_data
 
 
 class PolarsBoundaryTest(unittest.TestCase):
@@ -72,7 +72,7 @@ class PolarsBoundaryTest(unittest.TestCase):
     def test_runtime_and_packaging_use_one_dataframe_engine(self):
         root = Path(__file__).resolve().parents[1]
         forbidden_engine = "pan" + "das"
-        files = [*root.joinpath("src").rglob("*.py")]
+        files = [*root.joinpath("taskvine_report").rglob("*.py")]
         files.extend(
             [root / "requirements.txt", root / "setup.py", root / "conda-recipe/meta.yaml"]
         )

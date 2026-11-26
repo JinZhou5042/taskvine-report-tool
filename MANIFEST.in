@@ -9,11 +9,11 @@ recursive-include docs *.md
 recursive-include docs *.json
 
 # Include static web assets
-recursive-include src/vine_report/static *
-recursive-include src/vine_report/templates *
+recursive-include taskvine_report/vine_report/static *
+recursive-include taskvine_report/vine_report/templates *
 
 # Include Python files
-recursive-include src/vine_report *.py
+recursive-include taskvine_report/vine_report *.py
 
 # Exclude development and build artifacts
 global-exclude *.pyc

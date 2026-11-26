@@ -8,9 +8,9 @@ from pathlib import Path
 
 from flask import jsonify
 
-from src.vine_report.report import create_app
-from src.vine_report.request_context import get_run_snapshot
-from src.vine_report.run_store import CatalogLease, RunStoreError
+from taskvine_report.vine_report.report import create_app
+from taskvine_report.vine_report.request_context import get_run_snapshot
+from taskvine_report.vine_report.run_store import CatalogLease, RunStoreError
 
 
 class DashboardAPITest(unittest.TestCase):
@@ -81,8 +81,8 @@ class DashboardAPITest(unittest.TestCase):
         self.assertIn("Task Explorer", page)
         self.assertIn("Compare runs", page)
         # Assets are revalidated by ETag; no hand-maintained ?v= strings anywhere.
-        self.assertNotIn("?v=", Path("src/vine_report/templates/index.html").read_text())
-        for script in Path("src/vine_report/static/js").rglob("*.js"):
+        self.assertNotIn("?v=", Path("taskvine_report/vine_report/templates/index.html").read_text())
+        for script in Path("taskvine_report/vine_report/static/js").rglob("*.js"):
             self.assertNotIn(".js?v=", script.read_text(), script)
         static = self.client.get("/static/js/main.js")
         self.assertIn("max-age=0", static.headers.get("Cache-Control", ""))
@@ -176,8 +176,8 @@ class DashboardAPITest(unittest.TestCase):
         self.assertIn("this.tickFontSize = '14px'", base_js)
 
     def test_frontend_discards_stale_run_responses(self):
-        main_js = Path("src/vine_report/static/js/main.js").read_text(encoding="utf-8")
-        base_js = Path("src/vine_report/static/js/modules/base.js").read_text(encoding="utf-8")
+        main_js = Path("taskvine_report/vine_report/static/js/main.js").read_text(encoding="utf-8")
+        base_js = Path("taskvine_report/vine_report/static/js/modules/base.js").read_text(encoding="utf-8")
         self.assertIn("new AbortController()", main_js)
         self.assertIn("Stale run response discarded", main_js)
         self.assertIn("payload.run_id !== scope.run", main_js)
@@ -404,7 +404,7 @@ class DashboardAPITest(unittest.TestCase):
         self.assertEqual(response.json["error"]["code"], "revision_not_found")
 
     def test_v1_chart_dispatch_keeps_response_identity(self):
-        from src.vine_report.chart_builders import CHART_BUILDERS
+        from taskvine_report.vine_report.chart_builders import CHART_BUILDERS
 
         def test_chart_source(args):
             return {"observed_run": get_run_snapshot().run_id}
@@ -422,7 +422,7 @@ class DashboardAPITest(unittest.TestCase):
         self.assertEqual(response.json["data"]["observed_run"], "run-a")
 
     def test_legacy_unversioned_chart_routes_are_not_registered(self):
-        from src.vine_report.chart_builders import CHART_BUILDERS
+        from taskvine_report.vine_report.chart_builders import CHART_BUILDERS
 
         rules = {rule.rule for rule in self.app.url_map.iter_rules()}
         for chart_id in CHART_BUILDERS:

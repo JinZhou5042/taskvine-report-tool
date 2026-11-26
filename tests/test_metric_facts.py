@@ -4,8 +4,8 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from src.vine_parse.file_info import FileInfo, UnindexedTransferEvent
-from src.vine_parse.metric_facts import generate_metric_facts
+from taskvine_report.vine_parse.file_info import FileInfo, UnindexedTransferEvent
+from taskvine_report.vine_parse.metric_facts import generate_metric_facts
 
 
 class MetricFactsTest(unittest.TestCase):

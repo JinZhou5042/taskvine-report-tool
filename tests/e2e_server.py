@@ -5,7 +5,7 @@ import csv
 import tempfile
 from pathlib import Path
 
-from src.vine_report.report import BoundedThreadPoolWSGIServer, create_app
+from taskvine_report.vine_report.report import BoundedThreadPoolWSGIServer, create_app
 
 
 def write_csv(path, header, rows):

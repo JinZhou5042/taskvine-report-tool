@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import './d3_global.mjs';
 
 const { robustPeak, stepExtentIn, stepEnvelope, changesIn } =
-    await import('../../src/vine_report/static/js/modules/source_metric.js');
+    await import('../../taskvine_report/vine_report/static/js/modules/source_metric.js');
 
 test('robustPeak returns the max for small or even series', () => {
     assert.equal(robustPeak([]), 0);

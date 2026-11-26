@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from src.vine_parse.protocol import (
+from taskvine_report.vine_parse.protocol import (
     CandidateClassifier,
     HANDLER_MASKS,
     HANDLER_NAMES,

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
-from src.vine_report.metric_service import _bounded, metric_payload
+from taskvine_report.vine_report.metric_service import _bounded, metric_payload
 
 
 class MetricServiceTest(unittest.TestCase):

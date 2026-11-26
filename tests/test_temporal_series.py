@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.vine_report.temporal_series import (
+from taskvine_report.vine_report.temporal_series import (
     TimeContext,
     normalize_bucket_points,
     normalize_state_points,

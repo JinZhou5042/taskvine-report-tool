@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import './d3_global.mjs';
 
 const { durationAxisSpec, formatDuration } =
-    await import('../../src/vine_report/static/js/modules/time_format.js');
+    await import('../../taskvine_report/vine_report/static/js/modules/time_format.js');
 
 test('formatDuration picks ms, s, and compound units', () => {
     assert.equal(formatDuration(0.25), '250 ms');

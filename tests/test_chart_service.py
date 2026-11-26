@@ -6,15 +6,15 @@ from types import SimpleNamespace
 
 from werkzeug.datastructures import MultiDict
 
-from src.vine_parse.file_info import FileInfo, UnindexedTransferEvent
-from src.vine_report.chart_service import (
+from taskvine_report.vine_parse.file_info import FileInfo, UnindexedTransferEvent
+from taskvine_report.vine_report.chart_service import (
     ChartQueryError,
     _sample_points,
     cache_occupancy_peak_bytes,
     chart_payload,
     normalize_query,
 )
-from src.vine_report.metric_registry import METRIC_SPECS, metric_catalog
+from taskvine_report.vine_report.metric_registry import METRIC_SPECS, metric_catalog
 
 
 class ChartServiceTest(unittest.TestCase):

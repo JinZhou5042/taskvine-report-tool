@@ -13,7 +13,7 @@ from pathlib import Path
 import cloudpickle
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from src.vine_parse.data_parser import DataParser
+from taskvine_report.vine_parse.data_parser import DataParser
 
 
 def parse_once(run, native):

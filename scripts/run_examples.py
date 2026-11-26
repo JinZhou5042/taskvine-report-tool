@@ -141,7 +141,7 @@ def run_workload(args, producer, workload, port):
 def parse_run(args, run):
     env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
     env["TASKVINE_CHECK_UPDATES"] = "0"
-    command = [args.parser_python, "-m", "src.vine_parse.parse", "--logs-dir", str(run["root"]),
+    command = [args.parser_python, "-m", "taskvine_report.vine_parse.parse", "--logs-dir", str(run["root"]),
                "--templates", run["run_dir"].name, "--checkpoint-pkl-files"]
     started = time.time()
     with open(run["root"] / f"{run['run_dir'].name}.parse.log", "w") as log:

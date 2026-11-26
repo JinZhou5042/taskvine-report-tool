@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import './d3_global.mjs';
 
-const kit = await import('../../src/vine_report/static/js/modules/chart_kit.js');
+const kit = await import('../../taskvine_report/vine_report/static/js/modules/chart_kit.js');
 const evaluate = expression => (0, eval)(expression);
 
 test('bytesAxisSpec ticks in one binary unit and labels zero as "0"', () => {

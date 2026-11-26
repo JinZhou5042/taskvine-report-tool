@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import './d3_global.mjs';
 
 const { normalizeLinePoints, sampleLineAtX, sortCursorValues, formatCursorValue } =
-    await import('../../src/vine_report/static/js/modules/line_cursor.js');
+    await import('../../taskvine_report/vine_report/static/js/modules/line_cursor.js');
 
 test('normalizeLinePoints drops non-finite points and sorts by x', () => {
     assert.deepEqual(
@@ -47,7 +47,7 @@ test('formatCursorValue uses durations for seconds and survives throwing formatt
 });
 
 test('sampleSortedLineAtX samples pre-sorted points without normalizing', async () => {
-    const { sampleSortedLineAtX } = await import('../../src/vine_report/static/js/modules/line_cursor.js');
+    const { sampleSortedLineAtX } = await import('../../taskvine_report/vine_report/static/js/modules/line_cursor.js');
     const points = [[0, 0], [4, 8]];
     assert.deepEqual(sampleSortedLineAtX(points, 1), [1, 2]);
     assert.deepEqual(sampleSortedLineAtX(points, 1, 'step'), [1, 0]);
