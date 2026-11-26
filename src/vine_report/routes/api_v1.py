@@ -234,6 +234,9 @@ def chart(run_id, revision, chart_id):
     try:
         data = builder(request.args)
     except ChartBuildError as error:
+        if isinstance(error.__cause__, FileNotFoundError):
+            # a run parsed from damaged logs may lack this chart's CSV; never leak the path
+            return _error(RunStoreError("chart_data_missing", "this run has no data for this chart", 404))
         return _error(RunStoreError("chart_request_failed", error.message, error.status))
     return jsonify(_envelope(data, snapshot))
 

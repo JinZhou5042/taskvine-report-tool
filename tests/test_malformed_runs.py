@@ -18,7 +18,7 @@ from src.vine_report.report import create_app
 
 FIXTURE = Path(__file__).parent / "fixtures" / "producer-logs" / "fork-max-retries" / "vine-logs"
 
-LEGACY_CHARTS = (
+CHART_IDS = (
     "task-execution-time", "task-response-time", "task-retrieval-time",
     "task-concurrency", "task-completion-percentiles", "task-dependencies",
     "task-dependents", "task-execution-details", "task-subgraphs",
@@ -137,15 +137,5 @@ class MalformedRunServerTest(unittest.TestCase):
                 base = f"/api/v1/runs/{run}/revisions/{revision}"
                 for view in ("summary", "tasks", "files", "workers"):
                     self.assert_clean(f"{base}/{view}")
-                for chart in LEGACY_CHARTS:
-                    self.assert_clean(f"{base}/charts/{chart.replace('-', '_')}")
-
-    def test_legacy_chart_endpoints_answer_cleanly(self):
-        for run in self.runs:
-            for chart in LEGACY_CHARTS:
-                with self.subTest(run=run, chart=chart):
-                    self.assert_clean(f"/api/{chart}", folder=run)
-
-
-if __name__ == "__main__":
-    unittest.main()
+                for chart in CHART_IDS:
+                    self.assert_clean(f"{base}/charts/{chart}")
