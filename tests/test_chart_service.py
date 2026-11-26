@@ -133,7 +133,7 @@ class ChartServiceTest(unittest.TestCase):
         )
         payload = chart_payload(
             self.snapshot(), "worker-outgoing-transfers",
-            normalize_query(MultiDict()),
+            normalize_query(MultiDict([("view", "lines")])),
         )
         self.assertEqual(len(payload["series"]), 24)
         self.assertEqual(payload["metadata"]["available_series"], 30)
@@ -145,6 +145,47 @@ class ChartServiceTest(unittest.TestCase):
         )
         self.assertEqual({item["id"] for item in selected["series"]}, set(workers[:2]))
         self.assertNotIn("omitted_series", selected["metadata"])
+
+    def test_wide_metrics_default_to_a_complete_worker_heatmap(self):
+        workers = [f"worker-{index}:9000:1" for index in range(30)]
+        self.write(
+            "worker_outgoing_transfers.csv",
+            ["time", "workflow_completion_percentage", *workers],
+            [[0, 0, *([0] * 30)], [1, 50, *range(30)], [2, 100, *([0] * 30)]],
+        )
+        payload = chart_payload(self.snapshot(), "worker-outgoing-transfers", normalize_query(MultiDict()))
+        heatmap = payload["heatmap"]
+        self.assertEqual(payload["renderer"], "heatmap")
+        # worker-0 never transfers, so 29 rows remain and none is hidden by a top-N cut.
+        self.assertEqual(len(heatmap["rows"]), 29)
+        self.assertEqual(heatmap["max"], 29)
+        self.assertEqual(max(max(row) for row in heatmap["values"]), 29)
+
+    def test_per_item_metrics_default_to_exact_distributions(self):
+        self.write(
+            "task_execution_time.csv",
+            ["Global Index", "Execution Time", "Task ID", "Task Try ID", "Ran to Completion"],
+            [[index, 0.01 * 10 ** (index % 5), index, 1, int(index % 7 != 0)] for index in range(1, 101)],
+        )
+        payload = chart_payload(self.snapshot(), "task-execution-time", normalize_query(MultiDict()))
+        self.assertEqual(payload["renderer"], "histogram")
+        self.assertEqual(payload["axes"]["x"]["scale"], "log")
+        counted = sum(bin_[2] for item in payload["series"] for bin_ in item["bins"])
+        self.assertEqual(counted, 100)
+        self.assertEqual({item["name"] for item in payload["series"]}, {"Ran to completion", "Failed"})
+        items = chart_payload(
+            self.snapshot(), "task-execution-time", normalize_query(MultiDict([("view", "items")])),
+        )
+        self.assertEqual(items["renderer"], "scatter")
+
+    def test_small_integer_distributions_get_one_bar_per_value(self):
+        self.write(
+            "file_concurrent_replicas.csv", ["file_idx", "file_name", "max_simul_replicas"],
+            [[index, f"file-{index}", 1 + index % 4] for index in range(40)],
+        )
+        payload = chart_payload(self.snapshot(), "file-concurrent-replicas", normalize_query(MultiDict()))
+        self.assertEqual(payload["axes"]["x"]["scale"], "discrete")
+        self.assertEqual([bin_[2] for bin_ in payload["series"][0]["bins"]], [10, 10, 10, 10])
 
     def test_sparse_lifecycle_series_cover_canonical_domain(self):
         self.write(

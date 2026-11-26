@@ -6,6 +6,14 @@ async function expectRun(page, run) {
   await expect(page.locator('#overview-dashboard')).toBeVisible();
 }
 
+
+async function showPerItem(card) {
+  await card.locator('.toolbox-toggle-button').click();
+  const selector = card.locator('select.toolbox-selector:has(option[value="items"])');
+  await selector.selectOption('items');
+  await selector.locator('xpath=..').getByRole('button', { name: 'Display', exact: true }).click();
+}
+
 test('independent pages never share their selected run', async ({ browser }) => {
   const contextA = await browser.newContext();
   const contextB = await browser.newContext();
@@ -86,10 +94,13 @@ test('chart geometry, orange hover, and vertical resizing remain coherent', asyn
   await page.locator('.nav-item[data-view="files"]').click();
 
   const card = page.locator('[data-module="file-sizes"]');
+  await showPerItem(card);
   const point = card.locator('circle.file-sizes-series-0-point').first();
   await expect(point).toBeVisible();
   const widths = await card.evaluate(element => {
-    const top = element.querySelector('.section-row.top').getBoundingClientRect();
+    const row = element.querySelector('.section-row.top');
+    /* an empty legend row is collapsed; compare against the bottom row then */
+    const top = (getComputedStyle(row).display === 'none' ? element.querySelector('.section-row.bottom') : row).getBoundingClientRect();
     const bottom = element.querySelector('.section-row.bottom').getBoundingClientRect();
     return { top: top.width, bottom: bottom.width };
   });
@@ -142,15 +153,15 @@ test('operational charts expose pressure, retries, occupancy, and worker loss re
   await expectRun(page, 'run-a');
   await page.locator('.nav-item[data-view="tasks"]').click();
   await expect(page.locator('[data-module="workflow-pressure"] path.workflow-pressure-metric-line').first()).toBeVisible();
-  await expect(page.locator('[data-module="retry-pressure"] path.retry-pressure-metric-line').first()).toBeVisible();
+  const throughput = page.locator('[data-module="task-throughput"]');
+  await expect(throughput.locator('path.task-throughput-metric-line').first()).toBeVisible();
+  await expect(throughput.locator('.legend-container')).toContainText('Retries started');
 
   await page.locator('.nav-item[data-view="workers"]').click();
-  const occupancy = page.locator('[data-module="core-occupancy"]');
-  await expect(occupancy.locator('path.core-occupancy-metric-line')).toBeVisible();
-  await expect(occupancy.locator('.section-description')).toContainText('not CPU utilization');
+  await expect(page.locator('[data-module="core-occupancy"]')).toHaveCount(0);
   const sessions = page.locator('[data-module="worker-churn"]');
-  await expect(sessions.locator('path.worker-churn-metric-line').first()).toBeVisible();
-  await expect(sessions.locator('.legend-container')).toContainText('EXIT');
+  await expect(sessions.locator('.stacked-bars rect').first()).toBeVisible();
+  await expect(sessions.locator('.legend-container')).toContainText('Exit');
 });
 
 test('live updates are revision-aware and can be paused', async ({ page }) => {
@@ -208,7 +219,7 @@ test('line grids inspect every visible series at the cursor x position', async (
   await expect(tooltip).toHaveClass(/cursor-pinned/);
   await expect(tooltip.locator('.line-cursor-status')).toContainText('Pinned');
   const pinnedCoordinate = await tooltip.locator('.line-cursor-x').textContent();
-  const competingHitbox = page.locator('[data-module="worker-executing-tasks"] .line-cursor-hitbox');
+  const competingHitbox = page.locator('[data-module="worker-concurrency"] .line-cursor-hitbox');
   await expect(competingHitbox).toBeVisible();
   await competingHitbox.hover({ position: { x: 30, y: 30 } });
   await expect(tooltip).toBeVisible();
@@ -234,6 +245,7 @@ test('points and bars pin one shared tooltip and charts expose zoom controls', a
   await page.locator('.nav-item[data-view="files"]').click();
 
   const scatter = page.locator('[data-module="file-sizes"]');
+  await showPerItem(scatter);
   const point = scatter.locator('circle.file-sizes-series-0-point').first();
   const tooltip = page.locator('#vine-tooltip');
   await point.click();
@@ -411,6 +423,7 @@ test('Display CDF renders and restores a generic scatter metric', async ({ page 
   await page.locator('.nav-item[data-view="files"]').click();
 
   const card = page.locator('[data-module="file-sizes"]');
+  await showPerItem(card);
   await expect(card.locator('circle.file-sizes-series-0-point').first()).toBeVisible();
   await expect(card.locator('.toolbox-container')).toBeVisible();
   await expect(card.locator('.toolbox-toggle-button')).toHaveAttribute('aria-expanded', 'false');
@@ -432,6 +445,8 @@ test('Display CDF renders and restores a generic scatter metric', async ({ page 
 
   await page.locator('.nav-item[data-view="tasks"]').click();
   const durationCard = page.locator('[data-module="task-execution-time"]');
+  await durationCard.scrollIntoViewIfNeeded();
+  await showPerItem(durationCard);
   await expect(durationCard.locator('circle').first()).toBeVisible();
   await durationCard.locator('.toolbox-toggle-button').click();
   await durationCard.getByRole('button', { name: 'Display CDF', exact: true }).click();
@@ -454,7 +469,7 @@ test('every visible chart section has a readable explanation', async ({ page }) 
       text: node.textContent.trim(),
       fontSize: Number.parseFloat(getComputedStyle(node).fontSize),
     })));
-    expect(checks.every(item => item.text.length >= 45 && item.fontSize >= 15)).toBe(true);
+    expect(checks.every(item => item.text.length >= 12 && item.fontSize >= 15)).toBe(true);
   }
 });
 

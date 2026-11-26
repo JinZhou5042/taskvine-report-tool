@@ -80,7 +80,13 @@ class DashboardAPITest(unittest.TestCase):
         self.assertIn("TaskVine Report", page)
         self.assertIn("Task Explorer", page)
         self.assertIn("Compare runs", page)
-        self.assertIn("css/app.css') }}?v=6.3", Path("src/vine_report/templates/index.html").read_text())
+        # Assets are revalidated by ETag; no hand-maintained ?v= strings anywhere.
+        self.assertNotIn("?v=", Path("src/vine_report/templates/index.html").read_text())
+        for script in Path("src/vine_report/static/js").rglob("*.js"):
+            self.assertNotIn(".js?v=", script.read_text(), script)
+        static = self.client.get("/static/js/main.js")
+        self.assertIn("max-age=0", static.headers.get("Cache-Control", ""))
+        static.close()
 
     def test_v1_contract_matches_registered_routes(self):
         contract = json.loads(Path("docs/api-v1-contract.json").read_text(encoding="utf-8"))
