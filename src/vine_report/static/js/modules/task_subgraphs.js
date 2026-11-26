@@ -193,13 +193,12 @@ export class TaskSubgraphsModule extends BaseModule {
             ...this._fetchDataParams,
             ...extraParams
         });
-        if (!this._revision) params.set('folder', this._folder);
         return params;
     }
 
     searchAPIURL() {
-        if (!this._revision) {
-            return this.api_url;
+        if (!this._folder || !this._revision) {
+            throw new Error('No run revision is loaded');
         }
         return `/api/v1/runs/${encodeURIComponent(this._folder)}/revisions/${encodeURIComponent(this._revision)}/charts/${encodeURIComponent(this.id)}`;
     }

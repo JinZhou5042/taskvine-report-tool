@@ -1,12 +1,11 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 
-task_completion_percentiles_bp = Blueprint('task_completion_percentiles', __name__, url_prefix='/api')
 
-@task_completion_percentiles_bp.route('/task-completion-percentiles')
 @check_and_reload_data()
-def get_task_completion_percentiles():
+def get_task_completion_percentiles(args):
     try:
         df = read_csv_frame(get_run_snapshot().csv_file_task_completion_percentiles)
         percentile_time_points = extract_points_from_df(df, 'Percentile', 'Completion Time')
@@ -15,7 +14,7 @@ def get_task_completion_percentiles():
         x_domain = [0.0, max(1.0, max_completion_time)]
         y_domain = [0, 100]
 
-        return jsonify({
+        return ({
             'points': downsample_points(points, target_point_count=current_app.config["DOWNSAMPLE_POINTS"]),
             'x_domain': x_domain,
             'y_domain': y_domain,
@@ -26,4 +25,4 @@ def get_task_completion_percentiles():
         })
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_task_completion_percentiles: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

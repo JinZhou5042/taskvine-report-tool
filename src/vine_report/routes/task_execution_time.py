@@ -1,14 +1,11 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 
-task_execution_time_bp = Blueprint(
-    'task_execution_time', __name__, url_prefix='/api'
-)
 
-@task_execution_time_bp.route('/task-execution-time')
 @check_and_reload_data()
-def get_task_execution_time():
+def get_task_execution_time(args):
     try:
         df = read_csv_frame(get_run_snapshot().csv_file_task_execution_time)
         points = extract_points_from_df(df, 'Global Index', 'Execution Time', 'Task ID', 'Task Try ID', 'Ran to Completion')
@@ -19,7 +16,7 @@ def get_task_execution_time():
         ran_to_completion_count = metadata.get('successful_tasks', 0)
         failed_count = metadata.get('unsuccessful_tasks', 0)
 
-        return jsonify({
+        return ({
             'points': downsample_points(points, y_index=1, target_point_count=current_app.config["DOWNSAMPLE_POINTS"]),
             'x_domain': x_domain,
             'y_domain': y_domain,
@@ -33,4 +30,4 @@ def get_task_execution_time():
 
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_task_execution_time: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

@@ -1,8 +1,8 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 
-worker_transfers_bp = Blueprint('worker_transfers', __name__, url_prefix='/api')
 
 def _get_worker_transfer_data(role):
     try:
@@ -14,7 +14,7 @@ def _get_worker_transfer_data(role):
         x_domain = get_current_time_domain()
         y_domain = extract_y_range_from_series_points(data)
 
-        return jsonify({
+        return ({
             'transfers': downsample_series_points(data),
             'x_domain': x_domain,
             'y_domain': y_domain,
@@ -25,16 +25,14 @@ def _get_worker_transfer_data(role):
         })
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_worker_{role}_transfers: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e
 
 
-@worker_transfers_bp.route('/worker-incoming-transfers')
 @check_and_reload_data()
-def get_worker_incoming_transfers():
+def get_worker_incoming_transfers(args):
     return _get_worker_transfer_data("incoming")
 
 
-@worker_transfers_bp.route('/worker-outgoing-transfers')
 @check_and_reload_data()
-def get_worker_outgoing_transfers():
+def get_worker_outgoing_transfers(args):
     return _get_worker_transfer_data("outgoing")

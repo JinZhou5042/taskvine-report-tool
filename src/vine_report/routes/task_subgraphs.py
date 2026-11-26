@@ -1,5 +1,5 @@
 from src.vine_report.request_context import get_run_snapshot
-from flask import Blueprint, jsonify, request, make_response
+from src.vine_report.chart_errors import ChartBuildError
 import graphviz
 import os
 from pathlib import Path
@@ -10,27 +10,20 @@ import re
 import polars as pl
 import time
 
-task_subgraphs_bp = Blueprint('task_subgraphs', __name__, url_prefix='/api')
 
 def create_response(legend=None, subgraph_id=0, num_task_tries=0, svg_content='', error=None, status_code=200):
+    if error:
+        # Errors without a specific status are "not found" lookups.
+        raise ChartBuildError(error, 404 if status_code == 200 else status_code)
     response_data = {}
-    
     if legend is not None:
         response_data['legend'] = legend
-    
     response_data.update({
         'subgraph_id': subgraph_id,
         'num_task_tries': num_task_tries,
         'subgraph_svg_content': svg_content
     })
-    
-    if error:
-        response_data['error'] = error
-        if status_code == 200:  # if no specific status code provided for error, use 404
-            status_code = 404
-    
-    response = make_response(jsonify(response_data), status_code)
-    return response
+    return response_data
 
 def sanitize_filename(filename):
     # remove or replace characters that might cause issues on different filesystems
@@ -429,16 +422,15 @@ def render_svg(subgraph_tasks, svg_file_path, params_dict=None):
             f.write(fallback_svg)
         return fallback_svg
 
-@task_subgraphs_bp.route('/task-subgraphs')
 @check_and_reload_data()
-def get_task_subgraphs():
+def get_task_subgraphs(args):
     try:
         # parse arguments
-        subgraph_id = request.args.get('subgraph_id')
-        filename = request.args.get('filename')
-        task_id = request.args.get('task_id')
-        show_failed_count = request.args.get('show_failed_count', 'false').lower() == 'true'
-        show_recovery_count = request.args.get('show_recovery_count', 'false').lower() == 'true'
+        subgraph_id = args.get('subgraph_id')
+        filename = args.get('filename')
+        task_id = args.get('task_id')
+        show_failed_count = args.get('show_failed_count', 'false').lower() == 'true'
+        show_recovery_count = args.get('show_recovery_count', 'false').lower() == 'true'
         
         if not subgraph_id:
             return create_response(error='Subgraph ID is required', status_code=400)
@@ -525,6 +517,8 @@ def get_task_subgraphs():
             num_task_tries=int(len(subgraph_tasks)),
             svg_content=svg_content
         )
+    except ChartBuildError:
+        raise
     except Exception as e:
         get_run_snapshot().logger.error(f'Error in get_task_subgraphs: {e}')
-        return create_response(error=str(e), status_code=500)
+        raise ChartBuildError(str(e)) from e

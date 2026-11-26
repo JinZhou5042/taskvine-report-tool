@@ -1,8 +1,8 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 
-file_transferred_size_bp = Blueprint('file_transferred_size', __name__, url_prefix='/api')
 
 def _empty_file_transferred_size_payload():
     x_domain = get_current_time_domain()
@@ -17,9 +17,8 @@ def _empty_file_transferred_size_payload():
         'y_tick_formatter': d3_size_formatter("MB")
     }
 
-@file_transferred_size_bp.route('/file-transferred-size')
 @check_and_reload_data()
-def get_file_transferred_size():
+def get_file_transferred_size(args):
     try:
         df = read_csv_frame(get_run_snapshot().csv_file_file_transferred_size)
 
@@ -27,7 +26,7 @@ def get_file_transferred_size():
             get_run_snapshot().log_info(
                 "file_transferred_size.csv missing time column, returning empty payload"
             )
-            return jsonify(_empty_file_transferred_size_payload())
+            return (_empty_file_transferred_size_payload())
 
         if 'cumulative_size_mb' in df.columns:
             points, unit = extract_size_points_from_df(df, 'time', 'cumulative_size_mb')
@@ -39,12 +38,12 @@ def get_file_transferred_size():
             get_run_snapshot().log_info(
                 "file_transferred_size.csv missing cumulative/delta size columns, returning empty payload"
             )
-            return jsonify(_empty_file_transferred_size_payload())
+            return (_empty_file_transferred_size_payload())
         
         x_domain = get_current_time_domain()
         y_domain = extract_y_range_from_points(points)
 
-        return jsonify({
+        return ({
             'points': downsample_points(points, target_point_count=current_app.config["DOWNSAMPLE_POINTS"]),
             'x_domain': x_domain,
             'y_domain': y_domain,
@@ -55,4 +54,4 @@ def get_file_transferred_size():
         })
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_file_transferred_size: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

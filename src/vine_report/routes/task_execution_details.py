@@ -1,14 +1,13 @@
 import math
 from collections import defaultdict
 
-from flask import Blueprint, jsonify, current_app
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 import polars as pl
 
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
 
-task_execution_details_bp = Blueprint(
-    'task_execution_details', __name__, url_prefix='/api')
 
 TASK_STATUS_TO_CHECKBOX_NAME = {
     1: 'unsuccessful-input-missing',
@@ -194,9 +193,8 @@ def _assign_lanes(workers, tasks):
     return True
 
 
-@task_execution_details_bp.route('/task-execution-details')
 @check_and_reload_data()
-def get_task_execution_details():
+def get_task_execution_details(args):
     try:
         # Read data from CSV file
         df = read_csv_frame(get_run_snapshot().csv_file_task_execution_details)
@@ -319,8 +317,8 @@ def get_task_execution_details():
             'packed': packed,
         }
 
-        return jsonify(data)
+        return data
 
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_task_execution_details: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

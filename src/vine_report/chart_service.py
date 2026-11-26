@@ -562,7 +562,10 @@ def _build_cache_occupancy(csv_dir: Path, query: dict):
 
 
 @lru_cache(maxsize=256)
-def _cached_payload(csv_dir_string: str, metric_id: str, query_items: tuple) -> dict:
+def _cached_payload(run_id: str, revision: str, csv_dir_string: str, metric_id: str, query_items: tuple) -> dict:
+    # run_id and revision are part of the cache key so a refreshed run (new
+    # revision) never reuses a payload built from an earlier revision, even
+    # when the snapshot reuses the same CSV directory.
     csv_dir = Path(csv_dir_string)
     spec = metric_spec(metric_id)
     if spec is None or spec.mode == "source":
@@ -662,7 +665,10 @@ _FLIGHT_LOCKS = tuple(threading.Lock() for _ in range(32))
 
 def chart_payload(snapshot, metric_id: str, query: dict) -> dict:
     immutable_query = tuple(sorted(query.items()))
-    key = (str(snapshot.csv_files_dir), metric_id, immutable_query)
+    key = (
+        str(snapshot.run_id), str(snapshot.revision),
+        str(snapshot.csv_files_dir), metric_id, immutable_query,
+    )
     with _FLIGHT_LOCKS[hash(key) % len(_FLIGHT_LOCKS)]:
         payload = _cached_payload(*key)
     return copy.deepcopy(payload)

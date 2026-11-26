@@ -1,8 +1,8 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 
-file_sizes_bp = Blueprint('file_sizes', __name__, url_prefix='/api')
 
 def _empty_file_sizes_payload():
     x_domain = [0, 1]
@@ -18,16 +18,15 @@ def _empty_file_sizes_payload():
         'file_idx_to_names': {},
     }
 
-@file_sizes_bp.route('/file-sizes')
 @check_and_reload_data()
-def get_file_sizes():
+def get_file_sizes(args):
     try:
         df = read_csv_frame(get_run_snapshot().csv_file_sizes)
         if "file_idx" not in df.columns or "file_name" not in df.columns:
             get_run_snapshot().log_info(
                 "file_sizes.csv missing required columns (file_idx/file_name), returning empty payload"
             )
-            return jsonify(_empty_file_sizes_payload())
+            return (_empty_file_sizes_payload())
 
         # Prefer unit-tagged column (file_size_mb/file_size_gb/...), fallback to legacy file_size.
         size_col, unit = file_size_column(df)
@@ -35,13 +34,13 @@ def get_file_sizes():
             get_run_snapshot().log_info(
                 "file_sizes.csv missing size columns, returning empty payload"
             )
-            return jsonify(_empty_file_sizes_payload())
+            return (_empty_file_sizes_payload())
 
         points = extract_points_from_df(df, 'file_idx', size_col)
         x_domain = extract_x_range_from_points(points)
         y_domain = extract_y_range_from_points(points)
 
-        return jsonify({
+        return ({
             'points': downsample_points(points, target_point_count=current_app.config["DOWNSAMPLE_POINTS"]),
             'x_domain': x_domain,
             'y_domain': y_domain,
@@ -54,4 +53,4 @@ def get_file_sizes():
 
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_file_sizes: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

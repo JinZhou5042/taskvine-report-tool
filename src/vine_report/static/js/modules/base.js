@@ -732,10 +732,9 @@ export class BaseModule {
             }
         });
         
-        const baseURL = requestRevision
-            ? `/api/v1/runs/${encodeURIComponent(requestFolder)}/revisions/${encodeURIComponent(requestRevision)}/${this.endpointKind}/${encodeURIComponent(this.id)}`
-            : this.api_url;
-        if (!requestRevision) params.set('folder', requestFolder);
+        // Every chart request is pinned to a run revision through /api/v1.
+        if (!requestFolder || !requestRevision) return false;
+        const baseURL = `/api/v1/runs/${encodeURIComponent(requestFolder)}/revisions/${encodeURIComponent(requestRevision)}/${this.endpointKind}/${encodeURIComponent(this.id)}`;
         const response = await fetch(`${baseURL}?${params.toString()}`, { signal: controller.signal });
         const payload = await response.json();
         const apiError = typeof payload?.error === 'object' ? payload.error.message : payload?.error;
@@ -753,7 +752,7 @@ export class BaseModule {
         
         if (!response.ok || !data || apiError || data.error) {
             console.warn(
-                `Skipping plot for ${this.id} due to invalid backend response from ${this.api_url}`,
+                `Skipping plot for ${this.id} due to invalid backend response from ${baseURL}`,
                 payload
             );
             this.clearLegend();
@@ -790,12 +789,10 @@ export class BaseModule {
      * Returns [{name, label, points, dashed}] and never throws.
      */
     async _loadCompanions(specs) {
-        if (!Array.isArray(specs) || !specs.length || !this._folder) return [];
+        if (!Array.isArray(specs) || !specs.length || !this._folder || !this._revision) return [];
         const loaded = await Promise.all(specs.map(async spec => {
             try {
-                const url = this._revision
-                    ? `/api/v1/runs/${encodeURIComponent(this._folder)}/revisions/${encodeURIComponent(this._revision)}/metrics/${encodeURIComponent(spec.metric)}`
-                    : `/api/${encodeURIComponent(spec.metric)}?folder=${encodeURIComponent(this._folder)}`;
+                const url = `/api/v1/runs/${encodeURIComponent(this._folder)}/revisions/${encodeURIComponent(this._revision)}/metrics/${encodeURIComponent(spec.metric)}`;
                 const response = await fetch(url);
                 const body = await response.json();
                 const data = body?.schema_version === 'report-api/v1' ? body.data : body;
@@ -1939,10 +1936,9 @@ export class BaseModule {
             filename = this.id.replace(/-/g, '_') + '.csv';
         }
     
+        if (!this._folder || !this._revision) return;
         const link = document.createElement('a');
-        link.href = this._revision
-            ? `/api/v1/runs/${encodeURIComponent(this._folder)}/revisions/${encodeURIComponent(this._revision)}/exports/${encodeURIComponent(this.id)}.csv`
-            : `${this.api_url}/export-csv?folder=${encodeURIComponent(this._folder)}`;
+        link.href = `/api/v1/runs/${encodeURIComponent(this._folder)}/revisions/${encodeURIComponent(this._revision)}/exports/${encodeURIComponent(this.id)}.csv`;
         link.download = filename;
         document.body.appendChild(link);
         link.click();

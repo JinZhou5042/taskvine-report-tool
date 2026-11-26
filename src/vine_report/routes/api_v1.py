@@ -12,6 +12,8 @@ from src.vine_report.request_context import bind_snapshot
 from src.vine_report.run_store import RunStoreError
 from src.vine_report.api_contract import API_CAPABILITIES, API_SCHEMA, API_VERSION
 from src.vine_report.metric_service import metric_payload
+from src.vine_report.chart_builders import CHART_BUILDERS
+from src.vine_report.chart_errors import ChartBuildError
 from src.vine_report.chart_service import ChartQueryError, chart_payload, normalize_query
 from src.vine_report.metric_registry import metric_catalog, metric_spec, standard_metric_ids
 from src.vine_parse.diagnostics import PARSER_CONTRACT_VERSION
@@ -226,22 +228,20 @@ def metric(run_id, revision, metric_id):
 @api_v1_bp.get("/runs/<run_id>/revisions/<revision>/charts/<chart_id>")
 def chart(run_id, revision, chart_id):
     snapshot = _pinned(run_id, revision)
-    endpoint = current_app.config["CHART_ENDPOINTS"].get(chart_id)
-    if endpoint is None:
+    builder = CHART_BUILDERS.get(chart_id)
+    if builder is None:
         raise RunStoreError("chart_not_found", f"chart '{chart_id}' was not found", 404)
-    raw = make_response(current_app.view_functions[endpoint]())
-    data = raw.get_json(silent=True)
-    if raw.status_code >= 400:
-        message = data.get("error", "chart request failed") if isinstance(data, dict) else "chart request failed"
-        return _error(RunStoreError("chart_request_failed", str(message), raw.status_code))
+    try:
+        data = builder(request.args)
+    except ChartBuildError as error:
+        return _error(RunStoreError("chart_request_failed", error.message, error.status))
     return jsonify(_envelope(data, snapshot))
 
 
 @api_v1_bp.get("/runs/<run_id>/revisions/<revision>/exports/<chart_id>.csv")
 def export(run_id, revision, chart_id):
     snapshot = _pinned(run_id, revision)
-    allowed = current_app.config["CHART_ENDPOINTS"]
-    if chart_id not in allowed and chart_id not in standard_metric_ids():
+    if chart_id not in CHART_BUILDERS and chart_id not in standard_metric_ids():
         raise RunStoreError("chart_not_found", f"chart '{chart_id}' was not found", 404)
     filename = chart_id.replace("-", "_") + ".csv"
     path = Path(snapshot.csv_files_dir) / filename

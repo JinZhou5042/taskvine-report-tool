@@ -31,7 +31,7 @@ export function installMetricCatalog(metrics = []) {
         if (metric.visible === false) return;
         enabledModuleConfigs.push({
             ...metric,
-            api_url: metric.mode === 'source' ? '' : `/api/${metric.id}`,
+            api_url: '',
         });
     });
 }

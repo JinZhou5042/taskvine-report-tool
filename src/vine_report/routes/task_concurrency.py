@@ -1,16 +1,14 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app, request
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 
-task_concurrency_bp = Blueprint(
-    'task_concurrency', __name__, url_prefix='/api')
 
-@task_concurrency_bp.route('/task-concurrency')
 @check_and_reload_data()
-def get_task_concurrency():
+def get_task_concurrency(args):
     try:
         # check if recovery-task-only parameter is set
-        recovery_only = request.args.get('recovery-task-only', 'false').lower() == 'true'
+        recovery_only = args.get('recovery-task-only', 'false').lower() == 'true'
         
         # select appropriate CSV file based on parameter
         csv_file = (get_run_snapshot().csv_file_task_concurrency_recovery_only
@@ -26,7 +24,7 @@ def get_task_concurrency():
         x_domain = get_current_time_domain()
         y_domain = extract_y_range_from_series_points(phase_data)
 
-        return jsonify({
+        return ({
             **phase_data,
             'x_domain': x_domain,
             'y_domain': y_domain,
@@ -38,4 +36,4 @@ def get_task_concurrency():
 
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_task_concurrency: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

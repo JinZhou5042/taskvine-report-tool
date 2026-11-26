@@ -1,14 +1,11 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 
-task_response_time_bp = Blueprint(
-    'task_response_time', __name__, url_prefix='/api'
-)
 
-@task_response_time_bp.route('/task-response-time')
 @check_and_reload_data()
-def get_task_response_time():
+def get_task_response_time(args):
     try:
         df = read_csv_frame(get_run_snapshot().csv_file_task_response_time)
         points = extract_points_from_df(df, 'Global Index', 'Response Time', 'Task ID', 'Task Try ID', 'Was Dispatched')
@@ -20,7 +17,7 @@ def get_task_response_time():
         dispatched_count = metadata.get('dispatched_tasks', 0)
         undispatched_count = metadata.get('undispatched_tasks', 0)
 
-        return jsonify({
+        return ({
             'points': downsample_points(points, y_index=1, target_point_count=current_app.config["DOWNSAMPLE_POINTS"]),
             'x_domain': x_domain,
             'y_domain': y_domain,
@@ -34,4 +31,4 @@ def get_task_response_time():
 
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_task_response_time: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

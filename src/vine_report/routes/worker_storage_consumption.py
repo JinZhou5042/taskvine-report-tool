@@ -1,11 +1,9 @@
 from src.vine_report.request_context import get_run_snapshot
 from src.utils import *
-from flask import Blueprint, jsonify, current_app, request
+from flask import current_app
+from src.vine_report.chart_errors import ChartBuildError
 import polars as pl
 
-worker_storage_consumption_bp = Blueprint(
-    'worker_storage_consumption', __name__, url_prefix='/api'
-)
 
 def _is_worker_storage_column(column_name):
     if not isinstance(column_name, str):
@@ -47,11 +45,10 @@ def aggregate_storage_data(df):
     )
     return extract_points_from_df(aggregated, 'time', 'total_storage')
 
-@worker_storage_consumption_bp.route('/worker-storage-consumption')
 @check_and_reload_data()
-def get_worker_storage_consumption():
+def get_worker_storage_consumption(args):
     try:
-        accumulated = request.args.get('accumulated', 'false').lower() == 'true'
+        accumulated = args.get('accumulated', 'false').lower() == 'true'
         
         raw_df = read_csv_frame(get_run_snapshot().csv_file_worker_storage_consumption)
         df, dropped_columns = _sanitize_worker_storage_df(raw_df)
@@ -70,7 +67,7 @@ def get_worker_storage_consumption():
             accumulated_points = downsample_points(accumulated_points, target_point_count=current_app.config["DOWNSAMPLE_POINTS"])
             y_domain = extract_y_range_from_points(accumulated_points)
             
-            return jsonify({
+            return ({
                 'accumulated_data': accumulated_points,
                 'x_domain': x_domain,
                 'y_domain': y_domain,
@@ -86,7 +83,7 @@ def get_worker_storage_consumption():
             # Do not extend lines to x_max; each worker's line ends at their disconnect time
             y_domain = extract_y_range_from_series_points(storage_data)
             
-            return jsonify({
+            return ({
                 'storage_data': storage_data,
                 'x_domain': x_domain,
                 'y_domain': y_domain,
@@ -98,4 +95,4 @@ def get_worker_storage_consumption():
 
     except Exception as e:
         get_run_snapshot().log_error(f"Error in get_worker_storage_consumption: {e}")
-        return jsonify({'error': str(e)}), 500
+        raise ChartBuildError(str(e)) from e

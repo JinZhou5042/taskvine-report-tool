@@ -404,12 +404,13 @@ class DashboardAPITest(unittest.TestCase):
         self.assertEqual(response.json["error"]["code"], "revision_not_found")
 
     def test_v1_chart_dispatch_keeps_response_identity(self):
-        @self.app.get("/api/test-chart-source")
-        def test_chart_source():
-            snapshot = get_run_snapshot()
-            return jsonify({"observed_run": snapshot.run_id})
+        from src.vine_report.chart_builders import CHART_BUILDERS
 
-        self.app.config["CHART_ENDPOINTS"]["test-chart"] = "test_chart_source"
+        def test_chart_source(args):
+            return {"observed_run": get_run_snapshot().run_id}
+
+        CHART_BUILDERS["test-chart"] = test_chart_source
+        self.addCleanup(CHART_BUILDERS.pop, "test-chart", None)
         descriptor = self.client.get("/api/v1/runs/run-a").json
         revision = descriptor["data"]["current_revision"]
         response = self.client.get(
@@ -419,6 +420,19 @@ class DashboardAPITest(unittest.TestCase):
         self.assertEqual(response.json["run_id"], "run-a")
         self.assertEqual(response.json["revision"], revision)
         self.assertEqual(response.json["data"]["observed_run"], "run-a")
+
+    def test_legacy_unversioned_chart_routes_are_not_registered(self):
+        from src.vine_report.chart_builders import CHART_BUILDERS
+
+        rules = {rule.rule for rule in self.app.url_map.iter_rules()}
+        for chart_id in CHART_BUILDERS:
+            self.assertNotIn(f"/api/{chart_id}", rules)
+        legacy = [
+            rule for rule in rules
+            if rule.startswith("/api/") and not rule.startswith(("/api/v1/", "/api/dashboard/"))
+        ]
+        self.assertEqual(legacy, [])
+        self.assertEqual(self.client.get("/api/task-execution-time?folder=run-a").status_code, 404)
 
     def test_source_metric_endpoint_is_pinned_and_fail_closed(self):
         csv_dir = self.root / "run-a" / "csv-files"

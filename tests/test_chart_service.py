@@ -32,8 +32,24 @@ class ChartServiceTest(unittest.TestCase):
             writer.writerow(fields)
             writer.writerows(rows)
 
-    def snapshot(self):
-        return SimpleNamespace(csv_files_dir=str(self.csv_dir))
+    def snapshot(self, run_id="run", revision="r1"):
+        return SimpleNamespace(run_id=run_id, revision=revision, csv_files_dir=str(self.csv_dir))
+
+    def test_chart_cache_is_keyed_on_run_and_revision(self):
+        fields = ["time", "Active Workers (count)"]
+        self.write("worker_concurrency.csv", fields, [[0, 1], [1, 2]])
+        query = normalize_query(MultiDict())
+        first = chart_payload(self.snapshot(revision="r1"), "worker-concurrency", query)
+        self.assertEqual(max(p[1] for p in first["series"][0]["points"]), 2)
+
+        # Same CSV directory, refreshed contents: a new revision must rebuild.
+        self.write("worker_concurrency.csv", fields, [[0, 1], [1, 7]])
+        stale = chart_payload(self.snapshot(revision="r1"), "worker-concurrency", query)
+        self.assertEqual(stale, first)
+        fresh = chart_payload(self.snapshot(revision="r2"), "worker-concurrency", query)
+        self.assertEqual(max(p[1] for p in fresh["series"][0]["points"]), 7)
+        other_run = chart_payload(self.snapshot(run_id="other", revision="r1"), "worker-concurrency", query)
+        self.assertEqual(max(p[1] for p in other_run["series"][0]["points"]), 7)
 
     def test_catalog_has_one_unique_definition_per_metric(self):
         catalog = metric_catalog()

@@ -35,39 +35,11 @@ warnings.filterwarnings("ignore", message="This is a development server.*")
 logging.getLogger("werkzeug").setLevel(logging.ERROR)
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", ".."))
-from src.vine_report.routes.worker_storage_consumption import (
-    worker_storage_consumption_bp,
-)
-from src.vine_report.routes.file_sizes import file_sizes_bp
-from src.vine_report.routes.file_concurrent_replicas import file_concurrent_replicas_bp
-from src.vine_report.routes.task_concurrency import task_concurrency_bp
-from src.vine_report.routes.task_execution_time import task_execution_time_bp
-from src.vine_report.routes.task_execution_details import task_execution_details_bp
-from src.vine_report.routes.task_response_time import task_response_time_bp
-from src.vine_report.routes.task_retrieval_time import task_retrieval_time_bp
-from src.vine_report.routes.task_dependents import task_dependents_bp
-from src.vine_report.routes.worker_concurrency import worker_concurrency_bp
-from src.vine_report.routes.worker_executing_tasks import worker_executing_tasks_bp
-from src.vine_report.routes.worker_waiting_retrieval_tasks import (
-    worker_waiting_retrieval_tasks_bp,
-)
-from src.vine_report.routes.worker_lifetime import worker_lifetime_bp
-from src.vine_report.routes.file_transferred_size import file_transferred_size_bp
-from src.vine_report.routes.file_created_size import file_created_size_bp
-from src.vine_report.routes.file_retention_time import file_retention_time_bp
-from src.vine_report.routes.worker_transfers import worker_transfers_bp
-from src.vine_report.routes.task_completion_percentiles import (
-    task_completion_percentiles_bp,
-)
-from src.vine_report.routes.task_dependencies import task_dependencies_bp
-from src.vine_report.routes.task_subgraphs import task_subgraphs_bp
-from src.vine_report.routes.export_csv_files import register_csv_export_routes
 from src.vine_report.routes.dashboard import dashboard_bp
 from src.vine_report.routes.api_v1 import api_v1_bp
 from src.vine_report.routes.logger import Logger
 from src.vine_report.run_store import CatalogLease, RunCatalog, RunStoreError, SnapshotStore
 from src.vine_report.runtime_metrics import RuntimeMetrics
-from src.vine_report.metric_registry import standard_metric_ids
 from src.utils import check_pip_updates
 from src import __version__
 
@@ -167,35 +139,6 @@ def create_app(
 
     setup_request_logging(app)
 
-    # Register blueprints
-    # Tasks
-    app.register_blueprint(task_execution_details_bp)
-    app.register_blueprint(task_execution_time_bp)
-    app.register_blueprint(task_concurrency_bp)
-    app.register_blueprint(task_response_time_bp)
-    app.register_blueprint(task_retrieval_time_bp)
-    app.register_blueprint(task_completion_percentiles_bp)
-    app.register_blueprint(task_dependencies_bp)
-    app.register_blueprint(task_dependents_bp)
-
-    # Workers
-    app.register_blueprint(worker_storage_consumption_bp)
-    app.register_blueprint(worker_concurrency_bp)
-    app.register_blueprint(worker_transfers_bp)
-    app.register_blueprint(worker_executing_tasks_bp)
-    app.register_blueprint(worker_waiting_retrieval_tasks_bp)
-    app.register_blueprint(worker_lifetime_bp)
-
-    # Files
-    app.register_blueprint(file_concurrent_replicas_bp)
-    app.register_blueprint(file_sizes_bp)
-    app.register_blueprint(file_transferred_size_bp)
-    app.register_blueprint(file_created_size_bp)
-    app.register_blueprint(file_retention_time_bp)
-
-    # Subgraphs
-    app.register_blueprint(task_subgraphs_bp)
-
     app.register_blueprint(dashboard_bp)
 
     # Set sampling parameters
@@ -209,17 +152,6 @@ def create_app(
             log_folders=app.config["RUN_CATALOG"].list_runs(),
         )
 
-    register_csv_export_routes(app)
-
-    app.config["CHART_ENDPOINTS"] = {
-        rule.rule.removeprefix("/api/"): rule.endpoint
-        for rule in app.url_map.iter_rules()
-        if rule.rule.startswith("/api/")
-        and "<" not in rule.rule
-        and "/" not in rule.rule.removeprefix("/api/")
-    }
-    for metric_id in standard_metric_ids():
-        app.config["CHART_ENDPOINTS"].setdefault(metric_id, None)
     app.register_blueprint(api_v1_bp)
 
     @app.errorhandler(RunStoreError)
