@@ -60,6 +60,22 @@ def _write_csv(path: Path, fields: list[str], rows: list[dict]) -> None:
         writer.writerows({key: row.get(key) for key in fields} for row in rows)
 
 
+def _debug_status_outcome(status_name):
+    """Transaction-style outcome of a debug task status name ("successful" is SUCCESS)."""
+    if status_name == "successful":
+        return "SUCCESS"
+    return status_name.removeprefix("unsuccessful-").replace("-", "_").upper()
+
+
+def _bucket_width(index, width, bucket_count, duration):
+    """Seconds bucket ``index`` covers; the last bucket ends at the run's end and may be shorter."""
+    if index == bucket_count - 1:
+        actual = duration - index * width
+        if actual > 0:
+            return round(min(width, actual), 6)
+    return width
+
+
 def _bucket_rows(events, start_epoch, end_epoch, value_keys, max_points=400):
     duration = max(0.0, end_epoch - start_epoch)
     width = max(1.0, math.ceil(duration / max_points))
@@ -72,7 +88,7 @@ def _bucket_rows(events, start_epoch, end_epoch, value_keys, max_points=400):
             buckets[index][key] += value
     rows = []
     for index in range(bucket_count):
-        row = {"time": round(index * width, 6), "bucket_seconds": width}
+        row = {"time": round(index * width, 6), "bucket_seconds": _bucket_width(index, width, bucket_count, duration)}
         for key in value_keys:
             row[key] = buckets[index].get(key, 0.0)
         rows.append(row)
@@ -158,9 +174,10 @@ def _worker_event_rows(events, start_epoch, end_epoch):
         buckets[index]["CONNECTED" if delta > 0 else reason] += 1
     return [
         {
-            "time": round(index * width, 6), "bucket_seconds": width,
+            "time": round(index * width, 6),
+            "bucket_seconds": _bucket_width(index, width, bucket_count, duration),
             "reason": reason, "count": buckets[index][reason],
-            "events_per_second": buckets[index][reason] / width,
+            "events_per_second": buckets[index][reason] / _bucket_width(index, width, bucket_count, duration),
         }
         for index in range(bucket_count)
         for reason in reasons
@@ -614,7 +631,7 @@ class MetricFactBuilder:
                     if previous is not None and not previous.get("outcome"):
                         parsed = self.dp.tasks.get((task_id, previous_attempt)) if self.dp is not None else None
                         status_name = getattr(parsed, "task_status_name", None) or "unsuccessful-unknown"
-                        previous["outcome"] = status_name.removeprefix("unsuccessful-").replace("-", "_").upper()
+                        previous["outcome"] = _debug_status_outcome(status_name)
                         previous["terminal"] = timestamp
                 # The transaction field is a resource allocation attempt, not
                 # an execution-try identity: it can repeat across many retries.

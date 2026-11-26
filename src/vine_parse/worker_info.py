@@ -1,6 +1,12 @@
 import re
 
 
+# Worker addresses as TaskVine logs them: "1.2.3.4:9000", "[fe80::1]:9000", or a
+# bare IPv6 address whose port follows its last colon ("fe80::1:9000").
+IP_PORT_BRACKETED_RE = re.compile(r"\[([0-9A-Fa-f:.%\w]*:[0-9A-Fa-f:.%\w]*)\]:(\d+)")
+IP_PORT_BARE_V6_RE = re.compile(
+    r"(?<![0-9A-Za-z:.])((?:[0-9A-Fa-f]{0,4}:){2,7}(?:\d+\.\d+\.\d+\.\d+|[0-9A-Fa-f]{0,4})):(\d+)(?![0-9A-Za-z:.])"
+)
 IP_PORT_RE = re.compile(r"(\d+\.\d+\.\d+\.\d+):(\d+)")
 import json
 from bitarray import bitarray
@@ -169,6 +175,14 @@ class WorkerInfo:
 
     @staticmethod
     def extract_ip_port_from_string(string):
+        if "[" in string:
+            match = IP_PORT_BRACKETED_RE.search(string)
+            if match:
+                return match.group(1), int(match.group(2))
+        if string.count(":") >= 3:
+            match = IP_PORT_BARE_V6_RE.search(string)
+            if match:
+                return match.group(1), int(match.group(2))
         match = IP_PORT_RE.search(string)
         if match:
             return match.group(1), int(match.group(2))

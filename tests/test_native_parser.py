@@ -129,6 +129,13 @@ class NativeParserTest(unittest.TestCase):
                 self.assertIsNotNone(PROTOCOL_CANDIDATE_RE.search(line))
                 self.assertTrue(mask & PROTOCOL_CANDIDATE_MASK)
 
+    def test_file_name_ending_in_tx_is_not_a_task_send(self):
+        line = (
+            "2026/11/23 23:07:39.63 vine_manager[1]vine: host (127.0.0.1:1) sending back "
+            "file-rnd-vdrbrrejnkqhqtx to /run/staging/vine-task-10.summary"
+        )
+        self.assertIsNone(PROTOCOL_CANDIDATE_RE.search(line))
+
 
 if __name__ == "__main__":
     unittest.main()

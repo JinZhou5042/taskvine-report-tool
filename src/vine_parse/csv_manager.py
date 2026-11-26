@@ -669,28 +669,32 @@ class CSVManager:
 
             def fd(t): return floor_decimal(t - base_time, 2) if t else None
 
+            # Durations keep the precision of their sources (microseconds for
+            # worker times, centiseconds for debug timestamps); zero is a real value.
+            def duration(t1, t0): return max(round(t1 - t0, 6), 0.0)
+
             et = None
             ran = 0
             if status == 0 and end and start:
-                et = max(fd(end) - fd(start), 0.01)
+                et = duration(end, start)
                 ran = 1
             elif running and fail:
-                et = max(fd(fail) - fd(running), 0.01)
-            if et:
+                et = duration(fail, running)
+            if et is not None:
                 execution_time_rows.append((idx, et, tid, try_id, ran))
 
             rt = None
             dispatched = 0
             if running and ready:
-                rt = max(fd(running) - fd(ready), 0.01)
+                rt = duration(running, ready)
                 dispatched = 1
             elif fail and ready:
-                rt = max(fd(fail) - fd(ready), 0.01)
+                rt = duration(fail, ready)
             if rt is not None:
                 response_time_rows.append((idx, rt, tid, try_id, dispatched))
 
             if retrieved and wait_retrieval:
-                rtt = max(fd(retrieved) - fd(wait_retrieval), 0.01)
+                rtt = duration(retrieved, wait_retrieval)
                 retrieval_time_rows.append((idx, rtt, tid, try_id))
 
             dependencies_rows.append((idx, len(dependency_map[tid])))

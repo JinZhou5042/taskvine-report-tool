@@ -59,7 +59,7 @@ PROTOCOL_DIAGNOSTIC_RULES = (
     (("recovery_task",), r"Submitted recovery task"),
     (("transfer_port",), r"transfer-port"),
     (("busy_on",), r"busy on"),
-    (("send_task_to_worker",), r"tx to.*\btask\b"),
+    (("send_task_to_worker",), r"\btx to\b.*\btask\b"),
     (("manager_end",), r"manager end"),
     (("checkpoint",), r"vine: checkpoint (?:started|complete|failed|cancelled):"),
     (("simulated_loss",), r"Losing the state of worker|\): lose \d+$"),

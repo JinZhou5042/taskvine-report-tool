@@ -44,7 +44,10 @@ class ManagerInfo:
         return MIN_TIME, MAX_TIME
 
     def set_current_max_time(self, time):
-        self.current_max_time = time
+        if time is None:
+            return
+        if self.current_max_time is None or time > self.current_max_time:
+            self.current_max_time = time
 
     def set_time_start(self, time_start):
         self.time_start = time_start

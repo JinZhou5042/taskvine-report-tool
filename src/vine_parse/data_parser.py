@@ -85,8 +85,9 @@ LOSS_END_RE = re.compile(r"vine: worker \S+ \(([^()\s]*)\) lost its state$")
 LOSS_MESSAGE_RE = re.compile(r"vine: (?:tx to|rx from) \S+ \(([^()\s]*)\): (lose|lost) (\d+)$")
 PUT_PAYLOAD_RE = re.compile(r"^put (\S+) (-?\d+) (\d+)$")
 # Notices about a put that did not happen; none starts a transfer.
-WRONG_PASSWORD_RE = re.compile(r"\bworker (\d+\.\d+\.\d+\.\d+:\d+) presented the wrong password$")
-PROBE_LINK_RE = re.compile(r"\bworker \S+ \((\d+\.\d+\.\d+\.\d+:\d+)\) opened its probe link from (\d+\.\d+\.\d+\.\d+:\d+)$")
+# Addresses are "ip:port" for IPv4 and "[v6]:port" or a bare v6 address for IPv6.
+WRONG_PASSWORD_RE = re.compile(r"\bworker (\S+:\d+) presented the wrong password$")
+PROBE_LINK_RE = re.compile(r"\bworker \S+ \(([^()\s]+:\d+)\) opened its probe link from (\S+:\d+)$")
 PUT_FAILED_RE = re.compile(r"(?:vine: Failed to put file - |vine: Could not put file |notice: cannot put mini_task )")
 # Leading keys of the fields of a task description (vine_manager_put.c).
 TASK_DESCRIPTION_KEYS = frozenset({
@@ -94,6 +95,29 @@ TASK_DESCRIPTION_KEYS = frozenset({
     "category", "cores", "gpus", "memory", "disk", "end_time", "wall_time", "env", "infile", "outfile", "groupid",
     "end",
 })
+# Families whose records embed user text (a command or a category) that may
+# contain another family's keyword.  They are recognized by their anchored
+# shape first, in this order, before any keyword rule.
+# "Submitted recovery task %d (%s) to re-create lost temporary file %s."
+RECOVERY_TASK_RE = re.compile(r"\bSubmitted recovery task (\d+) \(.*\) to re-create lost temporary file (\S+?)\.?$")
+# "Task %d exhausted resources on %s (%s): %s"
+EXHAUSTED_RESOURCES_RE = re.compile(r"\b[Tt]ask (\d+) exhausted resources on \S+ \(([^()\s]*)\)")
+# "<host> (<addr>) busy on '<cmd>'"
+BUSY_ON_RE = re.compile(r"vine: \S+ \(([^()\s]*)\) busy on ")
+ANCHORED_DEBUG_RULES = (
+    ("recovery_task", RECOVERY_TASK_RE),
+    ("exhausted_resources", EXHAUSTED_RESOURCES_RE),
+    ("busy_on", BUSY_ON_RE),
+)
+# "<timestamp> <process>[<pid>]<subsystem>: ..."
+RECORD_PID_RE = re.compile(r"^\S+ \S+ [^\s\[]*\[(\d+)\]")
+MANAGER_START_RE = re.compile(r"^\S+ \S+ [^\s\[]*\[(\d+)\]vine: manager start\s*$")
+STARTUP_PRELUDE_MARKERS = ("listening on port", "manager timezone at startup:")
+# Manager notices the parser does not model but counts in the diagnostics.
+COUNTED_NOTICES = (
+    ("ready_replica_transfer_unavailable", "Unable to transfer a READY replica"),
+    ("worker_source_skipped_after_failure", "Skipping worker source after recent failure"),
+)
 TASK_STATE_TRANSITION_RE = re.compile(
     r"state change:\s+([A-Z_]+)\s+\(\d+\)\s+to\s+([A-Z_]+)\s+\(\d+\)"
 )
@@ -195,6 +219,11 @@ class DataParser:
         self.debug_classifier = CandidateClassifier()
         self.sending_task_to_worker_entry = None
         self.sending_task_description_worker = None
+        self.skipped_records = defaultdict(int)     # reason -> records dropped on purpose
+        self.notice_counts = defaultdict(int)       # COUNTED_NOTICES name -> records
+        self.manager_pid = None                     # pid of the selected run's Manager
+        self.manager_start_pinned = False
+        self.other_process_records = 0
         self.open_checkpoints = defaultdict(list)   # file name -> started, unfinished checkpoints
         self.checkpoint_names = set()               # files queued or started for a checkpoint
 
@@ -315,7 +344,7 @@ class DataParser:
     def unix_microseconds_to_timestamp(self, unix_microseconds):
         # Message payload fields are already Unix time. Timezone must not be
         # applied here; only convert microseconds to seconds.
-        return floor_decimal(float(unix_microseconds) / 1e6, 2)
+        return round(float(unix_microseconds) / 1e6, 6)
 
     def ensure_file_info_entry(self, file_name, size_mb, timestamp):
         if file_name not in self.files:
@@ -447,6 +476,8 @@ class DataParser:
             return
 
         puturl_id = parts.index("puturl") if "puturl" in parts else parts.index("puturl_now")
+        if puturl_id < 1 or len(parts) < puturl_id + 5:
+            raise ValueError(f"truncated puturl record: {self.debug_current_line}")
         file_name = parts[puturl_id + 2]
         size_in_mb = int(parts[puturl_id + 4]) / 2**20
         transfer_id = parts[-1]
@@ -457,7 +488,9 @@ class DataParser:
         # the destination is definitely an ip:port worker
         dest_ip, dest_port = WorkerInfo.extract_ip_port_from_string(parts[puturl_id - 1])
         dest_worker = self.get_current_worker_by_ip_port(dest_ip, dest_port)
-        assert dest_worker is not None
+        if dest_worker is None:
+            self._count_skip("puturl_unknown_destination")
+            return
 
         dest_worker_entry = (dest_worker.ip, dest_worker.port, dest_worker.connect_id)
         # the source can be a url or an ip:port
@@ -471,9 +504,14 @@ class DataParser:
             file.indexed_transfers[transfer_id] = event
         elif source.startswith('workerip://'):
             source_ip, source_transfer_port = WorkerInfo.extract_ip_port_from_string(source)
-            source_worker_port = self.map_ip_and_transfer_port_to_worker_port[(source_ip, source_transfer_port)]
-            source_worker_entry = self.get_current_worker_entry_by_ip_port(source_ip, source_worker_port)
-            assert source_worker_entry is not None
+            source_worker_port = self.map_ip_and_transfer_port_to_worker_port.get((source_ip, source_transfer_port))
+            source_worker_entry = (
+                None if source_worker_port is None
+                else self.get_current_worker_entry_by_ip_port(source_ip, source_worker_port)
+            )
+            if source_worker_entry is None:
+                self._count_skip("puturl_unknown_source")
+                return
             event = IndexedTransferEvent(
                 file_name, dest_worker_entry, timestamp, transfer_id,
                 source_worker_entry, size_mb=size_in_mb,
@@ -486,7 +524,9 @@ class DataParser:
         dest_worker.add_active_file_or_transfer(file_name)
 
     def _handle_debug_line_kill_task(self):
-        assert self.count_elements_after_current_parts("kill") == 1
+        if self.count_elements_after_current_parts("kill") != 1:
+            self._count_skip("kill_malformed")
+            return
         task_id = int(self.debug_current_parts[self.debug_current_parts.index("kill") + 1])
         task_entry = (task_id, self.current_try_id[task_id])
         task = self.tasks.get(task_entry)
@@ -729,6 +769,8 @@ class DataParser:
         timestamp = self.debug_current_timestamp
 
         complete_idx = parts.index("complete")
+        if len(parts) < complete_idx + 8:
+            raise ValueError(f"truncated complete record: {self.debug_current_line}")
         task_status = int(parts[complete_idx + 1])
         exit_status = int(parts[complete_idx + 2])
         output_length = int(parts[complete_idx + 3])
@@ -763,12 +805,15 @@ class DataParser:
 
         # cache-update cachename, &type, &cache_level, &size, &mtime, &transfer_time, &start_time, id
         cache_update_idx = parts.index("cache-update")
+        if cache_update_idx < 1 or len(parts) < cache_update_idx + 9:
+            raise ValueError(f"truncated cache-update record: {self.debug_current_line}")
         file_name = parts[cache_update_idx + 1]
         size_in_mb = int(parts[cache_update_idx + 4]) / 2**20
         transfer_id = parts[cache_update_idx + 8]   # 'X' or a real id
 
         # note: the transfer may be from an unknown worker and the transfer id could be invalid
         if transfer_id != 'X' and file_name not in self.files:
+            self._count_skip("cache_update_unknown_file")
             return
 
         # if this is a task-generated file, it is the first time the file is cached on this worker, otherwise we only update the stage in time
@@ -777,6 +822,7 @@ class DataParser:
         worker_entry = self.get_current_worker_entry_by_ip_port(ip, port)
         # TODO: better handle a special case where the file is created by a previous manager
         if worker_entry is None:
+            self._count_skip("cache_update_unknown_worker")
             return
         worker = self.workers[worker_entry]
         if getattr(worker, "losing", False):
@@ -831,10 +877,10 @@ class DataParser:
         file.unlink(worker, timestamp)
 
     def _handle_debug_line_exhausted_resources_on_worker(self):
-        parts = self.debug_current_parts
-
-        exhausted_idx = parts.index("exhausted resources on")
-        task_id = int(parts[exhausted_idx - 1])
+        match = EXHAUSTED_RESOURCES_RE.search(self.debug_current_line)
+        if match is None:
+            raise ValueError(f"unrecognized exhausted resources record: {self.debug_current_line}")
+        task_id = int(match.group(1))
         task_try_id = self.current_try_id[task_id]
         task = self.tasks.get((task_id, task_try_id))
         if task is None:
@@ -869,17 +915,19 @@ class DataParser:
         task.set_stdout_size_mb(stdout_size_mb)
 
     def _handle_debug_line_submitted_recovery_task(self):
-        parts = self.debug_current_parts
-
-        task_id = int(parts[parts.index("task") + 1])
+        # format: Submitted recovery task <id> (<cmd>) to re-create lost temporary file <name>.
+        # The command is user text and may hold any word, so the record is read by its anchored shape.
+        match = RECOVERY_TASK_RE.search(self.debug_current_line)
+        if match is None:
+            raise ValueError(f"unrecognized recovery task record: {self.debug_current_line}")
+        task_id = int(match.group(1))
         task_try_id = self.current_try_id[task_id]
         task = self.tasks.get((task_id, task_try_id))
         if task is None:
             return
         task.is_recovery_task = True
 
-        # format: Submitted recovery task xxx to re-create lost temporary file xxx.
-        file_name = parts[-1].rstrip(".")
+        file_name = match.group(2).rstrip(".")
         # File should normally exist from put/cache lines; temp files or partial logs may
         # only mention the path here (e.g. lost before first debug registration).
         file = self.ensure_file_info_entry(file_name, 0, self.debug_current_timestamp)
@@ -887,12 +935,17 @@ class DataParser:
         task.add_output_file(file_name)
 
     def _handle_debug_line_listening_on_port(self):
+        # "tcp: listening on port" may be logged before the Manager fixes its
+        # clock (local time); the run's "vine: manager start" record pins the start.
+        if self.manager_start_pinned:
+            return
         self.manager.set_time_start(self.debug_current_timestamp)
 
     def _handle_debug_line_busy_on(self):
-        parts = self.debug_current_parts
-        busy_idx = parts.index("busy")
-        worker_ip, worker_port = WorkerInfo.extract_ip_port_from_string(parts[busy_idx - 1])
+        match = BUSY_ON_RE.search(self.debug_current_line)
+        if match is None:
+            raise ValueError(f"unrecognized busy on record: {self.debug_current_line}")
+        worker_ip, worker_port = WorkerInfo.extract_ip_port_from_string(match.group(1))
         worker_entry = self.get_current_worker_entry_by_ip_port(worker_ip, worker_port)
         if worker_entry is None:
             raise ValueError(f"worker {worker_ip}:{worker_port} is not found")
@@ -1122,17 +1175,33 @@ class DataParser:
             # the report models.
             pass
 
-    def _resort_debug_handlers(self):
-        # sort handlers in-place by descending hit count
-        self.debug_handlers.sort(
-            key=lambda handler: -self.debug_handler_profiling.get(handler[0], {}).get("hits", 0)
-        )
+    def _count_skip(self, reason):
+        """Count a record the parser drops on purpose; the counts go to the diagnostics."""
+        self.skipped_records[reason] += 1
+
+    def _anchored_debug_handler(self, candidate_mask):
+        """Name of the anchored family a line belongs to, or None.
+
+        Records of these families carry user text, so a keyword of another
+        family inside the text must not decide the handler.
+        """
+        line = self.debug_current_line
+        for handler_name, pattern in ANCHORED_DEBUG_RULES:
+            if candidate_mask is not None and not (candidate_mask & HANDLER_MASKS[handler_name]):
+                continue
+            if pattern.search(line):
+                return handler_name
+        return None
 
     def parse_debug_line(self, candidate_mask=None):
         line = self.debug_current_line
         parts = self.debug_current_parts
         timestamp = self.debug_current_timestamp
         self.manager.set_current_max_time(timestamp)
+
+        anchored = self._anchored_debug_handler(candidate_mask)
+        if anchored is not None and not (self.sending_task is not None and "tx to" in line):
+            return self._execute_debug_handler(anchored, self._debug_action(anchored))
 
         if (self.sending_task is not None or self.mini_task_transferring is not None) and "tx to" in line:
             # Fields of an open task description belong to it alone, even when
@@ -1194,38 +1263,80 @@ class DataParser:
         self.debug_handler_profiling[handler_name]["hits"] += 1
         return handler_name
 
-    def _clean_debug_file(self):
+    def _find_manager_runs(self, debug_file_path):
+        """Line numbers and pids of each "vine: manager start" record, in file order."""
+        runs = []
         result = subprocess.run(
-            ["grep", "-n", "tcp: listening on port", self.debug],
-            capture_output=True,
-            text=True,
-            check=False
+            ["grep", "-n", "-a", "vine: manager start", debug_file_path],
+            capture_output=True, text=True, errors="ignore", check=False,
         )
-        
-        if result.returncode != 0:
-            return
-            
-        lines = result.stdout.strip().split('\n')
-        # Filter out empty lines that might result from strip().split()
-        lines = [line for line in lines if line]
+        for row in result.stdout.splitlines():
+            number, _, text = row.partition(":")
+            match = MANAGER_START_RE.match(text.strip())
+            if match:
+                runs.append((int(number), int(match.group(1))))
+        return runs
 
-        if len(lines) == 0:
-            return
+    def _clean_debug_file(self, keep_from_line=None):
+        """Write debug.cleaned with the last Manager run of a debug log that holds several.
 
-        last_match_line_num = int(lines[-1].split(':')[0])
-        if len(lines) > 1:
-            print(f"Found {len(lines)} entries in the debug file, only keeping the last one")
+        A run starts at its "vine: manager start" record, or at the "tcp:
+        listening on port" record the same process logs right before it.  Logs
+        without a start record fall back to the last "listening on port".
+        """
+        if keep_from_line is None:
+            result = subprocess.run(
+                ["grep", "-n", "-a", "tcp: listening on port", self.debug],
+                capture_output=True, text=True, errors="ignore", check=False,
+            )
+            lines = [line for line in result.stdout.strip().split('\n') if line]
+            if not lines:
+                return None
+            keep_from_line = int(lines[-1].split(':')[0])
+            if len(lines) > 1:
+                print(f"Found {len(lines)} entries in the debug file, only keeping the last one")
 
         debug_cleaned = os.path.join(self.vine_logs_dir, 'debug.cleaned')
-        
-        with open(self.debug, 'r', encoding='utf-8', errors='ignore') as input_file:
-            lines_to_keep = []
+        with open(self.debug, 'rb') as input_file, open(debug_cleaned, 'wb') as output_file:
             for i, line in enumerate(input_file, 1):
-                if i >= last_match_line_num:
-                    lines_to_keep.append(line)
-        
-        with open(debug_cleaned, 'w', encoding='utf-8') as output_file:
-            output_file.writelines(lines_to_keep)
+                if i >= keep_from_line:
+                    output_file.write(line)
+        return debug_cleaned
+
+    def _select_manager_run(self):
+        """Keep only the last Manager run of the debug log; return the file to parse.
+
+        Several runs appended to one debug log would otherwise merge.  The
+        last run is the one the transactions log's last MANAGER START names
+        (the timezone inference uses the same choice).
+        """
+        runs = self._find_manager_runs(self.debug)
+        if not runs:
+            return None
+        start_line, pid = runs[-1]
+        self.manager_pid = pid
+        if len(runs) == 1:
+            return None
+        print(f"Found {len(runs)} manager runs in the debug file, only keeping the last one (pid {pid})")
+        self.diagnostics.data["manager_runs_in_debug"] = len(runs)
+        # Include the startup records the same process logs right before the
+        # start ("tcp: listening on port", "manager timezone at startup").
+        keep_from = start_line
+        preceding = []
+        with open(self.debug, 'rb') as handle:
+            for i, raw in enumerate(handle, 1):
+                if i >= start_line:
+                    break
+                if i >= start_line - 8:
+                    preceding.append(raw.decode("utf-8", errors="ignore"))
+        for text in reversed(preceding):
+            match = RECORD_PID_RE.match(text)
+            if not match or int(match.group(1)) != pid or not any(
+                marker in text for marker in STARTUP_PRELUDE_MARKERS
+            ):
+                break
+            keep_from -= 1
+        return self._clean_debug_file(keep_from)
 
     def _match_sending_task_to_worker_entry(self, task, when_running, is_library_task):
         if task.worker_entry is not None:
@@ -1280,11 +1391,15 @@ class DataParser:
         if os.path.exists(debug_cleaned):
             os.remove(debug_cleaned)
         
-        try:
-            self.set_time_zone()
-        except Exception:
-            self._clean_debug_file()
+        if self._select_manager_run() is not None:
             self.set_time_zone(debug_cleaned)
+        else:
+            try:
+                self.set_time_zone()
+            except Exception:
+                if self._clean_debug_file() is None:
+                    raise
+                self.set_time_zone(debug_cleaned)
         
         # Use cleaned file if exists, otherwise use original
         debug_file_to_use = debug_cleaned if os.path.exists(debug_cleaned) else self.debug
@@ -1298,20 +1413,18 @@ class DataParser:
 
         with create_progress_bar() as progress:
             task_id = progress.add_task(f"[green]Parsing debug ({debug_file_size_str})", total=total_lines)
-            resort_debug_handlers_interval = 10000
             progress_pending = 0
             source = LegacyDebugSource(debug_file_to_use)
             classified_records = self.debug_classifier.classified_records(
                 expand_task_descriptions(source.records())
             )
+            manager_pid_tag = f"[{self.manager_pid}]" if self.manager_pid is not None else None
             for record, candidate_mask in classified_records:
                 progress_pending += 1
                 if progress_pending >= 1024:
                     progress.update(task_id, advance=progress_pending)
                     progress_pending = 0
                 self.diagnostics.record_raw(record.raw)
-                if (record.line_number - 1) % resort_debug_handlers_interval == 0:
-                    self._resort_debug_handlers()
                 if record.decode_error:
                     self.diagnostics.record_decode_error(record.line_number, record.decode_error)
                     continue
@@ -1324,6 +1437,17 @@ class DataParser:
                     # Non-record lines are expected in human-oriented debug output.
                     continue
                 self.diagnostics.record_timestamped()
+                if manager_pid_tag is not None and len(self.debug_current_parts) > 2:
+                    process = self.debug_current_parts[2]
+                    if "[" in process and manager_pid_tag not in process:
+                        # Child processes of the Manager (catalog updates) log
+                        # under their own pid; they are not Manager records.
+                        self.other_process_records += 1
+                        continue
+                if not self.manager_start_pinned and "manager start" in self.debug_current_line \
+                        and MANAGER_START_RE.match(self.debug_current_line):
+                    self.manager.set_time_start(self.debug_current_timestamp)
+                    self.manager_start_pinned = True
                 self.diagnostics.record_metadata(self.debug_current_line)
                 try:
                     handler = self.parse_debug_line(candidate_mask)
@@ -1331,6 +1455,15 @@ class DataParser:
                     if progress_pending:
                         progress.update(task_id, advance=progress_pending)
                         progress_pending = 0
+                    if not record.raw.endswith(b"\n"):
+                        # The final record of a log that is still being written
+                        # (or was cut) may be incomplete; drop it.
+                        self.diagnostics.record_contract_error(
+                            record.line_number, "truncated_last_line", str(exc)
+                        )
+                        self.diagnostics.note_partial("truncated_last_line")
+                        self._count_skip("truncated_last_line")
+                        continue
                     handler_name = "unknown"
                     match = re.search(r"handler ([^:]+)", str(exc))
                     if match:
@@ -1344,6 +1477,10 @@ class DataParser:
                 if handler:
                     self.diagnostics.record_handled(handler, self.debug_current_line)
                 else:
+                    for notice_name, notice_text in COUNTED_NOTICES:
+                        if notice_text in self.debug_current_line:
+                            self.notice_counts[notice_name] += 1
+                            break
                     may_be_protocol = candidate_mask is None or bool(
                         candidate_mask & PROTOCOL_CANDIDATE_MASK
                     )
@@ -1356,12 +1493,20 @@ class DataParser:
             if progress_pending:
                 progress.update(task_id, advance=progress_pending)
 
+        self.diagnostics.data["parser_counts"] = {
+            "skipped_records": dict(sorted(self.skipped_records.items())),
+            "notices": dict(sorted(self.notice_counts.items())),
+            "other_process_records": self.other_process_records,
+        }
+
         if self.debug_mode:
             print("\n=== Handler Profiling Summary ===")
-            self._resort_debug_handlers()
             print(f"{'Handler':<20} {'Hits':>10}")
             print("-" * 30)
-            for name, _, _ in self.debug_handlers:
+            for name, _, _ in sorted(
+                self.debug_handlers,
+                key=lambda handler: -self.debug_handler_profiling.get(handler[0], {}).get("hits", 0),
+            ):
                 stats = self.debug_handler_profiling.get(name, {})
                 hits = stats.get("hits", 0)
                 print(f"{name:<20} {hits:>10}")
