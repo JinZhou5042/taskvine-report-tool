@@ -1635,7 +1635,7 @@ export class BaseModule {
             .attr('data-original-opacity', opacity)
             .attr('class', className);
         this._bindPinnableMark(rect, {
-            tooltipHTML: () => tooltipInnerHTML,
+            tooltipHTML: typeof tooltipInnerHTML === 'function' ? tooltipInnerHTML : () => tooltipInnerHTML,
             highlight: node => d3.select(node).attr('fill', this.highlightColor),
             restore: node => d3.select(node).attr('fill', fill).attr('opacity', opacity),
             label: 'Task bar; click to pin details',
