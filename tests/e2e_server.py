@@ -111,6 +111,35 @@ def make_run(root: Path, run_id: str, scale: int):
     write_csv(csv_dir / "metric_transfer_throughput.csv", ["time", "bucket_seconds", "input_bytes", "output_bytes", "input_bytes_per_second", "output_bytes_per_second"], [[0, 10, 100, 0, 10, 0], [10, 10, 0, 200, 0, 20]])
 
 
+def make_large_timeline_run(root: Path, run_id: str, tasks: int = 3000):
+    """A run whose timeline exceeds the SVG mark limit, so it renders on canvas.
+
+    Deterministic layout: 8 workers x 4 cores; task i runs on worker i % 8,
+    core (i // 8) % 4 + 1, and every 50th task is too short to cover a pixel.
+    """
+    make_run(root, run_id, 4)
+    csv_dir = root / run_id / "csv-files"
+    rows = []
+    for worker in range(1, 9):
+        rows.append(["worker", "", "", f"worker-{worker}", worker, "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "", "",
+                     "", f"hash-{worker}", "[0.0]", "[120.0]", 4, 1000, 1000, 0])
+    for i in range(tasks):
+        worker, core = i % 8 + 1, (i // 8) % 4 + 1
+        start = (i // 32) * 1.2
+        length = 0.001 if i % 50 == 0 else 1.0
+        if i % 10 == 9:
+            rows.append(["unsuccessful_tasks", i + 1, 1, f"worker-{worker}", worker, core, 1, False, f"in-{i}", "", 1, 0, 8, "big",
+                         start - 1, start, "", "", length, "", "", start + length, start + length, "unsuccessful-signal",
+                         "", "", "", "", "", "", ""])
+        else:
+            rows.append(["successful_tasks", i + 1, 1, f"worker-{worker}", worker, core, 1, False, f"in-{i}", f"out-{i}", 1, 1, 0, "big",
+                         start - 1, start, start + 0.05, start + length, length, start + length + 0.05, start + length + 0.06, "",
+                         start + length + 0.07, "", "", "", "", "", "", "", ""])
+    with (csv_dir / "task_execution_details.csv").open(encoding="utf-8") as handle:
+        header = next(csv.reader(handle))
+    write_csv(csv_dir / "task_execution_details.csv", header, rows)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=9137)
@@ -119,6 +148,7 @@ def main():
         root = Path(directory)
         make_run(root, "run-a", 1)
         make_run(root, "run-b", 2)
+        make_large_timeline_run(root, "run-large")
         app = create_app(str(root), request_threads=4)
         server = BoundedThreadPoolWSGIServer("127.0.0.1", args.port, app, max_workers=4)
         try:

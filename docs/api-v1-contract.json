@@ -25,6 +25,8 @@
     {"method": "GET", "path": "/api/v1/runs/<run_id>/revisions/<revision>/workers", "identity": "pinned"},
     {"method": "GET", "path": "/api/v1/runs/<run_id>/revisions/<revision>/metrics/<metric_id>", "identity": "pinned"},
     {"method": "GET", "path": "/api/v1/runs/<run_id>/revisions/<revision>/charts/<chart_id>", "identity": "pinned"},
+    {"method": "GET", "path": "/api/v1/runs/<run_id>/revisions/<revision>/charts/task-execution-details/bars", "identity": "pinned"},
+    {"method": "GET", "path": "/api/v1/runs/<run_id>/revisions/<revision>/charts/task-execution-details/tasks/<int:ref>", "identity": "pinned"},
     {"method": "GET", "path": "/api/v1/runs/<run_id>/revisions/<revision>/exports/<chart_id>.csv", "identity": "pinned"}
   ],
   "error_codes": [
@@ -37,6 +39,7 @@
     "run_data_invalid",
     "revision_not_found",
     "chart_not_found",
+    "task_not_found",
     "chart_request_failed",
     "metric_not_found",
     "export_not_found",

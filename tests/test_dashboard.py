@@ -8,6 +8,7 @@ from pathlib import Path
 
 from flask import jsonify
 
+from taskvine_report.vine_report.routes.task_execution_details import wait_for_prewarm
 from taskvine_report.vine_report.report import create_app
 from taskvine_report.vine_report.request_context import get_run_snapshot
 from taskvine_report.vine_report.run_store import CatalogLease, RunStoreError
@@ -24,6 +25,7 @@ class DashboardAPITest(unittest.TestCase):
         self.client = self.app.test_client()
 
     def tearDown(self):
+        wait_for_prewarm()
         self.tempdir.cleanup()
 
     @staticmethod

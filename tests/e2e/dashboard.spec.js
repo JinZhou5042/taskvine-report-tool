@@ -65,8 +65,10 @@ test('late run responses are discarded and reload state is stable', async ({ pag
 
 test('a group load is single-flight while run activation is still finishing', async ({ page }) => {
   let timelineRequests = 0;
+  let barsRequests = 0;
   page.on('request', request => {
-    if (request.url().includes('/charts/task-execution-details')) timelineRequests += 1;
+    if (request.url().includes('/charts/task-execution-details?')) timelineRequests += 1;
+    if (request.url().includes('/charts/task-execution-details/bars')) barsRequests += 1;
   });
   await page.route('**/tasks?*', async route => {
     await new Promise(resolve => setTimeout(resolve, 350));
@@ -78,6 +80,7 @@ test('a group load is single-flight while run activation is still finishing', as
   await page.locator('[data-module="task-execution-details"] rect[role="button"]').first().waitFor({ state: 'attached' });
   await page.waitForTimeout(500);
   expect(timelineRequests).toBe(1);
+  expect(barsRequests).toBe(1);
 });
 
 test('chart geometry, orange hover, and vertical resizing remain coherent', async ({ page }) => {

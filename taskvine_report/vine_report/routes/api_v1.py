@@ -14,6 +14,7 @@ from taskvine_report.vine_report.api_contract import API_CAPABILITIES, API_SCHEM
 from taskvine_report.vine_report.metric_service import metric_payload
 from taskvine_report.vine_report.chart_builders import CHART_BUILDERS
 from taskvine_report.vine_report.chart_errors import ChartBuildError
+from taskvine_report.vine_report.routes.task_execution_details import prewarm as prewarm_timeline, timeline_bars, timeline_task
 from taskvine_report.vine_report.chart_service import ChartQueryError, chart_payload, normalize_query
 from taskvine_report.vine_report.metric_registry import metric_catalog, metric_spec, standard_metric_ids
 from taskvine_report.vine_parse.diagnostics import PARSER_CONTRACT_VERSION
@@ -143,6 +144,8 @@ def run_descriptor(run_id):
     store = current_app.config["SNAPSHOT_STORE"]
     snapshot = store.refresh(run_id)
     g.run_snapshot = snapshot
+    if current_app.config.get("TIMELINE_PREWARM", True):
+        prewarm_timeline(snapshot)
     return jsonify(_envelope({
         "run_id": run_id,
         "current_revision": snapshot.revision,
@@ -165,6 +168,8 @@ def refresh(run_id):
     store = current_app.config["SNAPSHOT_STORE"]
     snapshot = store.refresh(run_id)
     g.run_snapshot = snapshot
+    if current_app.config.get("TIMELINE_PREWARM", True):
+        prewarm_timeline(snapshot)
     return jsonify(_envelope({
         "run_id": run_id,
         "current_revision": snapshot.revision,
@@ -239,6 +244,43 @@ def chart(run_id, revision, chart_id):
             return _error(RunStoreError("chart_data_missing", "this run has no data for this chart", 404))
         return _error(RunStoreError("chart_request_failed", error.message, error.status))
     return jsonify(_envelope(data, snapshot))
+
+
+def _timeline_call(fn, *args):
+    try:
+        return fn(*args)
+    except FileNotFoundError:
+        raise RunStoreError("chart_data_missing", "this run has no data for this chart", 404)
+    except ChartBuildError as error:
+        raise RunStoreError("chart_request_failed", error.message, error.status) from error
+
+
+@api_v1_bp.get("/runs/<run_id>/revisions/<revision>/charts/task-execution-details/bars")
+def task_execution_bars(run_id, revision):
+    """Every timeline bar as packed binary columns; immutable per revision."""
+    snapshot = _pinned(run_id, revision)
+    raw, compressed = _timeline_call(timeline_bars, snapshot)
+    gzip_ok = "gzip" in request.headers.get("Accept-Encoding", "")
+    response = make_response(compressed if gzip_ok else raw)
+    response.headers["Content-Type"] = "application/octet-stream"
+    if gzip_ok:
+        response.headers["Content-Encoding"] = "gzip"
+    response.headers["Vary"] = "Accept-Encoding"
+    response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    response.headers["ETag"] = f'"{snapshot.revision}-timeline-bars-v3"'
+    return response
+
+
+@api_v1_bp.get("/runs/<run_id>/revisions/<revision>/charts/task-execution-details/tasks/<int:ref>")
+def task_execution_task(run_id, revision, ref):
+    """Tooltip details for one timeline task (``ref`` from the bars payload)."""
+    snapshot = _pinned(run_id, revision)
+    data = _timeline_call(timeline_task, snapshot, ref)
+    if data is None:
+        raise RunStoreError("task_not_found", f"timeline task {ref} was not found", 404)
+    response = jsonify(_envelope(data, snapshot))
+    response.headers["Cache-Control"] = "private, max-age=31536000, immutable"
+    return response
 
 
 @api_v1_bp.get("/runs/<run_id>/revisions/<revision>/exports/<chart_id>.csv")

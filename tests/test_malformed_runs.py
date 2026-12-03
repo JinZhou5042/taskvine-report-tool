@@ -14,6 +14,7 @@ import unittest
 from pathlib import Path
 
 from taskvine_report.vine_parse import parse as vine_parse
+from taskvine_report.vine_report.routes.task_execution_details import wait_for_prewarm
 from taskvine_report.vine_report.report import create_app
 
 FIXTURE = Path(__file__).parent / "fixtures" / "producer-logs" / "fork-max-retries" / "vine-logs"
@@ -88,6 +89,7 @@ class MalformedRunServerTest(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        wait_for_prewarm()
         cls.tempdir.cleanup()
 
     def assert_clean(self, url, **query):

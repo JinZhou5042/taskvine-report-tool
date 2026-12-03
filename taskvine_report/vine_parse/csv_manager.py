@@ -915,24 +915,8 @@ class CSVManager:
 
             rows.append(task_data)
 
-        # Downsample task data with same logic as routes (separate successful and unsuccessful)
-        def downsample_task_rows(task_rows, max_tasks=self.downsample_task_count):
-            if len(task_rows) <= max_tasks:
-                return task_rows
-            task_rows_sorted = sorted(task_rows, key=lambda x: x.get('execution_time', 0) or 0, reverse=True)
-            return task_rows_sorted[:max_tasks]
-        
-        successful_task_rows = [row for row in rows if row.get('record_type') == 'successful_tasks']
-        unsuccessful_task_rows = [row for row in rows if row.get('record_type') == 'unsuccessful_tasks']
-        other_rows = [row for row in rows if row.get('record_type') not in ['successful_tasks', 'unsuccessful_tasks']]
-
-        # Downsample each type separately (same as routes)
-        if self.downsampling:
-            successful_task_rows = downsample_task_rows(successful_task_rows, max_tasks=self.downsample_task_count)
-            unsuccessful_task_rows = downsample_task_rows(unsuccessful_task_rows, max_tasks=self.downsample_task_count)
-
-        # Combine all rows back
-        rows = other_rows + successful_task_rows + unsuccessful_task_rows
+        # Every attempt is kept: the timeline must show all of them, and the
+        # report serves it as compact binary bars, so no downsampling here.
 
         # Add worker data
         for worker in self.dp.workers.values():
