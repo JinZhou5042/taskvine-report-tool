@@ -40,6 +40,15 @@ pip-delete-this-directory.txt
 # NFS placeholders for files unlinked while a report process still holds them
 .nfs*
 
+# Logs of TaskVine, what is read from them, and the output of vine_report --export.  A log has the names of people, folders and
+# machines in it, so only the eight small ones of the tests are here
+vine-run-info/
+vine-logs/
+!/tests/fixtures/producer-logs/*/vine-logs/
+.vine-report/
+figures/
+!/taskvine_report/figures/
+
 # Browser acceptance artifacts
 node_modules/
 playwright-report/

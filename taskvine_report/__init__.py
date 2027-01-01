@@ -1,28 +1,9 @@
-"""
-TaskVine Report Tool
+"""Shows what stands out in a TaskVine run, from its debug log alone."""
 
-Visualization and analysis tool for TaskVine execution logs.
-"""
+import os
 
-__version__ = "2026.8.2"
-__author__ = "Collaborative Computing Lab (CCL), University of Notre Dame"
-__email__ = "jzhou24@nd.edu"
+# Polars reads this when it is loaded.  Memory that a stage of a parse has given back is kept for a minute, since the
+# next stage asks for as much
+os.environ.setdefault("_RJEM_MALLOC_CONF", "dirty_decay_ms:60000,muzzy_decay_ms:-1")
 
-# Package information
-__title__ = "taskvine-report"
-__description__ = "Visualization and analysis tool for TaskVine execution logs"
-__url__ = "https://github.com/cooperative-computing-lab/taskvine-report-tool"
-
-__all__ = ["DataParser"]
-
-
-def __getattr__(name):
-    """Keep the public convenience import without eagerly loading Polars.
-
-    Eager parser imports used to initialize native compute thread pools before
-    ``vine_report`` could apply its login-node resource budget.
-    """
-    if name == "DataParser":
-        from .vine_parse.data_parser import DataParser
-        return DataParser
-    raise AttributeError(name)
+__version__ = "2026.8.2"  # the only place with the version, pyproject.toml and the conda recipe read it here

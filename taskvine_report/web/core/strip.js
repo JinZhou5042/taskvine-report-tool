@@ -1,0 +1,160 @@
+// The axis at the top of a page.  It has the whole run in three lanes, the chosen part as a frame through them, and above it the chosen part
+// in words with the buttons and the filter.  It stays in sight and has the same left and right edge as all charts over time.
+
+import {asking} from "./asking.js";
+import {NAMES} from "./card.js";
+import {choice} from "./choice.js";
+import {h, put, s} from "./dom.js";
+import {filter} from "./filter.js";
+import {clock, count, duration, level, moment, percent, some, zone, stamp, otherStamp, list} from "./format.js";
+import {grips} from "./grips.js";
+import {onPointer} from "./pointer.js";
+import {timeScale, timeTexts, timeTicks} from "./scales.js";
+import {change, listen, state} from "./state.js";
+import {endsOf, named} from "./style.js";
+import {markNow, nowLine} from "./timecard.js";
+import * as tooltip from "./tooltip.js";
+import {typed} from "./typed.js";
+import {isWhole, length, shown, whole, zoom} from "./window.js";
+import {events, grounds, HEIGHT, use, words as sentence} from "../marks/lanes.js";
+import {bucketAt, read} from "../marks/timeplot.js";
+
+const TICK = 4, TEXT = 14, NARROW = 560, FINEST = 0.001;          // pixels of the time marks below the lanes, the width of a narrow page, and the shortest window in seconds
+
+// The attempts are those of the workflow, as in the charts, unless the filter names a kind
+export const axis = {
+  id: "axis",
+  ask: {
+    use: {metric: "core_use", whole: true, what: "Cores in use"},
+    ended: {metric: "attempts_ended", params: {by: "result"}, where: () => state().where.kind ? {} : {kind: ["workflow"]}, whole: true, what: "Attempts without success"},
+    leaves: {metric: "joins_leaves", whole: true, what: "Unplanned ends of connections"},
+  },
+};
+
+export function strip(run) {
+  const row = controls(run), lanes = plot(run), node = h("div", {class: "strip"}, row.node, lanes.node);
+  const frame = {node: lanes.node, loading: on => lanes.node.classList.toggle("loading", on), fail: error => { if (error) lanes.fail(error.message); }};
+  const asked = asking({ask: axis.ask, run, frame, early: true}, found => { lanes.fill(found); row.note(found); });
+  return {node, stop: () => { asked.stop(); row.stop(); lanes.stop(); }};
+}
+
+// ---------------------------------------------------------------------------------------------- the words and the buttons
+
+// The two ends of the window as texts
+function ends(run, [a, b]) {
+  const exact = Math.min(1, (b - a) / 1000), digits = exact < 1 ? Math.min(3, Math.ceil(-Math.log10(exact))) : 0;
+  if (!state().clock) return [a ? moment(a, exact) : "0", moment(b, exact)];
+  const [start, end] = [clock(run, a, digits), clock(run, b, digits)];
+  return [start, end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end];
+}
+
+function controls(about) {
+  const {run} = about;
+  const words = h("button", {type: "button", class: "window", onclick: () => { words.hidden = true; fields.open(); }}), note = h("p", {class: "quiet unfiltered", hidden: true});
+  const fields = typed(run, back => { words.hidden = false; if (back) words.focus(); });
+  const marks = choice("Time marks", {start: "Since the start", clock: "Clock time"}, () => state().clock ? "clock" : "start", name => change({clock: name === "clock"}, "replace"));
+  const around = factor => () => { const [a, b] = shown(); zoom(factor, (a + b) / 2); };
+  const button = (text, title, onclick) => h("button", {type: "button", title, "aria-label": title, onclick}, text);
+  const out = button("−", "Zoom out", around(2)), into = button("+", "Zoom in", around(0.5)), all = h("button", {type: "button", onclick: whole}, "Whole run");
+  const chosen = filter(about);
+  const node = h("div", {class: "strip-text"}, words, fields.node, note, h("div", {class: "zooms"}, marks.node, out, into, all), chosen.node);
+
+  function say() {
+    const [a, b] = shown(), [start, end] = ends(run, [a, b]), every = isWhole(), {clock: byClock} = state(), day = `${clock(run, a)} to ${clock(run, b)}, ${zone(run)}`;
+    words.replaceChildren(h("b", {}, every ? `Whole run, ${duration(b)}` : `${start} to ${end}`),
+      h("span", {class: "quiet"}, !every ? `${duration(b - a)} of ${duration(length())}` : byClock ? `${start} to ${end}, ${zone(run)}` : ""));
+    words.title = `${day}.  Click to type a start and an end`;
+    all.disabled = out.disabled = every;
+    into.disabled = b - a <= FINEST;
+    fields.close();
+    marks.show();
+  }
+  say();
+  const stop = listen((_, changed) => { if (["from", "to", "clock"].some(name => changed.has(name))) say(); });
+  return {node, note: results => limits(note, results), stop: () => { stop(); chosen.stop(); }};
+}
+
+// Says which lanes cannot follow the filter
+function limits(note, results) {
+  const left = Object.values(results).filter(r => r.left.length);
+  note.hidden = !left.length;
+  note.textContent = left.map(r => `${r.what} are not filtered`).join(", ");
+  note.title = left.map(r => `${r.what} cannot be limited to a ${r.left.map(name => NAMES[name] ?? name).join(" or a ")}.`).join("  ");
+}
+
+// ------------------------------------------------------------------------------------------------------------- the lanes
+
+// What the lanes show, as lines of timeplot.js.  A kind of event that the run does not have is missing
+function linesOf({use, ended, leaves}) {
+  const cores = read(use);
+  return {used: cores.get("in use"), connected: cores.get("connected"), others: cores.get("other"), failed: read(ended).get("failed"), ends: unplannedOf(read(leaves)), everyEnd: leaves.left.length > 0};
+}
+
+// All ways in which a connection ended that were not planned, as one line with the line of each group of style.json
+const WAYS = [["lost", "lost"], ["closed", "closed by the manager"], ["stopped", "ended by the worker"], ["unknown", "reason not known"]];
+const together = lines => lines.length ? {...lines[0], value: lines[0].value.map((_, n) => lines.reduce((sum, line) => sum + line.value[n], 0))} : undefined;
+function unplannedOf(lines) {
+  const ways = WAYS.map(([group, label]) => ({label, line: together(endsOf(group).map(name => lines.get(name)).filter(Boolean))})).filter(way => way.line);
+  return ways.length ? {...together(ways.map(way => way.line)), ways} : undefined;
+}
+
+function plot({run}) {
+  const svg = s("svg", {height: HEIGHT + TICK + TEXT, role: "group"}), picture = s("g", {}), times = s("g", {}), cursor = s("line", {class: "cursor", y1: 0, y2: HEIGHT, visibility: "hidden"}), now = nowLine(HEIGHT);
+  const place = h("div", {}, svg), node = h("div", {class: "strip-plot"}, place);
+  let x = null, width = 0, lines = null, wrong = null;
+  const part = grips(svg, () => x, HEIGHT, run);
+  put(svg, times, picture, part.nodes, now, cursor, part.handles);
+
+  function paint() {
+    width = place.clientWidth;
+    if (width < 50 || !length()) return;
+    svg.setAttribute("width", width);
+    x = timeScale([0, length()], width);
+    const axis = timeTicks(x, run);
+    put(times, s("g", {class: "ticks"}, axis.ticks.map(t => s("line", {x1: x(t), x2: x(t), y1: HEIGHT, y2: HEIGHT + TICK}))), timeTexts(axis, x, HEIGHT + TICK + TEXT - 3));
+    put(picture, grounds(x, width < NARROW), wrong ? sentence(wrong, 1, x) : lines ? drawn() : null);
+    svg.setAttribute("aria-label", `The whole run, with the time range that all charts show${lines ? `.  ${said()}` : ""}`);
+    part.place();
+    markNow([{now}], x);
+  }
+  const drawn = () => [
+    lines.connected ? use(lines.used, lines.connected, x) : null, lines.connected?.high.some(v => v) ? null : sentence("no worker was connected", 0, x),
+    lines.failed ? events(lines.failed, 1, x) : null, lines.ends ? events(lines.ends, 2, x) : null];
+  const sum = line => line ? line.value.reduce((p, q) => p + q, 0) : 0;
+  const said = () => `${some(sum(lines.failed), "attempt")} without success and ${some(sum(lines.ends), "connection")} that ended unplanned${lines.ends ? `, ${list(lines.ends.ways.filter(way => sum(way.line)).map(way => `${count(sum(way.line))} ${way.label}`))}` : ""}`;
+
+  function pointed(at) {
+    cursor.setAttribute("visibility", at && x ? "visible" : "hidden");
+    if (!at || !x) return;
+    for (const end of ["x1", "x2"]) cursor.setAttribute(end, Math.round(x(at.time)) + 0.5);
+    if (at.source !== svg) return;
+    const told = lines && !wrong ? numbersAt(run, lines, at.time) : null;
+    if (told) tooltip.show({...told, x: at.x, y: at.y, under: svg.getBoundingClientRect().bottom + 6}); else tooltip.hide();
+  }
+
+  const size = new ResizeObserver(() => { if (place.clientWidth !== width) paint(); });
+  size.observe(place);
+  const stops = [part.stop, () => size.disconnect(), onPointer(at => { if (!at) tooltip.hide(); pointed(at); }), listen((_, changed) => {
+    if (changed.has("clock")) paint(); else if (changed.has("from") || changed.has("to")) part.place();
+    if (changed.has("open") && x) markNow([{now}], x);
+  })];
+  return {
+    node,
+    fill(results) { lines = linesOf(results); wrong = null; paint(); },
+    fail(message) { wrong = message; paint(); },
+    stop: () => stops.forEach(stop => stop())};
+}
+
+// The numbers of the bucket at a time, for the tooltip.  The mean alone hides cores that come and go within the bucket
+function numbersAt(run, {used, connected, others, failed, ends, everyEnd}, time) {
+  const edges = connected?.edges ?? [], n = bucketAt(edges, time);
+  if (n < 0) return null;
+  const from = edges[n], to = edges[n + 1], exact = Math.min(1, (to - from) / 5), there = connected.high[n] > 0;
+  const cores = (label, line, colour) => ({label, colour, text: level(line.value[n]), more: line.low[n] === line.high[n] ? "" : `${level(line.low[n])} to ${level(line.high[n])}`, off: !line.high[n]});
+  const number = (label, line) => ({label, colour: "failed", text: count(line?.value[n] ?? 0), off: !line?.value[n]});
+  return {
+    title: `${stamp(from, exact)} to ${stamp(to, exact)}`, lines: [otherStamp(from)],
+    groups: [
+      {label: there ? `Cores, ${percent(used.value[n], connected.value[n])} in use` : "No worker was connected", rows: !there ? [] : [cores("in use", used, named("core_use", "in use").colour), ...(others ? [cores("other attempts", others, "other")] : []), {...cores("connected", connected, "limit"), mark: "dash"}]},
+      {label: everyEnd ? "Events, connections are not filtered" : "Events", rows: [number("attempts without success", failed), ...(ends?.ways.filter(way => way.line.value[n]) ?? []).map(way => number(`connections ${way.label}`, way.line)), ...(ends?.value[n] ? [] : [number("unplanned ends of connections", ends)])]}]};
+}
