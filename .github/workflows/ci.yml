@@ -35,6 +35,7 @@ jobs:
           sed -nE 's/^ +"([a-z]+)>=([0-9.]+),.*/\1==\2/p' pyproject.toml > lowest.txt
           cat lowest.txt
           test "$(wc -l < lowest.txt)" = 5
+          echo "pyparsing<3.3" >> lowest.txt  # with a newer one the oldest Matplotlib prints warnings of its own
           echo "PIP_CONSTRAINT=$PWD/lowest.txt" >> "$GITHUB_ENV"
       - run: python -m pip install -e ".[test]"
       - run: python -c "import taskvine_report.grammar._scan, taskvine_report._rows"

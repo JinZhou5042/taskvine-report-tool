@@ -65,7 +65,7 @@ def copies_in_polars(brought, reported, gone, asked):
     row, what, key, line, t = (x[order] for x in (row, what, key, line, t))
     # A report about a copy that is there says nothing new
     again = np.append(False, key[1:] == key[:-1])[: len(key)]
-    there = np.append(GONE, what[:-1])[: len(what)] != GONE
+    there = np.append(np.int8(GONE), what[:-1])[: len(what)] != GONE
     keep = np.flatnonzero((what != REPORTED) | ~(again & there))
     row, what, key, line, t = (x[keep] for x in (row, what, key, line, t))
     # The next event of the same file at the same worker ends the copy
