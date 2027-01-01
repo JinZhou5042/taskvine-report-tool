@@ -215,7 +215,7 @@ A path that does not exist ends each command with 1 before any work. Ctrl C ends
 
 The last columns `of_run`, `of_range` and `of_filter` say in each row what the file is about. A filter that the numbers do not follow is not
 in them and not in the name of the file. In the files of the timeline and of the figures
-over time the words are those of the legend. The others and the lists have the words of the tables, which `--where` takes.
+over time the words are those of the legend. The others and the lists have the words of the tables, which `--where` takes, and it takes the words of the pages too.
 
 In the file of the timeline a row is one state of some cores, from `start_s` to `end_s` as the log has them. `reaches_out` is `before`,
 `after` or `before and after` when the row goes over the edge of the range that was chosen, and `core_s_in_range` is only the core time inside. The page

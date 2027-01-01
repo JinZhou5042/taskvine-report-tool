@@ -12,8 +12,8 @@ import {popup} from "../core/popup.js";
 import {grid} from "../marks/table.js";
 import {lastSteps, spec} from "./laststeps.js";
 import {cardOf, missing, specs, viewOf, viewsOf} from "./page.js";
-import {BAD, FAILED, failsLater, IN_USE, inQueue, leavesOf, total, lowHigh} from "./parts.js";
-import {timeline} from "./timeline.js";
+import {BAD, FAILED, failsLater, inQueue, leavesOf, total} from "./parts.js";
+import {CORES, timeline} from "./timeline.js";
 
 // ------------------------------------------------------------------------------------------------ what stands out
 
@@ -48,10 +48,10 @@ function fact(r, run) {
       shown?.node);
     return {node, stop: () => shown?.stop()};
   };
-  return {id: `fact-${r.rule}`, title: r.title, value: share, patch: view, make};
+  return {id: `fact-${r.rule}`, title: r.title, patch: view, make, rule: r.rule, costs: r.cost_core_s > 0, page: r.page, of: r.card};
 }
 
-// The facts of a run, which the menu has below its views.  They are asked for once
+// The facts of a run, which stand beside the picture of the run and below the view that each of them came from.  They are asked for once
 const asked = new WeakMap();
 export function factsOf(run) {
   if (!asked.has(run)) asked.set(run, get(address(run, "conclusions")).then(found => ({views: conclusions.facts({found}, run), checked: rowsOf(found.tables.checked)})));
@@ -72,26 +72,20 @@ function tables(run, checked) {
 
 // --------------------------------------------------------------------------------------------------- the picture
 
-const share = use => ({time}) => { const {data} = time.tables.main; return percent(data.share[data.use.indexOf(use)] ?? 0); };
-
 export const picture = {
   id: "what-happened",
   title: "Cores, attempts and workers",
   question: "What were the cores used for, when did attempts end without success, and which workers left at that time?",
   ask: {
-    use: {metric: "core_use"}, time: {metric: "core_time"},
+    states: {metric: "core_states"},
     ended: {metric: "attempts_ended", params: {by: "result"}, where: {kind: ["workflow"]}},
     queue: {metric: "queue_ends", where: {kind: ["workflow"]}, what: "Tasks that ended in the queue"},
     workers: {metric: "workers_connected", what: "The numbers of workers"}, leaves: {metric: "joins_leaves", what: "The numbers of workers"},
   },
   leads: [["attempts", FAILED, "attempts without success", true], ["sessions", {}, "connections of workers"], ["transfers", {result: BAD}, "failed transfers", true]],
-  tell: ({time, ended, queue}) => [queue.counted ? `${inQueue(queue)}.` : null, failsLater(rowsOf(time.tables.main).find(r => r.use === "lost")?.core_s > 0, ended)].filter(Boolean).join("  ") || null,
+  tell: ({states, ended, queue}) => [queue.counted ? `${inQueue(queue)}.` : null, failsLater(rowsOf(states.tables.time).find(r => r.state === "failed")?.core_s > 0, ended)].filter(Boolean).join("  ") || null,
   rows: ({queue}) => [
-    {id: "cores", label: "Cores", height: 168, nothing: "no worker was connected", lines: [
-      ...["useful", "lost", "cancelled", "unfinished", "waiting", "other", "idle"].map(series => ({ask: "use", series, mark: "stack", optional: ["cancelled", "unfinished", "other"].includes(series), number: share(series)})),
-      lowHigh("use", "in use", IN_USE),
-      {ask: "use", series: "connected", mark: "line", dash: true, number: ({use}) => `mean ${level(whole(use, "connected"))}`},
-    ]},
+    {...CORES, height: 168},
     {id: "attempts", label: "Attempts that ended", perBucket: true, height: 112, nothing: "no attempt ended", lines: [
       {ask: "ended", series: "success", mark: "bars", number: total("ended", "success")},
       {ask: "ended", series: "cancelled", mark: "bars", optional: true, number: total("ended", "cancelled")},
@@ -106,9 +100,7 @@ export const picture = {
   ],
 };
 
-const pick = (result, series, column) => { const {data} = result.tables.whole; return data[column][data.series.indexOf(series)]; };
-const whole = (result, series) => pick(result, series, "mean");
-const highest = (result, series) => pick(result, series, "high");
+const highest = ({tables: {whole: {data}}}, series) => data.high[data.series.indexOf(series)];
 
 // --------------------------------------------------------------------------------------------------- all numbers
 
@@ -132,7 +124,7 @@ const main = {...viewOf(timeline), make: run => {
 }};
 
 export function overview(run) {
-  const nothing = missing(run), {facts} = run, steps = run.counts.attempts ? [viewOf({...spec, made: lastSteps})] : [];
+  const nothing = missing(run), steps = run.counts.attempts ? [viewOf({...spec, made: lastSteps})] : [];
   const views = nothing ? viewsOf(run, null, []) : [main, ...[picture].map(viewOf), ...steps];
-  return [...views, viewOf(mainNumbers), viewOf(checks), ...(facts?.views.length ? [{head: "What stands out"}, ...facts.views] : [])];
+  return [...views, viewOf(mainNumbers), viewOf(checks)];
 }

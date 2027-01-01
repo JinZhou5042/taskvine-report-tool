@@ -12,7 +12,7 @@ export class Problem extends Error {
   }
 }
 
-async function ask(path, signal) {
+export async function ask(path, signal) {
   let answer;
   try {
     answer = await fetch(`/api/v2${path}`, {signal});

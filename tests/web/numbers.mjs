@@ -72,7 +72,7 @@ const what = {
         node.append(...[chart.draw(results, {run, width: 1300})].flat(9).filter(Boolean));
         return [chart.id, {tell: text(chart.tell?.(results)), text: node.text, rows: node.all("tr").map(row => row.children.filter(cell => !cell.classList.contains("bar-of")).map(cell => cell.text))}];
       }
-      const rows = (chart.small ?? (typeof chart.rows === "function" ? chart.rows(results) : chart.rows)).map(row => ({...row, lines: (typeof row.lines === "function" ? row.lines(results) : row.lines)
+      const rows = (chart.numbers ?? (typeof chart.rows === "function" ? chart.rows(results) : chart.rows)).map(row => ({...row, lines: (typeof row.lines === "function" ? row.lines(results) : row.lines)
         .filter(line => chart.ask[line.ask].lines?.(results[line.ask]).has(line.series) ?? results[line.ask].tables.main.data.series.includes(line.series)).map(line => ({...named(chart.ask[line.ask].metric, line.word ?? line.series, line.fallback), ...line}))}));
       return [chart.id, {tell: text(chart.tell?.(results)), rows: Object.fromEntries(rows.map(row => [row.id, row.lines.map(line => [line.label, line.number?.(results) ?? null])])),
         looks: rows.map(row => [row.id, row.label, row.nothing, !!row.perBucket, row.lines.map(({label, colour, hatched, mark, side = 1, dash = false, band = false, optional = false}) => [label, colour, hatched, mark, side, dash, band, optional])])}];

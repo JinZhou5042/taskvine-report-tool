@@ -12,7 +12,7 @@ async function open(page, request, name, rest) {
   await quiet(page);
   return run;
 }
-const views = page => page.locator("nav.views a").evaluateAll(all => all.map(e => e.dataset.key.slice("view ".length)));
+const views = page => page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(e => e.dataset.key.slice("view ".length)));
 
 test("a row that is gone in the new window takes the focus with it and nothing else", async ({page, request}) => {
   await open(page, request, "恢复 one", "&page=data&card=throughput");
@@ -79,7 +79,7 @@ test("every view can be printed as soon as it rests, with its name, its colours,
   })));
   for (const name of ["troubled", "恢复 one"]) for (const part of ["overview", "tasks", "workers", "data"]) {
     await open(page, request, name, `&page=${part}`);
-    if (part === "overview" && name === "troubled") await page.locator("nav.views a[data-key^='view fact-']").first().waitFor();          // the facts come a moment later
+    if (part === "overview" && name === "troubled") await page.locator("a.fact-of").first().waitFor();          // the facts come a moment later
     for (const view of await views(page)) {
       await open(page, request, name, `&page=${part}&card=${view}`);
       const pdf = (await page.pdf({format: "Letter"})).toString("latin1");
@@ -90,7 +90,7 @@ test("every view can be printed as soon as it rests, with its name, its colours,
   await open(page, request, "troubled", "&card=what-happened");
   await page.emulateMedia({media: "print"});
   await expect(page.locator("main .card h2").first()).toBeVisible();
-  for (const hidden of [".top", ".left", ".actions"]) await expect(page.locator(hidden).first()).toBeHidden();
+  for (const hidden of [".top", ".margin", ".actions"]) await expect(page.locator(hidden).first()).toBeHidden();
   expect(await page.locator(".swatch").first().evaluate(e => getComputedStyle(e).printColorAdjust)).toBe("exact");
 });
 
@@ -98,8 +98,8 @@ test("the plots of the panel follow the width of the browser", async ({page, req
   await open(page, request, "恢复 one", "&page=workers&open=worker-0");
   const plot = page.locator(".side svg").first(), wide = async () => (await plot.boundingBox())?.width ?? Infinity;  // while it is drawn anew there is none
   const before = await wide();
-  await page.setViewportSize({width: 1220, height: 800});                     // below 1200 the panel lies over the page and is wider
-  await expect.poll(wide).toBeLessThan(before);
+  await page.setViewportSize({width: 1900, height: 800});
+  await expect.poll(async () => { const now = await wide(); return now > before && now < 520; }).toBe(true);
 });
 
 test("the way back to another run does not ask the run that is left", async ({page, request}) => {

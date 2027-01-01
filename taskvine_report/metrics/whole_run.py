@@ -190,7 +190,7 @@ NUMBERS = {
     "tasks for each second": ("size", "per s", "tasks that succeeded, divided by the length of the run"),
     "data for each task": ("data", "bytes", "bytes moved to workers by transfers that worked, divided by all tasks"),
     "time without workers": ("workers", "share", "time with no worker connected, of the whole run"),
-    "useful": ("cores", "share", "core time in attempts that succeeded, of all core time"),
+    "useful": ("cores", "share", "core time in attempts that succeeded, recovery included, of all core time"),
     "lost": ("cores", "share", "core time in attempts without success, of all core time"),
     "cancelled": ("cores", "share", "core time in attempts with no result taken, of all core time"),
     "waiting": ("cores", "share", "core time of finished attempts that waited for the manager, of all core time"),

@@ -36,6 +36,9 @@ def main():
     try:
         if kind == "csv":
             frame, notes = data(facts, asked["name"], **about)
+            notes = (
+                [*notes, "The csv file has all lines, also those that are switched off."] if asked["hide"] else notes
+            )
             content = csv(frame, part_shown(asked["name"], facts, asked["run"], asked["window"], asked["where"]))
         else:
             more = {"hide": asked["hide"], "run": asked["run"], "title": asked["title"]}

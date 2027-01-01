@@ -2,12 +2,14 @@
 //
 //   open    {address}                                              gets the bytes from the server
 //   paint   {window, lanes, rows, where, width, ratio, height, colours, reasons}   gives a bitmap and what the rows are
+//   sketch  {where, width, ratio, height, colours}                gives a bitmap of the whole run in a height that is filled
 //   hit     {x, y, near}                                           gives what is at a place of the last picture
 //   attempt {attempt}                                              gives the words and numbers of one attempt
 
 import {arrange, BORDER, chosen, decode, describe, hit, NOTHING, order, paint, shownAs, STATES} from "./timeline.js";
 
 let data = null, opening = null, orders = {}, filter = null, last = null;
+const COMPACT = "compact";
 
 async function open({address}) {
   const answer = await fetch(address).catch(() => { throw Object.assign(new Error("Is vine_report still running?"), {status: 0}); });
@@ -22,6 +24,16 @@ async function open({address}) {
 const known = (old, key, make) => old?.key === key ? old : {key, ...make()};
 const colour = text => (255 << 24 | parseInt(text.slice(5, 7), 16) << 16 | parseInt(text.slice(3, 5), 16) << 8 | parseInt(text.slice(1, 3), 16)) >>> 0;
 
+function imageOf(pixels, width, high, colours, skip = 0) {
+  const canvas = new OffscreenCanvas(width, high), context = canvas.getContext("2d"), image = context.createImageData(width, high), inks = new Uint32Array(256), out = new Uint32Array(image.data.buffer), seen = {empty: true, borders: false};
+  STATES.forEach((name, n) => { if (colours[name]) inks[n] = colour(colours[name]); });
+  inks[BORDER] = colour(colours.border);
+  inks[NOTHING] = 0;
+  for (let n = 0, at = skip * width; n < out.length && at < pixels.length; n++, at++) { out[n] = inks[pixels[at]]; if (pixels[at] !== NOTHING) seen.empty = false; if (pixels[at] === BORDER) seen.borders = true; }
+  context.putImageData(image, 0, 0);
+  return {...seen, bitmap: canvas.transferToImageBitmap()};
+}
+
 const work = {
   open: message => opening = open(message),
   paint({window, lanes, rows: how, where, width, ratio, height, colours, reasons}) {
@@ -33,16 +45,14 @@ const work = {
     });
     const {rows, picture} = last, about = {level: rows.level, each: rows.each, rows: rows.rows, all: rows.all, places: rows.places, tops: Array.from(rows.tops, y => (y - rows.skip) / ratio), cores: rows.weights.reduce((p, q) => p + q, 0), starts: rows.starts};
     if (!picture.height) return {rows: about, bitmap: null};
-    const {skip} = rows, high = lanes ? Math.round(height * ratio) : picture.height, canvas = new OffscreenCanvas(picture.width, high), context = canvas.getContext("2d"), image = context.createImageData(picture.width, high);
-    const inks = new Uint32Array(256), out = new Uint32Array(image.data.buffer), {pixels} = picture;
-    STATES.forEach((name, n) => { if (colours[name]) inks[n] = colour(colours[name]); });
-    inks[BORDER] = colour(colours.border);
-    inks[NOTHING] = 0;
-    about.empty = true;                    // the chosen part has no worker
-    about.borders = false;
-    for (let n = 0, at = skip * picture.width; n < out.length && at < pixels.length; n++, at++) { out[n] = inks[pixels[at]]; if (pixels[at] !== NOTHING) about.empty = false; if (pixels[at] === BORDER) about.borders = true; }
-    context.putImageData(image, 0, 0);
-    return {rows: about, bitmap: canvas.transferToImageBitmap()};
+    const {bitmap, ...seen} = imageOf(picture.pixels, picture.width, lanes ? Math.round(height * ratio) : picture.height, colours, rows.skip);
+    return {rows: {...about, ...seen}, bitmap};
+  },
+  // It leaves the last picture as it is, since hit is about that one
+  sketch({where, width, ratio, height, colours}) {
+    const window = [0, data.length], keep = chosen(data, where), rows = arrange(data, orders[COMPACT] ||= order(data, COMPACT), window, keep.sessions, height, ratio);
+    const {pixels, height: high} = paint(data, rows, window, width, ratio, shownAs(data, keep.attempts));
+    return {bitmap: high ? imageOf(pixels, width, high, {...colours, border: colours.idle}).bitmap : null};
   },
   hit({x, y, near}) {
     if (!last) return null;

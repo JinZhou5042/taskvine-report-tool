@@ -234,7 +234,7 @@ def workers_gone_at_once(s):
     if len(hit):
         details.append(f"{some(len(hit), 'attempt')} {'was' if len(hit) == 1 else 'were'} at these workers.")
     return dict(
-        title=f"{part_of(gone, of, 'worker')}{where} were gone {span}"
+        title=f"{part_of(gone, of, 'worker')}{where} connected at one moment were gone {span}"
         + (f", one of {count(times_in_all)} such moments" if times_in_all > 1 else ""),
         text=f"This was at {duration(time)}, and {came}.",
         moments=[time],

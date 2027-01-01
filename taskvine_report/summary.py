@@ -109,19 +109,20 @@ def summary(facts, title):
                 ]
 
     with guarded_part(out, "the core time"):
-        time = {r["use"]: r for r in value("core_time").iter_rows(named=True)}
-        total = sum(r["core_s"] for r in time.values())
-        out += ["", f"CORE TIME, {count(total)} core seconds"]
+        idle = value("core_time").row(by_predicate=pl.col("use") == "idle", named=True)
+        time = {r["state"]: r["core_s"] for r in value("core_states", "time").iter_rows(named=True)}
+        total = sum(time.values())
+        out += ["", f"CORE TIME, {count(total) if total >= 10 or not total else format(total, '.2g')} core seconds"]
         rows = [
-            (called("core_use", u), percent(r["core_s"], total), "█" * round(40 * r["core_s"] / total) if total else "")
-            for u, r in time.items()
-            if r["core_s"] or u not in ("unfinished", "cancelled")
+            (called("core_states", state), percent(used, total), "█" * round(40 * used / total) if total else "")
+            for state, used in time.items()
+            if used or state in ("success", "failed", "idle")
         ]
         out += table(rows, right=(1,))
-        if time["idle"]["core_s"]:
+        if idle["core_s"]:
             out.append(
-                f"  The tasks that waited at the same time asked for "
-                f"{percent(time['idle']['queued_core_s'], time['idle']['core_s'])} of the idle cores."
+                f"  The tasks that waited at the same time asked for {percent(idle['queued_core_s'], idle['core_s'])} "
+                "of the idle cores."
             )
 
     with guarded_part(out, "the tasks"):

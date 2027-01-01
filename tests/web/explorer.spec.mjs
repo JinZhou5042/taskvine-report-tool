@@ -123,7 +123,7 @@ test("the clock time reaches the tables, the panel, the tooltips and the sentenc
 test("a link of a fact that leaves the chosen time says which time it leads to", async ({page, request}) => {
   // The time in the address of each link, and the words that can be seen on it
   const links = async () => {
-    const facts = page.locator("nav.views a[data-key^='view fact-']"), out = [];
+    const facts = page.locator("a.fact-of"), out = [];
     await facts.first().waitFor();
     for (let n = 0; n < await facts.count(); n++) {
       await facts.nth(n).click();

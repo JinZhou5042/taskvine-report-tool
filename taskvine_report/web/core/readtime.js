@@ -68,6 +68,8 @@ export function readTime(typed, {run, clock, from = 0, last = false}) {
   if (time === null) return {wrong: refuse(text, clock)};
   const name = t => clock ? `at ${clockOf(run, t)}` : `after ${moment(t, Math.min(1, end / 1000))}`;
   const inside = clock && !/^\d{4}-/.test(text) && `The run goes from ${clockOf(run, 0)} to ${clockOf(run, end)}.`;          // without a day it is not said which side this time is on
+  const day = t => clockOf(run, t).slice(0, 10);
+  if (inside && last && time > end && time - DAY >= 0 && day(time) !== day(from)) return {wrong: `The end has to be later than the start.  ${inside}`};          // it is before the start, and the next one is a day later
   if (inside && (time < 0 || time >= end + 1 && !last)) return {wrong: inside};
   if (time < 0) return {wrong: `The run began ${name(0)}.`};
   if (time >= end + 1 && !last) return {wrong: `The run ended ${name(end)}.`};

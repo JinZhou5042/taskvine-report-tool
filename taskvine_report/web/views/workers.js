@@ -123,7 +123,7 @@ export const map = {
     const rows = rowsOf(map.tables.rows), worst = rows.reduce((p, q) => q.lost_core_s > (p?.lost_core_s ?? 0) ? q : p, null);
     return !rows.length ? null : worst ? `In the whole run ${worst.machines > 1 ? `the machines from ${worst.first} to ${worst.last}` : worst.first} had the most core time in attempts without success, ${coreTime(worst.lost_core_s)}, with ${some(worst.sessions, "connection")}.` : "No attempt ended without success at any of the machines.";
   },
-  height: ({map}) => { const n = rowsIn(map).length; return n * (n > 220 ? 2 : Math.max(3, Math.min(24, Math.floor(480 / Math.max(n, 1))))); },
+  height: ({map}) => { const n = rowsIn(map).length; return n * (n > 220 ? 2 : Math.max(n <= 60 ? 14 : 3, Math.min(24, Math.floor(480 / Math.max(n, 1))))); },
   above: ({map}) => {
     const what = picked("host-use.show", SHOWS), rows = rowsIn(map).map(r => r.machines), each = Math.max(...rows, 1), there = rows.reduce((sum, n) => sum + n, 0);
     return [buttons("Rows by", "host-use.order", ORDERS), buttons("Cells show", "host-use.show", SHOWS), key("Part of the connected cores", [{fill: ink("card"), label: "no worker", line: true}, ...LABELS.map((label, n) => ({fill: fillOf(what, n), label}))]),
@@ -182,12 +182,11 @@ export const machines = {
 
 // --------------------------------------------------------------------------------------------------- how long they stayed
 
-const FEW = 5;                  // fewer connections than these are a sentence and no picture
 const howLong = stays => {
   const rows = rowsOf(stays.tables.groups), of = column => rows.reduce((sum, r) => sum + r[column], 0), [all, joined, unused] = ["sessions", "joined", "unused"].map(of), [most] = rows;
   if (!most) return null;
   const long = most.sessions === 1 ? `, and it lasted ${duration(most.p50_s)}` : most.sessions === all && most.group === "stayed to the end" ? "" : `, with a median length of ${duration(most.p50_s)}`;
-  return `${partOf(most.sessions, all, "connection")} ${gone(most.group, most.sessions)}${long}.${unused ? `  ${partOf(unused, all, "connection")} never got a task.` : ""}${joined < all && all >= FEW ? `  ${count(joined)} of ${count(all)} began ${here()} and have a dot.` : ""}`;
+  return `${partOf(most.sessions, all, "connection")} ${gone(most.group, most.sessions)}${long}.${unused ? `  ${partOf(unused, all, "connection")} never got a task.` : ""}${joined < all ? `  ${count(joined)} of ${count(all)} began ${here()} and have a dot.` : ""}`;
 };
 const placesOf = ({main: {data}}, x, y) => data.connected.map((t, n) => [x(t), y(data.lifetime[n])]);
 export const stays = {
@@ -201,7 +200,6 @@ export const stays = {
   tell: ({stays}) => howLong(stays),
   above: ({stays}) => legend(entriesOf(stays), "lifetimes.length"),
   paint: ({stays}, {x, height, run}) => {
-    if (stays.total < FEW) return null;
     const {data} = stays.tables.main, low = Math.max(0.1, Math.min(1, ...data.lifetime.filter(t => t > 0))), {scale: y, ticks} = ratioScale(low, run.run.duration_s, height), [x0, x1] = x.range(), [a, b] = x.domain();
     const off = name => isHidden(`lifetimes.length.${name}`), shownReasons = reasonsOf(stays).filter(g => !off(g.series)), places = placesOf(stays.tables, x, y), names = new Set(shownReasons.map(g => g.series));
     const there = data.connected.map((t, n) => t >= a && t <= b && names.has(data.group[n]) && (data.used[n] || !off("never used")));

@@ -86,6 +86,15 @@ test("the marks of the time axis are round on the clock too", () => {
   assert.deepEqual([clockMark(evening, 9.75, 1), clockMark(evening, 0.1, 0.05), clockMark(evening, 8999.75, 1800)], ["21:30:10", "21:30:00.35", "Feb 24"]);
 });
 
+test("an end of the clock before the start is refused, and not taken as the next day", () => {
+  const start = readTime("21:40", {run: evening, clock: true}).time;
+  assert.match(readTime("21:35", {run: {...evening, duration_s: 7200}, clock: true, from: start, last: true}).wrong, /^The end has to be later than the start\./);
+  assert.ok(readTime("21:45", {run: {...evening, duration_s: 7200}, clock: true, from: start, last: true}).time > start);
+  // On the second day of a longer run a time after its end is its end
+  const long = {...evening, duration_s: 30 * 3600}, later = 27.5 * 3600;
+  assert.equal(readTime(clock(long, 31 * 3600).slice(11, 16), {run: long, clock: true, from: later, last: true}).time, long.duration_s);
+});
+
 test("a typed moment is understood, or the answer says what does not fit", () => {
   const since = text => readTime(text, {run: evening, clock: false}), by = (text, from = 0) => readTime(text, {run: evening, clock: true, from}), close = (found, t) => assert.ok(Math.abs(found.time - t) < 1e-3, `${JSON.stringify(found)} ${t}`);
   for (const [text, t] of [["1 h 20 min", 4800], ["1h20min", 4800], ["1 h 20", 4800], ["2m5", 125], [" 1 H 20 Min ", 4800], ["1:20:00", 4800], ["4800", 4800], ["4800.5", 4800.5], ["2 d 3 h", 183600], ["90 min", 5400], ["250 ms", 0.25], ["1 min 12.25 s", 72.25], ["0", 0], ["30:00:00", 108000], ["2 days", 172800]]) close(since(text), t);
@@ -312,5 +321,5 @@ test("the card about the length of the run says in plain words what the time pas
   const many = spec.tell(steps([[7, 2, 0, 0], [8, 2, 0, 0]], [["running", 0.74, 74], ["sent", 0.21, 21], ["waiting", 0.033, 3], ["lost", 0.001, 0.1]]));
   assert.equal(many, "74% of the run passed while a task was running, 21% before a task that was sent began and 3.3% while a task waited in the queue.");
   const long = spec.tell(steps([[7, 60, 2, 30], [8, 2, 0, 0]], [["lost", 1, 100]], 3));
-  assert.match(long, /^100% of the run passed in attempts without success\.  Task 7 took 1 min of the run, with 2 attempts without success\.  The log has no end of 3 tasks\.$/);
+  assert.match(long, /^100% of the run passed in attempts without success\.  The steps of task 7 are 1 min of it, with 2 attempts without success\.  The log has no end of 3 tasks\.$/);
 });

@@ -47,7 +47,7 @@
     "core_states": {
       "success": ["succeeded", "success"], "recovery": ["recovery attempts that succeeded", "recovery"], "failed": ["without success", "failed"], "cancelled": ["no result taken", "cancelled"], "unfinished": ["not finished", "neutral"],
       "waiting": ["sent or finished, waiting", "waiting"], "idle": ["idle", "idle"], "other": ["other attempts", "other"], "connected": ["connected", "limit"],
-      "worker lost": ["worker gone", "failed"], "forsaken": ["given back by the worker", "reason-start"], "output not fetched": ["result not fetched", "reason-fetch"], "exit code": ["status not 0", "reason-exit"], "other reason": ["another reason", "reason-other"]
+      "worker lost": ["worker gone", "failed"], "forsaken": ["given back by the worker", "reason-start"], "output not fetched": ["result not fetched", "reason-fetch"], "exit code": ["status not 0", "reason-exit"], "other reason": ["other reasons", "reason-other"]
     },
     "attempts_ended": {
       "success": ["succeeded", "success"], "failed": ["without success", "failed"], "recovery": ["recovery attempts that succeeded", "recovery"], "cancelled": ["no result taken", "cancelled"],

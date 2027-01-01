@@ -8,13 +8,17 @@ import contextlib
 import os
 import pathlib
 import re
+import shlex
 
-from .formatting import count, duration, listed, some
+from .formatting import LABELS, count, duration, listed, some
 from .store import FOLDER, LogError, open_log, results_folder
 from .terminal import complain, either, logs_at, near, say
 
 KINDS = ("pdf", "svg", "png")
 UNITS = {"ms": 0.001, "s": 1, "min": 60, "m": 60, "h": 3600, "d": 86400}
+
+
+OF_PAGE = {"connections": "sessions", "messages": "notices"}  # the lists that have another name on the page
 
 
 class WrongCall(Exception):
@@ -36,6 +40,7 @@ def add_options(p):
             "-t",
             "--format",
             metavar="KINDS",
+            action="append",
             help="pdf, svg or png, or more than one with commas between them, by default pdf",
         ),
         p.add_argument(
@@ -187,6 +192,9 @@ def chosen_figures(text):
     from .figures.charts import FIGURES
 
     name, _, choice = text.partition(":")
+    for figure in FIGURES.values():  # a title of the page and the name of an old chart stand in the list too
+        if name.lower() in map(str.lower, [figure.title, *split(figure.replaces or "")]) and name not in FIGURES:
+            raise WrongCall(f"There is no figure {name}.  Did you mean {figure.id}")
     figure = FIGURES[known_name(name, FIGURES, "figure")]
     parts = choice.split(":") if choice else []
     if len(parts) > max(1, len(figure.choices)):
@@ -208,7 +216,7 @@ class Job:
         self.args, self.maker = args, figures
         self.csv, self.hide = args.csv, args.hide or []
         self.formats = (
-            split(args.format.lower())
+            list(dict.fromkeys(split(",".join(args.format).lower())))
             if args.format
             else []
             if args.csv or (args.tables and args.figures is None)
@@ -235,7 +243,7 @@ class Job:
             self.tables = (
                 list(LISTS)
                 if args.tables.strip() == "all"
-                else [known_name(name, LISTS, "list") for name in split(args.tables)]
+                else [known_name(OF_PAGE.get(name.lower(), name), LISTS, "list") for name in split(args.tables)]
             )
         width = args.width or "one"
         try:
@@ -297,6 +305,8 @@ class Job:
             return self.fail("Nothing", error, "was written")
         try:
             return self.write_figures(part, folder) + self.write_tables(part, folder)
+        except WrongCall as error:
+            return self.fail("Nothing", error, "was written")
         finally:
             if not was_there:
                 with contextlib.suppress(OSError):  # it has files, as it should
@@ -312,10 +322,12 @@ class Job:
         for name, values in self.where.items():
             table = facts["sessions" if name in ("host", "worker") else "attempts"]
             there = table[name].drop_nulls().unique().sort().cast(str).to_list()
+            words = spoken_values(name, there)
+            values[:] = [value if value in there else words.get(value.lower(), value) for value in values]
             for value in values:
                 if value not in there:
                     called = {"host": "machine"}.get(name, name)
-                    known = near(value, there, f"{name}=") or f".  {listed_values(there)}"
+                    known = near(value, [*there, *words], f"{name}=") or f".  {listed_values(there)}"
                     raise WrongCall(f"There is no {called} {value}{known}")
         return self.maker.Part(facts, run, window, self.where)
 
@@ -325,15 +337,18 @@ class Job:
         for figure in self.figures:
             name, choice = figure
             label, stem = (f"{name}{between}{as_one_word(choice)}" if choice else name for between in ":-")
-            stem += self.maker.file_suffix(self.maker.part_shown(name, *part))
+            suffix = self.maker.file_suffix(self.maker.part_shown(name, *part))
             told, errors = [], set()
             for kind in [*self.formats, *["csv"] * self.csv]:
                 try:
                     content, more, said = self.made(part, figure, kind, hidden.get(figure, ()))
                     without = "" if kind == "csv" else self.maker.hidden_suffix(hidden.get(figure, ()))
-                    self.write(folder / f"{stem}{without}.{kind}", content, more)
+                    wide = self.maker.width_suffix(self.width, kind)
+                    self.write(folder / f"{stem}{wide}{suffix}{without}.{kind}", content, more)
                     drawn.add(figure)
                     told = told or said
+                    if kind == "csv" and hidden.get(figure):
+                        notes.append((label, "The csv file has all lines, also those that --hide leaves out"))
                 except self.maker.NothingToDraw as error:
                     missing[figure] = label, error
                 except Exception as error:  # one figure that breaks does not take the others with it
@@ -374,8 +389,7 @@ class Job:
             there = self.maker.lines_there(part.facts, name, part.window, part.where, choice)
             lines += [(figure, key, names_of_line(name, key, label)) for key, label in there.items()]
             words = words.union(*(names for *_, names in lines))
-        # Some words of the legend have a comma, and else it stands between two of them
-        texts = [one for text in self.hide for one in ([text] if spoken(text) in words else split(text))]
+        texts = [one for text in self.hide for one in lines_named(text, words)]
         having = {text: {} for text in texts}  # the names of the figures that have such a line, in their order
         for text in having:
             for figure, key, names in lines:
@@ -383,8 +397,10 @@ class Job:
                     hidden[figure].append(key)
                     having[text][figure[0]] = None
         for text, names in having.items():
+            if not names and spoken(text).rpartition(".")[2] not in words_of_legends():
+                raise WrongCall(f"None of these figures has a line {text}{near(spoken(text), words)}")
             if not names:
-                notes.append((f"--hide {text}", f"None of these figures has such a line{near(spoken(text), words)}"))
+                notes.append((f"--hide {text}", "None of these figures has such a line"))
             elif len(names) < len({name for name, _ in self.figures}):
                 notes.append((f"--hide {text}", f"These figures have it, {listed(names, len(names))}"))
         return hidden
@@ -432,7 +448,30 @@ class Job:
 
 
 def spoken(text):
-    return as_one_word(text).lower()
+    return re.sub(r",-*", ",", as_one_word(text.strip()).lower())
+
+
+def lines_named(text, words):
+    """The lines in a text with commas between them.  Some words of the legend have a comma themselves."""
+    parts, out = split(text), []
+    while parts:
+        most = next((n for n in range(len(parts), 1, -1) if spoken(",".join(parts[:n])) in words), 1)
+        out.append(", ".join(part.lstrip("-") for part in parts[:most]) if most > 1 else parts[0])
+        del parts[:most]
+    return out
+
+
+def words_of_legends():
+    """Every word that a line of some run can have, so that one which this run does not have is no mistake."""
+    return {spoken(one) for words in LABELS.values() for name, (label, *_) in words.items() for one in (name, label)}
+
+
+def spoken_values(name, there):
+    """The values of a filter by their words on the pages, as {word: value}."""
+    from .server.tables import WORDS
+
+    words = LABELS[WORDS[name]] if name in WORDS else {}
+    return {words[value][0].lower(): value for value in there if value in words}
 
 
 def names_of_line(figure, key, label):
@@ -447,7 +486,7 @@ def listed_values(there):
     """What a filter can be, when nothing looks like the word that was given."""
     if not there:
         return "The log has none"
-    return f"There {'is' if len(there) == 1 else 'are'} {listed(there, 6)}"
+    return f"There {'is' if len(there) == 1 else 'are'} {listed(map(shlex.quote, there), 6)}"
 
 
 def list_name(name):

@@ -156,7 +156,7 @@ def over_time(sheet, answer, facts, where, choice, hide):
         {line.key for _, every, _ in rows for line in every},
     )
     wide = 1.0 if sheet.width < 360 else 1.15
-    with_plots = answer.figure.id != "timeline" or choice[-1] == "on"
+    with_plots = not answer.figure.part
     plots = []
     for row, every, shown in rows if with_plots else []:
         up, down, cuts = reach(shown)
@@ -411,7 +411,7 @@ class bars_of_attempts:
         y = legend(
             sheet,
             y,
-            "Attempts at each worker",
+            "Task Execution Details",
             [
                 (
                     look.words_and_colour("core_states", name)[0],

@@ -140,7 +140,7 @@ one question, and the id is what a person types after `vine_report RUN --export 
 shows, such as `host-use`. The button is there when `FIGURES` in `figures/charts.py` has an entry with the id of the card.
 
 1. Add a `Figure` with the same id, title and question, metrics of the card in `ask`, and the same rows with the same series, marks and numbers. `rows` can be a function of the answers, as on the page, and then `lines` names the rows that there can be. A chart without a time axis names a function of `figures/draw.py` in `draw`, and the table for the csv file in `data`.
-2. Give the small choices of the card in `choices`, each with the name that it has in the address, and give the card the same `choices` as objects of value and title. The first value is the one that is chosen at the start. `vine_report RUN --export -f host-use:lost:name` takes them in this order. The small charts of the timeline are its last choice, as in `timeline:compact:state:on`.
+2. Give the small choices of the card in `choices`, each with the name that it has in the address, and give the card the same `choices` as objects of value and title. The first value is the one that is chosen at the start. `vine_report RUN --export -f host-use:lost:name` takes them in this order.
 3. Take names and colours from `style.json`. When two colours of one plot are nearly the same in a grey print, give one of them a texture in `print` there. The red of failures is a bit darker in print, for the same reason.
 4. Name in `replaces` the chart of the old export, if there was one. The button, the command, its list and the tests find the rest by themselves. `tests/test_figures.py` compares ids, titles, questions, choices, words, colours and numbers of all cards with those of the figures. A card that has no figure stands in `NO_FIGURE` there.
 5. Look at it with `vine_report RUN --export -f ID -w one -t png` and with `-w two`, on a run that went well and on one that did not.
@@ -220,7 +220,7 @@ ended and why a worker left, with their colours, so that all lists say the same.
 
 ## Run, Lists and Compare
 
-* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all main numbers as a table, and the other checks, which are those that found nothing. Below them the menu has one entry for each fact, under What stands out. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
+* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all main numbers as a table, and the other checks, which are those that found nothing. Beside the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
 * A fact is a title that is itself a statement, its share of the core time or of its own kind, and one sentence with at most three numbers. Its view has the `details`, the links, the lines of the log and the chart that it belongs to. It never says why something happened, what to do, or what would have been. A test reads the texts of all rules and fails on words of guessing.
 * A word for a state, a reason or a time agrees with the code of TaskVine that writes the line. It has one place, which is `style.json` for names, `core/terms.js` for meanings, and `core/names.js` for values of tables. What is worked out and stands in no line of the log says so in `about` of its card.
 * A card with numbers of the whole run gives `whole: true` in `ask`, so that it does not follow the window and is not asked again. While a window is chosen the card says that it is about the whole run. A card of which only a part follows the window has its own sentence in `whole`.
@@ -228,19 +228,19 @@ ended and why a worker left, with their colours, so that all lists say the same.
 * `core/export.js` keeps the files that are being made for each card, so they are still in its list after a look at another page.
 * Lists shows the lists in `LISTS` of `views/explorer.js`, each with its columns, the columns to choose from, and the lines of the log of a row. The server sorts and searches, and it keeps the last orders of a run, so the next rows, which come while the reader scrolls, cost almost nothing. Names of other tables are only joined to the rows that are shown, since a run can have 45 million transfers. A list that is new needs an entry in `LISTS` of `server/tables.py` too. The search finds a value by the word of the page too, which `WORDS` there and in `core/names.js` take from `style.json`. When the next rows do not come, the list keeps those that it has and goes on below them. Its place is kept for the way back and for a reload, and another order or choice begins at the top.
 * A column of a list is one entry in `columns`, for the table `sessions` for example `num("Hottest", "hottest", v => v === null ? "" : level(v))`. `num(title, column, cell)` is for numbers, and without `cell` it writes a count. `word(title, column, most)` is for texts and cuts them after `most` letters. The server sends all columns of the table already. A cell that shows more columns than its own needs an entry in `BESIDE`, so that the list says only what really is the same in every row.
-* Compare asks `/api/v2/compare`, and `compare.py` does all of the arithmetic. It compares shares and rates and not totals, so that runs of very different size can stand side by side, and the largest differences come first. The menu lists the other runs.
+* Compare asks `/api/v2/compare`, and `compare.py` does all of the arithmetic. It compares shares and rates and not totals, so that runs of very different size can stand side by side, and the largest differences come first. The menu lists the other runs, and while none is chosen the page has them with their pictures. Both runs are drawn on one scale of time, and what is equal in both goes into one sentence.
+* The list of runs is `views/runs.js`. Each ready run has its `picture`, the cores in each state in percent of the most connected cores, which `parse.py` works out once and `marks/picture.js` draws. While the list is on the screen the page has logs below 100 MB read one after the other, and a larger one waits for a click.
 * The details of a task, a worker, a machine and a file come from `server/details.py`, and the state of a moment from the metric `moment`. Both send how many rows there are in all when they send only the first ones.
 
 ## The axis at the top
 
-`core/strip.js` puts it together. It stands on every page that follows the window and always shows the whole run, so it asks its three questions once, and again only for another filter. A double click on it makes half of the time fill the charts, as on a chart.
+`core/strip.js` puts it together. It stands on every page that follows the window and always shows the whole run. On Run, where the large picture is, it is only a track with the frame. On the other pages it has Task Execution Details of the whole run in small. A double click on it makes half of the time fill the charts, as on a chart.
 
-* `marks/lanes.js` draws the lanes. In the first one the dark grey is darker the larger the share of the connected cores that were in use, light grey is idle, and a thin line stands where no core was connected. The others have a mark for each bucket with an event, whose height follows their number, and the smallest mark has 3 pixels. The third lane, unplanned, has all ends of connections that were not planned, which are the groups `lost`, `closed`, `stopped` and `unknown` of `ends` in `style.json`, and the tooltip has the number of each group.
-* A lane that cannot follow the filter is named beside it. The attempts are those of the workflow, unless the filter names a kind.
+* `marks/engine.js` has the one worker of a run that holds the attempts and paints, for the large picture and, with `sketch`, for the small one.
 * `core/grips.js` is the frame with its two handles, for the mouse, a finger and the keys. `movement` and `step` of `core/window.js` make one step for the back button out of many small changes.
 * `core/typed.js` has the two fields that open with a click on the words, and `core/readtime.js` reads what is typed.
 * `clock` in the state makes the time marks of all charts say the time of the clock. A chart has nothing to do for it but to give the run to `timeTicks` and to draw again when `clock` changes. `stamp(t, step)` of `core/format.js` writes every moment on the pages in the time that was chosen, and `duration` writes a length of time. So a view never asks for `clock` itself. A sentence of an insight names its moments in the column `moments`, and `stamped` puts them into the text. Figures have the time since the start.
-* The header is about 165 pixels high at a width of 1440, and a test looks at that. On a phone only the lanes stay in sight.
+* What is typed counts when the reader goes on somewhere else, if it is a range. An end before the start is refused and never turned into another one.
 
 ## The timeline
 
@@ -252,7 +252,7 @@ and paints, and `marks/timeline.js` has the steps as functions without a documen
 * Every pixel stands for the same core time. A pixel column of a row is divided among the states by the core time that they have there, and what does not come out even goes along to the next column. So the coloured area is the core time, and neither the order of the attempts nor a smallest width decides what is seen.
 * A row is a core as long as each core has 3 pixels. Else it is a worker, else a machine, else several of them. The text above the picture says what it is.
 * `rows` in the state is the order. In `compact` a new worker takes the first free row, so the shape on the right side is the number of connected cores. In the two others a row stays with its worker or its machine.
-* The choice `timeline.colours` colours attempts without success by their reason, and its legend counts them. The rows of small charts above the picture are off at first, and `timeline.small` switches them on. A figure has them always, and `--hide` takes them out. The picture is as high as the screen below the axis.
+* The choice `timeline.colours` colours attempts without success by their reason, and its legend counts them. The picture is as high as the screen below the axis.
 * A bar ends when its cores were free. The words at the pointer and the opened attempt say the end that is in the log, which can be a moment later.
 * `attempt` in the state is the attempt that is open below the picture, with its lines in the debug log.
 
@@ -260,7 +260,7 @@ and paints, and `marks/timeline.js` has the steps as functions without a documen
 
 A page is an entry of `PAGES` in `web/main.js`. The name there is the one in the address, `title` is the word at the top, `views(run, facts)` gives its views, and `still` leaves out the axis for a page that is always about the whole run.
 
-The menu at the left lists the views, and one of them has the screen. `viewsOf(run, needs, list)` of `views/page.js` makes the list out of cards, `viewOf(spec)` makes one, and an entry with only a `head` is a heading in the menu. The view that is open is `card` in the state, so it stands in the address and Back leads to the one before. Without it the first view is shown. Below 980 pixels the menu is one field.
+The menu in the margin at the right lists the views, and one of them has the screen. `viewsOf(run, needs, list)` of `views/page.js` makes the list out of cards, `viewOf(spec)` makes one, and an entry with only a `head` is a heading in the menu. On Tasks, Workers and Data a fact is an entry below the view that it is about. The view that is open is `card` in the state, so it stands in the address and Back leads to the one before. Without it the first view is shown. Below 980 pixels the menu is one field.
 
 | page | views, the first one opens |
 |---|---|
@@ -271,7 +271,13 @@ The menu at the left lists the views, and one of them has the screen. `viewsOf(r
 | Lists | one view for each list |
 | Compare | one view for each other run |
 
-A chart has one place. Only the view of a fact shows a card again, because the fact is about it. A chart that says nothing for a run is one sentence. So there are no bars of attempts when 99% of the tasks were sent once, no picture of the disks when less than 1% of each was in use, and no dots for fewer than five connections.
+## The bill
+
+The area of Task Execution Details is core time. Pressed together it is one column, and `views/bill.js` draws that column beside the picture on Run, as high as the picture. Each part has its share, its name and its core time, and below it the facts that cost this kind of core time, by `PART_OF`. Facts about something else stand below, under Besides the core time. The numbers are those of the metric `core_states` and follow the time range and the filter. The facts are about the whole run, and a line says so while a part is chosen.
+
+A click on a part shows only this part in the picture, and a second click all of them, as in every legend (`core/legend.js`). With Ctrl, Cmd or Shift a click takes one away or brings it back.
+
+A chart has one place. Only the view of a fact shows a card again, because the fact is about it. A chart that says nothing for a run is one sentence. So there are no bars of attempts when 99% of the tasks were sent once and no picture of the disks when less than 1% of each was in use.
 
 `missing(run, needs)` of `views/page.js` says what a whole run does not have, such as a worker. The page then has this sentence alone. It reads `counts`, which the answer about a run has, so nothing else is asked.
 

@@ -17,7 +17,7 @@ const focused = page => page.evaluate(() => { const e = document.activeElement; 
 const middle = async plot => { await plot.scrollIntoViewIfNeeded(); const box = await plot.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
 const plot = page => page.locator("#what-happened svg.time").first();
 const PICTURE = "&card=what-happened";
-const pages = page => page.getByRole("navigation", {name: "Pages"}), entry = (page, id) => page.locator(`nav.views a[data-key="view ${id}"]`);
+const pages = page => page.getByRole("navigation", {name: "Pages"}), entry = (page, id) => page.locator(`a[data-key="view ${id}"]`);
 const side = page => page.locator(".side"), tip = page => page.locator(".tooltip");
 // Answers of the server that wait until go() is called
 async function held(page, pattern) {
@@ -282,15 +282,15 @@ for (const height of [400, 560]) test(`what has the focus is not behind the bar,
   expect(looked).toBeGreaterThan(3);
 });
 
-test("the panel leaves a fact the room for its sentences", async ({page, request}) => {
+test("the panel lies over the margin, and a fact beside it stays as it is", async ({page, request}) => {
   await page.setViewportSize({width: 1280, height: 900});
   await open(page, request, "", "troubled");
-  await page.locator("nav.views a[data-key^='view fact-']").first().click();
+  await page.locator("a.fact-of").first().click();
   const text = page.locator(".facts p").first(), wide = (await text.boundingBox()).width;
   await page.goto(`${page.url()}&open=task-1`);
   await expect(side(page)).toBeVisible();
   await quiet(page);
-  expect((await text.boundingBox()).width).toBeLessThan(wide);
+  expect((await text.boundingBox()).width).toBe(wide);
   for (const sentence of await page.locator(".facts p:visible").all()) expect((await sentence.boundingBox()).width).toBeGreaterThan(360);
 });
 
@@ -384,7 +384,7 @@ test("the gestures stand behind one button on every page", async ({page, request
 // -------------------------------------------------------------------------------------------------- loading and errors
 
 test("a card says after a second that its numbers are on their way", async ({page, request}) => {
-  const go = await held(page, "**/metrics/core_use?**");
+  const go = await held(page, "**/metrics/core_states?**");
   await page.goto(`/?run=${(await ids(request))["恢复 one"]}${PICTURE}`);
   await expect(page.locator("#what-happened > .late")).toHaveText("Loading the numbers");
   go();
@@ -488,7 +488,7 @@ test("numbers of the whole run say so beside their title, and nothing moves when
 test("each view is a step back, and a fact stays in the address", async ({page, request}) => {
   await page.setViewportSize({width: 1280, height: 700});
   await open(page, request, "", "troubled");
-  const fact = page.locator("nav.views a[data-key^='view fact-']").first(), title = await fact.locator("span").first().innerText();
+  const fact = page.locator("a.fact-of").first(), title = await fact.innerText();
   await fact.click();
   await quiet(page);
   const {card} = await state(page);
@@ -497,7 +497,7 @@ test("each view is a step back, and a fact stays in the address", async ({page, 
   await page.reload();
   await expect(page.locator(`#${card} h2`).first()).toHaveText(title);
   await quiet(page);
-  await expect(page.locator("nav.views [aria-current]")).toHaveText(new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  await expect(page.locator("a.fact-of[aria-current]")).toHaveText(new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
   await entry(page, "checks").click();
   await expect(page.locator("#checks")).toBeVisible();
   await page.goBack();
@@ -573,7 +573,7 @@ test("a list comes back as it was left, and a header sorts only up and down", as
 
 test("a double click on a fact in the menu or on a row does what one click does", async ({page, request}) => {
   await open(page, request, "", "troubled");
-  const fact = page.locator("nav.views a[data-key^='view fact-']").first(), steps = await page.evaluate(() => history.length);
+  const fact = page.locator("a.fact-of").first(), steps = await page.evaluate(() => history.length);
   await fact.dblclick();
   await quiet(page);
   await expect(page.locator(".fact")).toBeVisible();
@@ -586,7 +586,7 @@ test("a double click on a fact in the menu or on a row does what one click does"
 
 test("a dotted word in a fact tells its meaning after a click and after Enter", async ({page, request}) => {
   await open(page, request, "", "troubled");
-  const facts = page.locator("nav.views a[data-key^='view fact-']");
+  const facts = page.locator("a.fact-of");
   await facts.first().waitFor();
   for (let n = 0; n < await facts.count() && !await page.locator("main abbr[tabindex]").count(); n++) { await facts.nth(n).click(); await quiet(page); }
   const word = page.locator("main abbr[tabindex]").first(), meaning = page.locator(".meaning"), before = page.url();

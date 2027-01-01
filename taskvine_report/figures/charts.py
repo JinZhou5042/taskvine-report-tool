@@ -569,13 +569,19 @@ RUNNING = (
     "recovery runs",
     "waits for retrieval",
 )
-USE = [
+CORES = [
     *(
-        Line("use", s, "stack", share("time", "main", "use", s), optional=s in ("cancelled", "unfinished", "other"))
-        for s in ("useful", "lost", "cancelled", "unfinished", "waiting", "other", "idle")
+        Line(
+            "states",
+            s,
+            "stack",
+            share("states", "time", "state", s),
+            optional=s in ("recovery", "cancelled", "unfinished", "other"),
+        )
+        for s in STATES
     ),
-    value_words("use", "in use", IN_USE),
-    Line("use", "connected", "line", lambda r: f"mean {mean('use', 'connected')(r)}", dash=True),
+    value_words("states", "in use", IN_USE),
+    Line("states", "connected", "line", lambda r: f"mean {mean('states', 'connected')(r)}", dash=True),
 ]
 TIMES, SIZES = (
     {name: words_and_colour("distribution", name)[0] for name in names}
@@ -590,39 +596,24 @@ SHOWS = {"busy": "Cores in use", "lost": "Cores in attempts without success"}
 FIGURES = {f.id: f for f in (
     Figure("timeline", "Task Execution Details",
            "What did every core do at each moment, and which attempts ended without success?",
-           {"states": Ask("core_states"), **workflow_and_recovery("result"),
+           {"states": Ask("core_states"),
             "reasons": Ask("attempts_ended", {"by": "reason"}, WORKFLOW),
-            "reasons_again": Ask("attempts_ended", {"by": "reason"}, RECOVERY),
-            "leaves": Ask("joins_leaves", what="The numbers of workers")},
-           rows=[
-               Row("cores", "Cores", [
-                   *(Line("states", s, "stack", share("states", "time", "state", s),
-                          optional=s in ("recovery", "cancelled", "unfinished", "other"))
-                     for s in STATES),
-                   value_words("states", "in use", IN_USE),
-                   Line("states", "connected", "line", lambda r: f"mean {mean('states', 'connected')(r)}", dash=True)],
-                   44, "no worker was connected"),
-               Row("failed", "Attempts without success",
-                   [Line("ended", "failed", "bars", total("ended", "failed"), side=-1), RECOVERY_FAILED], 26,
-                   "no attempt ended without success", per_bucket=True),
-               Row("workers", "Workers",
-                   lambda r: [Line("leaves", "joined", "bars", total("leaves", "joined")), *leave_lines(r)], 36,
-                   "no worker connected or left", per_bucket=True)],
+            "reasons_again": Ask("attempts_ended", {"by": "reason"}, RECOVERY)},
+           rows=[Row("cores", "Cores", CORES, 44, "no worker was connected")],  # the words and the numbers
            part="bars_of_attempts", data=ledger,
            choices=(
                Choice("rows", {"compact": "Compact", "join": "First connection", "machine": "Machine"}, every=False),
-               Choice("timeline.colours", {"state": "By result", "reason": "By reason"}, every=False),
-               Choice("timeline.small", {"off": "off", "on": "on"}, every=False)),
+               Choice("timeline.colours", {"state": "By result", "reason": "By reason"}, every=False)),
            replaces="Task Execution Timeline"),
     Figure("what-happened", "Cores, attempts and workers",
            "What were the cores used for, when did attempts end without success, and which workers left at that time?",
-           {"use": Ask("core_use"), "time": Ask("core_time"),
+           {"states": Ask("core_states"),
             "ended": Ask("attempts_ended", {"by": "result"}, WORKFLOW),
             "workers": Ask("workers_connected", what="The numbers of workers"),
             "queue": Ask("queue_ends", where=WORKFLOW, what="Tasks that ended in the queue"),
             "leaves": Ask("joins_leaves", what="The numbers of workers")},
            rows=lambda results: [
-               Row("cores", "Cores", USE, 78, "no worker was connected"),
+               Row("cores", "Cores", CORES, 78, "no worker was connected"),
                Row("attempts", "Attempts that ended", [
                    Line("ended", "success", "bars", total("ended", "success")),
                    Line("ended", "cancelled", "bars", total("ended", "cancelled"), optional=True),

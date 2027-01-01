@@ -22,27 +22,26 @@ async function open(page, request, name = "恢复 one", rest = "") {
   await quiet(page);
 }
 const window = page => page.evaluate(() => { const q = new URLSearchParams(location.search); return [q.get("from"), q.get("to")].map(t => t === null ? null : Number(t)); });
-// The entries of the menu at the left, and the one that has the screen.  On a narrow screen they are in one select
-const entry = (page, id) => page.locator(`nav.views a[data-key="view ${id}"]`);
-const nowShown = page => page.locator("nav.views a[aria-current=true]").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
+// The entries of the menu in the margin and of the bill, and the one that has the screen.  On a narrow screen they are in one select
+const entry = (page, id) => page.locator(`a[data-key="view ${id}"]`);
+const nowShown = page => page.locator(":is(nav.views a, a.fact-of)[aria-current=true]").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
 const cardsOf = page => page.locator("main .card:visible").evaluateAll(all => all.map(c => c.id));
 const conclusions = async (request, run) => (await (await request.get(`/api/v2/runs/${run}/metrics/conclusions`)).json()).tables;
 // The facts come into the menu a moment after the page, and a run without one has no title for them
 async function factsThere(page) {
   const {main} = await conclusions(page.request, new URL(page.url()).searchParams.get("run"));
-  await expect(page.locator("nav.views a[data-key^='view fact-']")).toHaveCount(main.rows);
-  await expect(page.locator("nav.views h2")).toHaveCount(main.rows ? 1 : 0);
+  await expect(page.locator("a.fact-of")).toHaveCount(main.rows);
 }
 async function show(page, id) {
   if (await page.locator("nav.views").isVisible()) await entry(page, id).click();
-  else await page.locator(".views-short").selectOption(String(await entry(page, id).evaluate(a => [...a.parentElement.children].indexOf(a))));
+  else await page.locator(".views-short").selectOption(id);
   await expect.poll(() => nowShown(page)).toEqual([id]);
   await quiet(page);
 }
 // Shows every view of the page once and does something with each.  The page about the run has one for each fact too
 async function each(page, look) {
   if (await page.locator("nav.pages-of a[aria-current=page]").getAttribute("data-key") === "overview") await factsThere(page);
-  const views = await page.locator("nav.views a").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
+  const views = await page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
   for (const id of views) { await show(page, id); await look(id); }
   return views;
 }
@@ -66,8 +65,8 @@ const drag = async (page, target, from, to, key = null) => {
 test("the list, a run, and the way back", async ({page}) => {
   await page.goto("/");
   await expect(page.getByRole("heading", {name: "Runs"})).toBeVisible();
-  await expect.poll(() => page.locator("tbody tr").count()).toBeGreaterThan(4);         // a log with two managers is one row until it was read
-  await page.getByRole("link", {name: "恢复 one"}).click();
+  await expect.poll(() => page.locator(".run-of").count()).toBeGreaterThan(4);         // a log with two managers is one row until it was read
+  await page.locator(".run-of").filter({has: page.getByText("恢复 one", {exact: true})}).click();
   await expect(page.getByRole("heading", {name: "Task Execution Details"})).toBeVisible();
   await expect(page.locator(".headline")).toContainText("tasks");
   await quiet(page);
@@ -260,16 +259,19 @@ test("lines are switched off and shown alone", async ({page, request}) => {
   await open(page, request, "恢复 one", PICTURE);
   const buttons = page.locator("#what-happened .legend").first().getByRole("button"), n = await buttons.count(), pressed = () => buttons.evaluateAll(all => all.filter(b => b.getAttribute("aria-pressed") === "true").length);
   await buttons.first().click();
-  expect(await pressed()).toBe(n - 1);
-  await page.reload();
-  await quiet(page);
-  expect(await pressed()).toBe(n - 1);
-  await buttons.first().click();
-  expect(await pressed()).toBe(n);
-  await buttons.first().dblclick();
   expect(await pressed()).toBe(1);
   await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
-  await buttons.first().dblclick();
+  await page.reload();
+  await quiet(page);
+  expect(await pressed()).toBe(1);
+  await buttons.first().click();
+  expect(await pressed()).toBe(n);
+  await buttons.first().click({modifiers: ["Control"]});
+  expect(await pressed()).toBe(n - 1);
+  await buttons.first().click({modifiers: ["Control"]});
+  expect(await pressed()).toBe(n);
+  await buttons.first().click();
+  await buttons.first().click({modifiers: ["Control"]});          // the last one brings all of them back
   expect(await pressed()).toBe(n);
 });
 
@@ -278,7 +280,7 @@ test("the table has the numbers of the picture, and the help says where they com
   const card = page.locator("#what-happened");
   await button(card, "Table").click();
   const answer = await (await request.get(`/api/v2/runs/${(await ids(request))["恢复 one"]}/metrics/attempts_ended?by=result&where=%7B%22kind%22%3A%5B%22workflow%22%5D%7D`)).json(), {data} = answer.tables.main;
-  const headers = await card.locator("thead tr:last-child th").allInnerTexts(), column = headers.indexOf("succeeded");
+  const headers = await card.locator("thead tr:last-child th").allInnerTexts(), column = headers.lastIndexOf("succeeded");
   const drawn = await card.locator(".legend :is(button, .said)").evaluateAll(all => all.map(b => (b.querySelector("span") ?? b).firstChild.textContent.trim()));
   expect(headers.slice(2)).toEqual(drawn);                        // every line of the chart is in the table
   await expect(card.locator(".table > p")).toHaveText(/ rows and \d+ columns of numbers, scroll .*down to see all of them\./);
@@ -288,7 +290,7 @@ test("the table has the numbers of the picture, and the help says where they com
   const shown = await card.locator("tbody tr").evaluateAll((rows, column) => rows.map(r => Number(r.cells[column].innerText.replaceAll(",", ""))), column);
   expect(shown).toEqual(data.count.filter((_, n) => data.series[n] === "success"));
   await button(card, "Explain Cores, attempts and workers").click();
-  await expect(card.locator(".help")).toContainText("Core seconds of every connected core");
+  await expect(card.locator(".help")).toContainText("Cores in each state of the timeline");
   await expect(card.locator(".help code").first()).toBeVisible();
 });
 
@@ -394,13 +396,29 @@ test("the rows of the timeline have three orders, and the keys reach every attem
   await expect(page.locator(".tooltip")).toBeVisible();
 });
 
-test("a state that is switched off in the legend is grey in the timeline", async ({page, request}) => {
+test("a state that is switched off in the bill is empty in the timeline, and a click on another one shows only that", async ({page, request}) => {
   await timeline(page, request);
-  expect((await places(page, "other")).length).toBe(0);
-  const failed = (await places(page, "failed")).length;
-  await page.locator("#timeline .legend").first().getByRole("button", {name: /^without success/}).click();
+  const part = name => page.locator(`.part[data-part="${name}"] > button`), many = async () => Promise.all(["failed", "success"].map(async name => (await places(page, name)).length)), [failed, good] = await many();
+  await part("failed").click({modifiers: ["Control"]});
   await quiet(page);
-  expect([(await places(page, "failed")).length, (await places(page, "other")).length]).toEqual([0, failed]);
+  await expect.poll(many).toEqual([0, good]);
+  await part("failed").click({modifiers: ["Control"]});
+  await expect.poll(many).toEqual([failed, good]);
+  await part("failed").click();
+  await expect.poll(many).toEqual([failed, 0]);
+  await part("failed").click();
+  await expect.poll(many).toEqual([failed, good]);
+  // With the colours of the reasons the part without success is all of them
+  await page.getByRole("button", {name: "By reason"}).click();
+  const hidden = () => page.evaluate(() => new URL(location.href).searchParams.getAll("hide").join());
+  await part("success").click();
+  await expect.poll(hidden).toContain("timeline.cores.worker lost");
+  await expect(part("failed")).toHaveAttribute("aria-pressed", "false");
+  await part("success").click();
+  await expect.poll(hidden).toBe("");
+  await page.locator('.bill .legend button').first().click();
+  await expect(part("success")).toHaveAttribute("aria-pressed", "false");
+  await expect(part("failed")).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the filter is chosen on the page, stays in the address, and everything follows it", async ({page, request}) => {
@@ -458,11 +476,11 @@ test("a card gives its figure and its numbers as files, for what the page shows"
   await panel.getByRole("button", {name: "Below the figure"}).click();
   for (const [name, start] of [["PDF", "%PDF"], ["CSV", "start_s"]]) {
     const [file] = await Promise.all([page.waitForEvent("download"), panel.getByRole("button", {name, exact: true}).click()]);
-    expect(file.suggestedFilename()).toBe(`${(await ids(request))["恢复 one"]}-timeline${name === "PDF" ? "-without-cores.idle" : ""}.${name.toLowerCase()}`);
+    expect(file.suggestedFilename()).toBe(`${(await ids(request))["恢复 one"]}-timeline${name === "PDF" ? "-wide-without-cores.idle" : ""}.${name.toLowerCase()}`);
     expect(readFileSync(await file.path(), "latin1").slice(0, start.length)).toBe(start);
     await expect(panel.getByRole("status")).toContainText("is saved");
   }
-  expect([asked[0].get("width"), asked[0].get("choice"), asked[0].get("hide"), asked[0].get("title")]).toEqual(["two", "machine:state:off", "cores.idle", "1"]);
+  expect([asked[0].get("width"), asked[0].get("choice"), asked[0].get("hide"), asked[0].get("title")]).toEqual(["two", "machine:state", "cores.idle", "1"]);
   await page.route("**/figures/timeline?**", route => route.fulfill({status: 504, json: {error: {code: "too_slow", message: "It took too long"}}}));
   await panel.getByRole("button", {name: "SVG"}).click();
   await expect(panel.getByRole("status")).toContainText("It took too long");
@@ -608,7 +626,7 @@ test("a fact is a view with its sentence, its links and the chart that it belong
   const {data, rows} = (await conclusions(request, (await ids(request)).troubled)).main;
   expect(rows).toBeGreaterThan(0);
   await factsThere(page);
-  expect((await page.locator("nav.views a[data-key^='view fact-']").evaluateAll(all => all.map(a => a.dataset.key)))).toEqual(data.rule.map(rule => `view fact-${rule}`));
+  expect((await page.locator("a.fact-of").evaluateAll(all => all.map(a => a.dataset.key)))).toEqual(expect.arrayContaining(data.rule.map(rule => `view fact-${rule}`)));
   for (const [n, rule] of data.rule.entries()) {
     await show(page, `fact-${rule}`);
     await expect(page.locator(".fact h2").first()).toHaveText(data.title[n]);

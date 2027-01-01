@@ -11,8 +11,9 @@ import {names, small} from "../marks/small.js";
 import {bar, grid} from "../marks/table.js";
 import {read} from "../marks/timeplot.js";
 import {inUnit, value} from "./overview.js";
+import {runsOf} from "./runs.js";
+import {STATES} from "./timeline.js";
 
-const USES = ["useful", "lost", "cancelled", "unfinished", "waiting", "idle"];
 export const shares = r => r.unit === "share";
 const SMALL = 0.1;                       // below it the points alone hide that one share is many times the other
 // How far two numbers are from each other, as points for shares, with the ratio of small ones, and as a ratio for all others
@@ -31,12 +32,12 @@ function ends(found, runs) {
   return h("table", {class: "ends"}, h("thead", {}, h("tr", {}, h("td", {}), runs.map(name => h("th", {scope: "col"}, name)))), h("tbody", {}, lines.map(([name, cell]) => h("tr", {}, h("th", {scope: "row"}, name), ["a", "b"].map(side => h("td", {}, cell(side)))))));
 }
 
-// The other runs as entries of the menu
-export const others = (run, runs) => [{head: `${run.name} against`}, ...runs.map(r => ({id: r.id, title: r.state === "failed" ? `${r.name}, cannot be read` : r.id === run.id ? `${r.name}, the same run` : r.name, patch: {other: r.id}, now: r.id === state().other}))];
+// The other runs as entries of the menu.  While none is chosen the page itself has them with their pictures
+export const others = (run, runs) => !state().other ? [] : [{head: `${run.name} against`}, ...runs.map(r => ({id: r.id, title: r.state === "failed" ? `${r.name}, cannot be read` : r.id === run.id ? `${r.name}, the same run` : r.name, patch: {other: r.id}, now: r.id === state().other}))];
 
 export function compare(run) {
   const about = h("p", {class: "quiet"}), told = h("div", {}), body = h("div", {}), swap = h("button", {type: "button", onclick: () => change({...FRESH, page: "compare", run: state().other, other: run.id})}, "Swap");
-  const node = h("div", {class: "compared"}, told, h("div", {class: "against"}, swap, about), body);
+  const node = h("div", {class: "compared"}, h("div", {class: "against"}, swap, about), told, body);
   let wait = null, drawn = [], back = null;
 
   async function load() {
@@ -53,9 +54,9 @@ export function compare(run) {
       const {runs} = await api.runs();
       if (mine.signal.aborted) return;
       swap.hidden = !other || other === run.id;
-      if (!other) { put(body, h("section", {class: "card message"}, h("h2", {class: "headline"}, runs.length > 1 ? "Choose the other run" : "There is only one run in this folder"), runs.length > 1 ? null : h("p", {}, "Start vine_report with a folder that has both runs."))); return; }
+      if (!other) { put(body, h("section", {class: "card message"}, h("h2", {class: "headline"}, runs.length > 1 ? `Which run stands beside ${run.name}?` : "There is only one run in this folder"), runs.length > 1 ? null : h("p", {}, "Start vine_report with a folder that has both runs.")), runs.length > 1 ? runsOf(runs.filter(r => r.id !== run.id && r.state !== "failed"), r => ({other: r.id})) : null); return; }
       const second = await api.open(other, ({seconds}) => put(body, h("section", {class: "card message"}, h("h2", {}, "The other log is being read"), h("p", {class: "quiet"}, `${duration(Math.round(seconds))} so far`))), mine.signal);
-      const ask = async r => api.get(api.address(r, "core_use"), mine.signal);
+      const ask = async r => api.get(api.address(r, "core_states"), mine.signal);
       const [found, ...uses] = await Promise.all([api.get(`/compare?${new URLSearchParams({a: run.id, b: second.id, va: run.version, vb: second.version})}`, mine.signal), ask(run), ask(second)]);
       if (mine.signal.aborted) return;
       show(found, [run, second], uses);
@@ -72,7 +73,7 @@ export function compare(run) {
   function show(found, runs, uses) {
     const name = [found.a.name, found.b.name === found.a.name ? `${found.b.name}, again` : found.b.name], doubt = ["a", "b"].flatMap((side, n) => found[side].doubts.map(text => h("p", {class: "alert"}, h("b", {}, name[n]), `  ${text}`)));
     const card = (id, title, ...children) => h("section", {class: "card two-runs", id, "aria-labelledby": `${id}-title`}, h("header", {}, h("h2", {id: `${id}-title`}, title)), children);
-    const facts = found.findings, known = found.rows.filter(r => r.difference !== null), missing = found.rows.filter(r => r.difference === null), cost = (p, side) => p[side] === null ? h("span", {class: "quiet"}, p.why[side] === null ? "none" : p.state[side] === "nothing to look at" ? `nothing to look at, ${p.why[side]}` : p.why[side].split(". ")[0]) : p[side].share > 0 ? bar([{value: p[side].share, colour: "neutral"}], 1, `${percent(p[side].share, 1)} of the ${p[side].share_of}`) : "found";
+    const facts = found.findings, known = found.rows.filter(r => r.difference), equal = found.rows.filter(r => r.difference === 0), missing = found.rows.filter(r => r.difference === null), cost = (p, side) => p[side] === null ? h("span", {class: "quiet"}, p.why[side] === null ? "none" : p.state[side] === "nothing to look at" ? `nothing to look at, ${p.why[side]}` : p.why[side].split(". ")[0]) : p[side].share > 0 ? bar([{value: p[side].share, colour: "neutral"}], 1, `${percent(p[side].share, 1)} of the ${p[side].share_of}`) : "found";
     const silent = ["a", "b"].flatMap((side, n) => found[side].silent ? [`In ${name[n]}, ${count(found[side].silent)} of ${count(found.rules)} rules had nothing to look at.`] : []);
     const plots = h("div", {});
     drawn = uses.map((use, n) => ({run: runs[n], name: name[n], lines: read(use)}));
@@ -80,7 +81,7 @@ export function compare(run) {
     put(body, doubt.length ? h("div", {class: "notes doubts"}, doubt) : null,
       card("compare-cores", "How the cores were used", plots),
       card("compare-problems", "What stands out", facts.length ? grid({whole: true, rows: facts, columns: [{name: "What the rule looks for", left: true, long: true, cell: p => [h("b", {}, p.title), ["a", "b"].map((side, n) => p[side] ? [h("br", {}), h("span", {class: "quiet"}, `${name[n]}, ${p[side].title.replace(/^./, c => c.toLowerCase())}`)] : null)]}, {name: name[0], left: true, cell: p => cost(p, "a")}, {name: name[1], left: true, cell: p => cost(p, "b")}]}) : h("p", {class: "told"}, "No rule found anything in either of them."), silent.map(text => h("p", {class: "quiet"}, text))),
-      card("compare-numbers", "What differs", numberTable(found, null, known, name), missing.length ? h("p", {class: "quiet"}, `Not known in at least one of the runs are ${list(missing.map(r => named("numbers", r.name).label))}.`) : null),
+      card("compare-numbers", "What differs", known.length ? numberTable(found, null, known, name) : null, equal.length ? h("p", {class: "quiet"}, `The same in both runs are ${list(equal.map(r => named("numbers", r.name).label), equal.length)}.`) : null, missing.length ? h("p", {class: "quiet"}, `Not known in at least one of the runs are ${list(missing.map(r => named("numbers", r.name).label))}.`) : null),
       card("compare-size", "The size of the runs", numberTable(found, null, found.size, name)));
     paint(plots);
   }
@@ -88,9 +89,10 @@ export function compare(run) {
   function paint(place = node.querySelector("#compare-cores > div")) {
     const width = node.querySelector("#compare-cores > header")?.clientWidth;
     if (!width || !place) return;
+    const longest = Math.max(...drawn.map(({run}) => run.run.duration_s));          // one time axis for both, so the shorter run looks shorter
     put(place, drawn.map(({run: {run: about}, name, lines}) => {
-      const shown = USES.filter(use => lines.get(use)?.value.some(v => v > 0)).map(use => ({...lines.get(use), ...named("core_use", use), mark: "stack"})), all = {...lines.get("connected"), ...named("core_use", "connected"), mark: "line", dash: true};
-      return h("figure", {}, h("figcaption", {}, h("h3", {}, `${name}, ${duration(about.duration_s)}`), names([...shown, all])), about.duration_s && shown.length ? small({run: about, lines: [...shown, all], window: [0, about.duration_s], width, height: 120, label: `Cores of ${name}`}) : h("p", {class: "quiet"}, "No worker was connected."));
+      const shown = STATES.filter(name => lines.get(name)?.value.some(v => v > 0)).map(name => ({...lines.get(name), ...named("core_states", name), mark: "stack"})), all = {...lines.get("connected"), ...named("core_states", "connected"), mark: "line", dash: true};
+      return h("figure", {}, h("figcaption", {}, h("h3", {}, `${name}, ${duration(about.duration_s)}`), names([...shown, all])), about.duration_s && shown.length ? small({run: about, lines: [...shown, all], window: [0, longest], width, height: 120, label: `Cores of ${name}`}) : h("p", {class: "quiet"}, "No worker was connected."));
     }));
   }
 

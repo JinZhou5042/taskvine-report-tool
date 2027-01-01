@@ -1,5 +1,4 @@
-// The timeline of all attempts, which is the main chart.  Narrow rows on top of it say how the cores were used, when
-// attempts failed, and when workers came and left, as soon as somebody switches them on.  The rows of the workers are painted by marks/timeline_worker.js beside the page.
+// The timeline of all attempts, which is the main chart.  The rows of the workers are painted by marks/timeline_worker.js beside the page.
 
 import {rowsOf} from "../core/api.js";
 import {busy, whileLoading} from "../core/card.js";
@@ -8,7 +7,7 @@ import {h, put, s} from "../core/dom.js";
 import {brief, count, duration, id, level, percent, some, stamp} from "../core/format.js";
 import {opened, show} from "../core/open.js";
 import {point, pointAgain, pointsAt} from "../core/pointer.js";
-import {change, listen, pick as choose, picked as chosenOf, ROWS, state} from "../core/state.js";
+import {change, listen, picked as chosenOf, ROWS, state} from "../core/state.js";
 import {buttons} from "../core/more.js";
 import {called} from "../core/names.js";
 import {isHidden, legend} from "../core/legend.js";
@@ -18,14 +17,22 @@ import * as tooltip from "../core/tooltip.js";
 import {fail} from "../core/trouble.js";
 import {follow, here, keyed, openMoment, shown} from "../core/window.js";
 import {atOnePlace} from "./attempt.js";
+import {engineOf} from "../marks/engine.js";
 import {groupOf, REASONS} from "../marks/timeline.js";
-import {againFailed, bothKinds, FAILED, IN_USE, leavesOf, total, lowHigh} from "./parts.js";
+import {FAILED, IN_USE, lowHigh} from "./parts.js";
 
-const STATES = ["success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle"];
-const share = name => ({states}) => { const {data} = states.tables.time, n = data.state.indexOf(name); return percent(n < 0 ? 0 : data.share[n]); };
+export const STATES = ["success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle"];
+export const shareOf = name => ({states}) => { const {data} = states.tables.time, n = data.state.indexOf(name); return percent(n < 0 ? 0 : data.share[n]); };
 
-const COLOURS = {state: "By result", reason: "By reason"}, SMALL = {off: "off", on: "on"};
-const byReason = () => chosenOf("timeline.colours", COLOURS) === "reason", withSmall = () => chosenOf("timeline.small", SMALL) === "on";
+// The cores in each state, with the numbers of the whole window
+export const CORES = {id: "cores", label: "Cores", nothing: "no worker was connected", lines: [
+  ...STATES.map(series => ({ask: "states", series, mark: "stack", optional: ["recovery", "cancelled", "unfinished", "other"].includes(series), number: shareOf(series)})),
+  lowHigh("states", "in use", IN_USE),
+  {ask: "states", series: "connected", mark: "line", dash: true, number: ({states: {tables: {whole: {data}}}}) => `mean ${level(data.mean[data.series.indexOf("connected")])}`},
+]};
+
+const COLOURS = {state: "By result", reason: "By reason"};
+export const byReason = () => chosenOf("timeline.colours", COLOURS) === "reason";
 
 // How many attempts there are for each reason with a colour, those of recovery tasks apart
 const SEEN = 12;                // pixels, the least size of the frame around the open attempt, which can be much smaller itself
@@ -35,57 +42,20 @@ export function reasonsOf({reasons, reasons_again: again}) {
   return REASONS.filter(name => all[name] || more[name]).map(name => ({series: name, ...named("core_states", name), mark: "stack", text: `${count(all[name] ?? 0)}${more[name] ? ` and ${count(more[name])} of recovery` : ""}`}));
 }
 
-const small = [
-    {id: "cores", label: "Cores", height: 56, nothing: "no worker was connected", lines: [
-      ...STATES.map(series => ({ask: "states", series, mark: "stack", optional: ["recovery", "cancelled", "unfinished", "other"].includes(series), number: share(series)})),
-      lowHigh("states", "in use", IN_USE),
-      {ask: "states", series: "connected", mark: "line", dash: true, number: ({states: {tables: {whole: {data}}}}) => `mean ${level(data.mean[data.series.indexOf("connected")])}`},
-    ]},
-    {id: "failed", label: "Attempts without success", perBucket: true, height: 40, nothing: "no attempt ended without success", lines: [
-      {ask: "ended", series: "failed", mark: "bars", side: -1, number: total("ended", "failed")}, againFailed]},
-    {id: "workers", label: "Workers", perBucket: true, height: 56, nothing: "no worker connected or left", lines: ({leaves}) => [
-      {ask: "leaves", series: "joined", mark: "bars", number: total("leaves", "joined")},
-      ...leavesOf(leaves),
-    ]},
-];
-
 export const timeline = {
   id: "timeline",
   title: "Task Execution Details",
-  choices: {rows: ROWS, "timeline.colours": COLOURS, "timeline.small": SMALL},
+  choices: {rows: ROWS, "timeline.colours": COLOURS},
   question: "What did every core do at each moment, and which attempts ended without success?",
-  ask: {states: {metric: "core_states"}, ...bothKinds("result"), leaves: {metric: "joins_leaves", what: "The numbers of workers"},
+  ask: {states: {metric: "core_states"},
     reasons: {metric: "attempts_ended", params: {by: "reason"}, where: {kind: ["workflow"]}}, reasons_again: {metric: "attempts_ended", params: {by: "reason"}, where: {kind: ["recovery"]}}},
   about: ["Ctrl and the wheel, a double click or two fingers zoom in, and then a drag moves the picture.  Whole run above it goes back.", "A row is as high as its cores, and these are sorted by what they do.  An empty place is no worker.  In the compact order the next worker takes the place of one that left, and a thin dark line stands between the two where no gap can be seen.  With fewer workers, such as one machine in the filter, every core has a row."],
-  leads: [["attempts", FAILED, "attempts without success", true]],
-  small, redraw: "pick",
-  rows: () => withSmall() ? small : [],
+  leads: [["attempts", FAILED, "attempts without success", true, ({reasons}) => reasonsOf({reasons, reasons_again: reasons}).length > 0]],
+  redraw: "pick", rows: [],
+  // A part that paints has its numbers in the table as the rows of other charts have them
+  numbers: [CORES],
   part: attempts,
 };
-
-// ------------------------------------------------------------------------------------------- the worker with the data
-
-let engine = null;              // stays when the page changes, so the bytes are asked for once for each run
-
-function engineOf(run) {
-  const address = `/api/v2/runs/${run.id}/timeline?v=${run.version}`;
-  if (engine?.address === address) return engine;
-  engine?.drop();
-  const worker = new Worker(new URL("../marks/timeline_worker.js", import.meta.url), {type: "module"}), waiting = new Map();
-  let last = 0;
-  const ask = (op, message = {}) => new Promise((resolve, reject) => { waiting.set(++last, {resolve, reject}); worker.postMessage({id: last, op, ...message}); });
-  worker.onmessage = ({data: {id, value, error}}) => {
-    const {resolve, reject} = waiting.get(id);
-    waiting.delete(id);
-    if (error) reject(Object.assign(new Error(error.message), error)); else resolve(value);
-  };
-  worker.onerror = event => { for (const {reject} of waiting.values()) reject(new Error(event.message || "The timeline cannot be painted in this browser")); waiting.clear(); };
-  // A question that is still open has to end too, else the page would wait for it forever
-  const drop = () => { worker.terminate(); for (const {reject} of waiting.values()) reject(new Error("Another run was opened")); waiting.clear(); };
-  engine = {address, worker, ask, drop};
-  ask("open", {address}).catch(() => { if (engine?.address === address) engine = null; });              // the first picture says what is wrong
-  return engine;
-}
 
 // ------------------------------------------------------------------------------------------------------- the picture
 
@@ -94,8 +64,8 @@ export function attempts(run, chart) {
   const svg = s("svg", {class: "time", tabindex: 0, "data-key": "plot timeline", role: "img", "aria-roledescription": "chart, arrow keys move the pointer, enter opens an attempt"}, axes, side, nobody, chosen, marked, now, layer, cursor);
   const says = h("p", {class: "quiet"}), wrong = h("div", {class: "wrong", hidden: true});
   const order = choice("Rows by", ROWS, () => state().rows, name => change({rows: name}, "replace"));
-  const colours = h("span", {}, buttons("Colour", "timeline.colours", COLOURS)), more = h("button", {type: "button", onclick: () => choose("timeline.small", withSmall() ? null : "on")}, "Small charts"), names = h("div", {class: withSmall() ? null : "one-line"});          // room for the names, which come with the numbers
-  const layers = h("div", {class: "layers"}, canvas, svg), node = h("figure", {class: "timeline"}, h("figcaption", {}, order.node, colours, more), says, names, wrong, layers);
+  const colours = h("span", {}, buttons("Colour", "timeline.colours", COLOURS)), names = h("div", {class: "names one-line"});          // room for the names, which come with the numbers.  Where the bill stands beside the picture it has them
+  const layers = h("div", {class: "layers"}, canvas, svg), node = h("figure", {class: "timeline"}, h("figcaption", {}, order.node, colours), says, names, wrong, layers);
   let x = null, axis = null, height = 0, rows = null, drawn = null, flying = false, again = false, asking = false, at = null, ended = false, byWorker = false;
 
   // The enlarged part of the rows, as places in the cores of all rows.  Each of them has a place, so the first step begins where the pointer is
@@ -168,17 +138,23 @@ export function attempts(run, chart) {
     layers.hidden = !!rows && !rows.rows;               // a sentence is enough, without axes
     order.show();
     put(colours, buttons("Colour", "timeline.colours", COLOURS));
-    more.setAttribute("aria-pressed", String(withSmall()));
+    placed();
   }
 
-  // The names of the colours with their numbers.  With the small charts on, the first of them has the states
+  // Tells the bill where the picture is, which the line above the picture moves
+  function placed() {
+    const {top} = layers.getBoundingClientRect();
+    if (!layers.hidden) dispatchEvent(new CustomEvent("drawn", {detail: {node: layers, top: Math.round(top + scrollY), height}}));
+  }
+
+  // The names of the colours with their numbers
   let numbers = null, borders = false;         // whether the picture has the marks between two workers
   function key(results) {
     numbers = results;
     names.classList.remove("one-line");
     const reasons = byReason(), of = results.states.tables.time.data.state;
-    const states = STATES.filter(name => !(reasons && name === "failed") && of.includes(name) && (!["recovery", "cancelled", "unfinished", "other"].includes(name) || share(name)(results) !== "0%")).map(name => ({series: name, ...named("core_states", name), mark: "stack", text: share(name)(results)}));
-    const lines = [...(reasons ? reasonsOf(results) : []), ...(withSmall() ? [] : states)].map(line => ({...line, off: isHidden(`${chart}.cores.${line.series}`)}));
+    const states = STATES.filter(name => !(reasons && name === "failed") && of.includes(name) && (!["recovery", "cancelled", "unfinished", "other"].includes(name) || shareOf(name)(results) !== "0%")).map(name => ({series: name, ...named("core_states", name), mark: "stack", text: shareOf(name)(results)}));
+    const lines = [...(reasons ? reasonsOf(results) : []), ...states].map(line => ({...line, off: isHidden(`${chart}.cores.${line.series}`)}));
     put(names, lines.length ? legend([...lines, ...(borders ? [{label: "next worker", mark: "tick", colour: "limit"}] : [])], `${chart}.cores`) : null);
   }
 
@@ -207,7 +183,7 @@ export function attempts(run, chart) {
       do {
         again = false;
         const window = shown(), {lanes} = state(), [x0, x1] = x.range(), hidden = name => isHidden(`${chart}.cores.${name}`);
-        const reasons = byReason(), look = (name, word = name) => [name, hidden(word) ? name === "idle" ? null : colourOf("other") : colourOf(named("core_states", word).colour)];
+        const reasons = byReason(), look = (name, word = name) => [name, hidden(word) ? colourOf("grid") : colourOf(named("core_states", word).colour)];
         const inks = {...Object.fromEntries([...STATES, ...REASONS].map(name => look(name, reasons && name === "failed" ? "worker lost" : name))), border: colourOf("limit")};
         const found = await engineOf(run).ask("paint", {window, lanes, rows: state().rows, where: state().where, width: Math.round((x1 - x0) * devicePixelRatio), ratio: devicePixelRatio, height: tall(), colours: inks, reasons});
         if (ended) return;
@@ -224,6 +200,7 @@ export function attempts(run, chart) {
         frame();
         stretch();
         say();
+        placed();
         mark();
         if (pointsAt(svg)) pointAgain(svg, x);
       } while (again);

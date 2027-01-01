@@ -153,7 +153,7 @@ export const waits = {
   },
   draw: ({waits, idle}, {width}) => {
     const rows = rowsOf(waits.tables.main), again = rowsOf(waits.tables.whole).slice(1);
-    return h("div", {class: width >= 1000 ? "split" : null}, !rows.some(r => r.seconds > 0) ? null : h("figure", {}, h("figcaption", {}, h("h3", {}, "Time in the queue, by the state at that time")), bars(rows.filter(r => r.seconds > 0).map(r => ({label: during(r.state), value: r.share, colour: "neutral", text: percent(r.share, 1), more: some(r.waits, "wait")})), 1),
+    return h("div", {class: width >= 1000 ? "split" : null}, !rows.some(r => r.seconds > 0) ? null : h("figure", {}, h("figcaption", {}, h("h3", {}, "Time in the queue, by the state at that time")), bars(rows.filter(r => r.seconds > 0).map(r => ({label: during(r.state), value: r.share, colour: "neutral", text: percent(r.share, 1)})), 1),
       again.map(r => h("p", {class: "quiet"}, `Recovery tasks are not in it.  They had ${some(r.waits, "wait")} with a median of ${took(r.p50_s)} and a mean of ${took(r.mean_s)}.`))),
       h("figure", {}, h("figcaption", {}, h("h3", {}, IDLE)), bars(rowsOf(idle.tables.time).map(r => ({...named("idle_states", r.state), value: r.share, text: percent(r.share ?? 0, 1), more: coreTime(r.core_s)})), 1)));
   },

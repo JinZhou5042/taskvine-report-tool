@@ -16,7 +16,7 @@ const PLURAL = {kind: "kinds", result: "results", reason: "reasons", category: "
 
 export function filter(run) {
   const add = h("button", {type: "button", "aria-expanded": "false", onclick: () => toggle()}, "Filter"), chips = h("div", {class: "chips"});
-  const search = h("input", {type: "search", placeholder: "Search", "aria-label": "Search the values", oninput: () => list(), onkeydown: event => { if (event.key === "Enter" && search.value.trim()) values.querySelector("button")?.click(); }}), tabs = h("div", {class: "tabs", role: "group", "aria-label": "What to filter by"}), values = h("ul", {class: "values-of"}), more = h("p", {class: "quiet"});
+  const search = h("input", {type: "search", hidden: true, placeholder: "Search", "aria-label": "Search the values", oninput: () => list(), onkeydown: event => { if (event.key === "Enter" && search.value.trim()) values.querySelector("button")?.click(); }}), tabs = h("div", {class: "tabs", role: "group", "aria-label": "What to filter by"}), values = h("ul", {class: "values-of"}), more = h("p", {class: "quiet"});
   const panel = h("div", {class: "panel", hidden: true, role: "dialog", "aria-label": "Filter"}, tabs, h("div", {class: "values-side"}, search, values, more));
   const node = h("div", {class: "filter"}, add, chips, panel);
   let name = "category", known = null, wait = null, back = null;
@@ -71,7 +71,7 @@ export function filter(run) {
   function show() {
     const {where} = state(), names = Object.keys(where);
     put(chips, names.map(key => h("span", {class: "chip"},
-      h("button", {type: "button", title: where[key].map(v => called(key, v)).join(", "), onclick: () => { name = NAMES[key] ? key : name; toggle(true); }}, h("span", {class: "quiet"}, `${NAMES[key] ?? key} `), where[key].length === 1 ? brief(String(called(key, where[key][0])), 30) : `${count(where[key].length)} ${PLURAL[key] ?? "values"}`),
+      h("button", {type: "button", title: `${NAMES[key] ?? key} ${where[key].map(v => called(key, v)).join(", ")}`, "aria-label": `Filter ${NAMES[key] ?? key} ${where[key].map(v => called(key, v)).join(", ")}`, onclick: () => { name = NAMES[key] ? key : name; toggle(true); }}, where[key].length === 1 ? brief(String(called(key, where[key][0])), 30) : `${count(where[key].length)} ${PLURAL[key] ?? "values"}`),
       h("button", {type: "button", "aria-label": `Remove the filter ${NAMES[key] ?? key}`, onclick: () => set(key, [])}, "×"))),
       names.length > 1 ? h("button", {type: "button", class: "link", onclick: () => change({where: {}})}, "Remove all") : null);
     if (!panel.hidden) list();

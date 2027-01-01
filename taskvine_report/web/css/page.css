@@ -27,41 +27,62 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--ho
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :is(nav a, .chip button):focus-visible { outline-offset: -2px; }          /* inside, where nothing cuts it off */
 
-/* The menu at the left has the run and the views of the page, and stays in sight.  The body makes room for it */
-body { --left: 288px; padding-left: var(--left); }
-.left { position: fixed; z-index: 11; top: 0; bottom: 0; left: 0; width: var(--left); display: flex; flex-direction: column; background: var(--page); }
-.which { padding: 14px 20px 12px; }
-.which .name { display: block; }
-.which select { width: 100%; margin-top: 8px; text-overflow: ellipsis; font-size: var(--text-body); min-height: 34px; }
+/* The margin at the right has the views of the page, and beside the large picture the bill of the run.  What is opened lies over it with the same
+   width, so the page stays as it is */
+body { --bar-height: 48px; --panel: clamp(400px, 27vw, 520px); --margin: var(--panel); padding-right: var(--margin); }
+body:not([data-page="overview"], .with-side) { --margin: 300px; }
+body.no-run { --margin: 0px; }
+.margin { position: fixed; z-index: 9; top: var(--bar-height); right: 0; bottom: 0; width: var(--margin); overflow-y: auto; padding: 8px 28px 28px 12px; }
+.with-picture .margin { position: absolute; bottom: auto; overflow: visible; }
+.views a { display: flex; justify-content: space-between; gap: 12px; margin-left: -8px; padding: 4px 8px; border-radius: 4px; color: var(--quiet); text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; }
+.views h2 { padding: 4px 0; }
+:is(.views a, .fact-of):hover { background: var(--hover); color: var(--text); }
+.views a[aria-current] { color: var(--text); font-weight: 600; }
+.views .value { flex: none; font-weight: 400; }
+.views a.fact-of { margin-left: 8px; font-size: var(--text-small); }
 .views-short { display: none; }
-.views { overflow-y: auto; padding-bottom: 24px; flex: 1; }
-.views h2 { padding: 18px 20px 6px; }
-.views a { display: flex; justify-content: space-between; gap: 12px; padding: 7px 20px; color: var(--text); text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; }
-.views a:hover { background: var(--hover); }
-.views a[aria-current] { background: var(--card); font-weight: 600; }
-.views .value { flex: none; color: var(--quiet); font-weight: 400; }
-.no-run { --left: 0px; }
-.no-run .left { position: static; width: auto; }
-.no-run :is(.which select, .views, .views-short, .top .bar) { display: none; }
-.no-run .which { padding: 20px 28px 0; }
+.no-run main { max-width: 1400px; }
+.no-run :is(.bar > :not(.name), .margin, .views-short) { display: none; }
 
-/* The bar at the top with the pages and the window of time */
+/* The bill of a run.  Its column is as high as the picture, and each part has its name, its share and its facts beside its piece */
+.bill { display: flex; gap: 16px; margin-top: 24px; }
+.with-picture .bill { position: absolute; left: 12px; right: 28px; margin: 0; }
+.bill.waiting { opacity: 0.6; }
+.scope { position: absolute; bottom: 100%; left: 0; font-size: var(--text-small); }
+.bill { position: relative; }
+.column { flex: none; width: 36px; display: flex; flex-direction: column; gap: 1px; }
+.column i { flex: 1 0 0; min-height: 2px; background: var(--ink); cursor: pointer; }
+.parts { position: relative; flex: 1; min-width: 0; }
+.part { position: absolute; left: 0; right: 0; }
+.part > button { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 0; padding: 0 4px; margin-left: -4px; border: 0; background: none; text-align: left; line-height: 1.2; font-size: var(--text-body); }
+.part > button:hover { background: var(--hover); }
+.part > button b { font-size: var(--text-head); font-weight: 400; }
+.part span { min-width: 0; }
+.part .swatch { margin-right: 6px; }
+.part .value { flex: none; margin-left: auto; color: var(--quiet); font-size: var(--text-small); }
+.part > [aria-pressed="false"] { opacity: 0.45; }
+.part ul:not(.legend) { list-style: none; margin-top: 2px; }
+.part .legend { margin-left: -7px; }
+.fact-of { display: block; margin-left: -4px; padding: 2px 4px; border-radius: 4px; color: var(--quiet); text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; }
+.fact-of[aria-current] { color: var(--text); font-weight: 600; }
+
+/* The bar at the top with the run, the pages and the window of time */
 .top { position: sticky; top: 0; z-index: 10; background: var(--card); }
-.bar, .strip, .notes, main { max-width: 2200px; padding-left: 28px; padding-right: 28px; }
-.bar { display: flex; align-items: center; gap: 4px 16px; min-height: 46px; }
+.bar, .strip, .notes, main { padding-left: 28px; padding-right: 28px; }
+.bar { display: flex; align-items: center; gap: 4px 20px; height: var(--bar-height); margin-right: calc(-1 * var(--margin)); background: var(--card); }
+.bar select { max-width: min(340px, 30vw); margin-right: 12px; text-overflow: ellipsis; font-size: var(--text-body); }
+.bar > * { flex: none; }
 .name { color: var(--quiet); }
 .pages-of { display: flex; gap: 26px; }
-.pages-of a { color: var(--quiet); text-decoration: none; padding: 11px 0 9px; border-bottom: 3px solid transparent; }
+.pages-of a { color: var(--quiet); text-decoration: none; padding: 12px 0; }
 .pages-of a:hover { color: var(--text); }
-.pages-of a[aria-current] { color: var(--text); font-weight: 600; border-color: var(--text); }
+.pages-of a[aria-current] { color: var(--text); font-weight: 600; }
 .info { min-width: 24px; width: 24px; min-height: 24px; height: 24px; padding: 0; border-radius: 50%; border-color: var(--axis); background: none; color: var(--quiet); line-height: 1; }
 /* The words take the room that is left, so the buttons at the right keep their places.  What the filter holds stands before them */
 .strip-text { display: flex; align-items: flex-start; gap: 4px 8px; min-height: 28px; position: relative; }
 .window { flex: 1 100000 auto; min-width: 270px; overflow: hidden; display: flex; gap: 12px; padding: 2px 8px; margin-left: -9px; border-color: transparent; background: none; white-space: nowrap; text-align: left; cursor: text; font-size: var(--text-body); }
 .window b { flex: none; }
-.window span, .unfiltered { overflow: hidden; text-overflow: ellipsis; }
-.unfiltered { flex: 0 1 auto; min-width: 60px; white-space: nowrap; line-height: 28px; font-size: var(--text-small); order: 1; }
-.zooms { display: flex; gap: 6px; order: 2; flex: none; }
+.window span, .zooms { display: flex; gap: 6px; order: 2; flex: none; }
 .zooms .choice { margin: 0 6px 0 0; flex-wrap: nowrap; }
 .zooms .choice span { display: none; }
 .typed { flex: 1 1 0; min-width: 0; display: flex; align-items: center; gap: 8px; position: relative; }
@@ -71,11 +92,11 @@ body { --left: 288px; padding-left: var(--left); }
 /* The filter.  Its button ends the row, and what is chosen stands before the other buttons */
 .filter { display: contents; }
 .filter > button { order: 3; }
-.chips { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 8px; order: 1; }
-.strip-text .chips { max-width: calc(100% - 930px); }
+.chips .link { flex: none; }
+.chips { flex: 0 1 auto; min-width: 0; display: flex; justify-content: flex-end; align-items: center; gap: 4px 8px; order: 1; }
 .chips:empty { display: none; }
 .gestures-of { margin-left: auto; }
-.gestures { position: fixed; inset: 48px 28px auto auto; margin: 0; width: min(440px, calc(100vw - 16px)); max-height: calc(100vh - 68px); overflow: auto; padding: 4px 16px 16px; background: var(--card); color: var(--text); border: 1px solid var(--axis); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
+.gestures { position: fixed; inset: 42px 28px auto auto; margin: 0; width: min(440px, calc(100vw - 16px)); max-height: calc(100vh - 68px); overflow: auto; padding: 4px 16px 16px; background: var(--card); color: var(--text); border: 1px solid var(--axis); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); }
 .gestures h3 { margin: 12px 0 4px; }
 .gestures dl { grid-template-columns: 1fr; gap: 4px; }
 .gestures dt { min-width: 128px; }
@@ -84,9 +105,10 @@ body { --left: 288px; padding-left: var(--left); }
 @keyframes appear { to { opacity: 1; } }
 /* What is set has a ground and a dark border, since the blue one is for the focus */
 .chip, .chosen-one { border: 1px solid var(--quiet); background: var(--hover); }
-.chip { display: inline-flex; border-radius: 6px; }
+.chip { display: inline-flex; border-radius: 6px; min-width: 0; }
+.chip button:first-child { min-width: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip button { border: 0; border-radius: 5px; background: none; min-height: 26px; padding: 2px 8px; }
-.chip button + button { padding: 2px 8px 2px 4px; color: var(--quiet); }
+.chip button + button { flex: none; padding: 2px 8px 2px 4px; color: var(--quiet); }
 .panel { position: absolute; z-index: 15; top: calc(100% + 6px); right: 0; width: min(620px, calc(100vw - 32px)); display: flex; background: var(--card); border: 1px solid var(--axis); border-radius: 8px; box-shadow: 0 8px 24px rgb(0 0 0 / 0.16); overflow: hidden; }
 .tabs { display: flex; flex-direction: column; gap: 2px; padding: 8px; background: var(--page); flex: none; }
 .tabs button { display: flex; justify-content: space-between; gap: 16px; border-color: transparent; background: none; }
@@ -102,23 +124,24 @@ body { --left: 288px; padding-left: var(--left); }
 .tick { width: 12px; flex: none; color: var(--focus); }
 /* With less room the filter has a line of its own, and the words and the buttons fill the first one */
 @media (min-width: 721px) { .strip { container-type: inline-size; } }
-@container (max-width: 1300px) {
+@container (max-width: 860px) {
   .strip-text { flex-wrap: wrap; justify-content: flex-end; }
   .window, .typed { flex: 1 1 calc(100% - 500px); min-width: 0; }
   .window { min-width: min-content; }                 /* the times are never cut, and the buttons go below them */
   .window span { width: 0; flex: 1; }
-  .unfiltered, .strip-text .chips { order: 4; max-width: 100%; }
+  .strip-text .chips { order: 4; flex-wrap: wrap; max-width: 100%; }
   .panel { top: 34px; }          /* below the buttons, and it stays there when the first chip comes below them */
 }
-/* The lanes have the width of the plots below */
-.strip-plot { position: relative; height: 82px; margin: 4px 0 0; }
+/* The small picture of the run has the width of the plots below */
+.strip-plot { position: relative; height: 78px; margin: 4px 0 0; }
+.strip-plot.low { height: 36px; }
+.strip-plot > div { position: relative; }
+.strip-plot canvas { position: absolute; top: 0; }
 .strip-plot.loading::before { left: 0; right: 0; }
-.strip svg { display: block; cursor: crosshair; touch-action: pan-y; user-select: none; overflow: visible; }
+.strip svg { position: relative; display: block; cursor: crosshair; touch-action: pan-y; user-select: none; overflow: visible; }
 .ground { fill: var(--page); }
 .strip .ground { fill: var(--hover); }
-.strip .share { shape-rendering: crispEdges; }
-.strip .lane-words { text-anchor: middle; stroke: var(--hover); }
-.no-core { fill: var(--axis); }
+.strip .ground.drawn { fill: none; }
 .ticks line { stroke: var(--axis); shape-rendering: crispEdges; }
 .shade { fill: var(--card); opacity: 0.66; }
 .frame { fill: transparent; stroke: var(--limit); stroke-width: 1.5; cursor: grab; }
@@ -154,7 +177,7 @@ p.headline .of-whole { margin-left: 12px; }
 .actions > button, .popup > button:not(.info) { border-color: transparent; background: none; color: var(--focus); padding: 2px 6px; }
 .actions :is(.popup > button:not(.info), .actions > button):is(:hover, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--hover); }
 .popup { position: relative; }
-.popup > .info + div, .popup > button + div { position: absolute; z-index: 9; top: calc(100% + 6px); right: 0; width: max-content; max-width: min(560px, calc(100vw - var(--left) - 56px)); max-height: 60vh; overflow: auto; padding: 14px 16px; background: var(--card); border: 1px solid var(--axis); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.14); }
+.popup > .info + div, .popup > button + div { position: absolute; z-index: 9; top: calc(100% + 6px); right: 0; width: max-content; max-width: min(560px, calc(100vw - var(--margin) - 56px)); max-height: 60vh; overflow: auto; padding: 14px 16px; background: var(--card); border: 1px solid var(--axis); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.14); }
 /* A fact with what the log has about it, above the chart that it came from */
 .facts { max-width: 88ch; margin-bottom: 28px; }
 .facts p + p { margin-top: 8px; }
@@ -169,7 +192,7 @@ p.headline .of-whole { margin-left: 12px; }
 @keyframes wait { from { background-position: -60% 0; } to { background-position: 160% 0; } }
 .old .legend b, .old .told { opacity: 0.45; }
 /* It lies over what is there, so nothing moves while numbers come */
-.card > .late { position: absolute; padding-right: 8px; background: var(--card); z-index: 4; }          /* over the old numbers, so that nothing moves */
+.card > .late { position: absolute; top: 34px; padding-right: 8px; background: var(--card); z-index: 4; }          /* over the old numbers, so that nothing moves */
 .card > .late::before { content: none; }
 .wrong { display: flex; gap: 12px; align-items: center; margin-top: 12px; padding: 8px 12px; background: var(--alert); border-radius: 6px; }
 .help p + p { margin-top: 8px; }
@@ -197,7 +220,6 @@ figcaption { display: flex; flex-wrap: wrap; align-items: center; gap: 0 20px; m
 .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; background: var(--ink); flex: none; }
 .swatch.line { height: 2px; width: 14px; border-radius: 0; }
 .swatch.dash { height: 2px; width: 14px; border-radius: 0; background: repeating-linear-gradient(90deg, var(--ink) 0 4px, transparent 4px 7px); }
-.narrow-name { letter-spacing: -0.3px; }
 .swatch.tick { width: 2px; height: 12px; border-radius: 0; margin: 0 8px 0 4px; vertical-align: -2px; }
 .swatch.hatched { background: repeating-linear-gradient(135deg, var(--ink) 0 1.6px, transparent 1.6px 4px); box-shadow: inset 0 0 0 1px var(--ink); }
 .legend [aria-pressed="false"] .swatch { background: var(--axis); }
@@ -255,7 +277,7 @@ dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .evidence > div + div { margin-top: 12px; }
 .lines { position: relative; margin: 4px 0; padding: 6px 0; list-style: none; background: var(--card); border: 1px solid var(--edge); border-radius: 6px; overflow: auto; max-height: 360px; }
 .lines li { padding: 0 12px; }
-.lines li:has(code) { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; }
+.lines li:has(code) { display: grid; grid-template-columns: minmax(7ch, max-content) minmax(0, 1fr); gap: 12px; }
 .line-number { color: var(--quiet); font-size: var(--text-small); line-height: 1.5; text-align: right; user-select: none; }
 .lines code { white-space: pre-wrap; }
 .lines .this { background: var(--alert); }
@@ -300,8 +322,6 @@ dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .bars-of th { font-weight: 400; text-align: left; padding: 4px 12px 4px 0; width: 42%; }
 .bars-of td { padding: 4px 0; width: 120px; }
 .bars-of td.number { padding-left: 8px; }
-.run-name { min-width: 150px; max-width: 340px; }
-.run-name button { white-space: normal; overflow-wrap: anywhere; text-align: left; }
 .side .scroll .narrow td.text { white-space: normal; overflow-wrap: break-word; }
 .bars-of td + .quiet { width: 132px; }
 .bars-of b { font-weight: 400; }
@@ -343,6 +363,7 @@ svg .name-of { fill: var(--text); font-weight: 600; }
 .explorer .scroll tbody tr:not(.under):hover { background: var(--hover); }
 .at-end { position: sticky; right: 0; background: var(--card); box-shadow: -1px 0 0 var(--grid); }
 .more .at-end::before { content: ""; position: absolute; top: 0; bottom: 0; right: 100%; width: 48px; background: linear-gradient(to right, transparent, var(--card)); pointer-events: none; }
+.more tr:is(:hover, .open-row) .at-end::before { content: none; }
 .explorer tbody tr:not(.under):hover .at-end { background: var(--hover); }
 .said { white-space: normal; display: inline-block; min-width: 240px; max-width: 900px; overflow-wrap: anywhere; }
 .nothing-here { padding: 24px 0; }
@@ -351,6 +372,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 /* Two runs */
 .against:not(:has(> :not([hidden]))) { display: none; }
 .against { display: flex; align-items: center; gap: 8px 12px; }
+.compared > :empty { display: none; }
+.compared > :last-child { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
 .ends { border-collapse: collapse; }
 .ends :is(th, td) { padding: 4px 40px 4px 0; text-align: left; vertical-align: baseline; font-weight: 400; }
 .ends thead th { font-weight: 600; overflow-wrap: anywhere; }
@@ -360,8 +383,8 @@ button:disabled { opacity: 0.45; cursor: default; }
 figure:has(> svg.still) { overflow-x: auto; }
 
 /* What stands beside the page.  With enough room the whole page gets narrower, so all plots keep one time axis */
-.side { position: fixed; z-index: 12; top: 0; right: 0; bottom: 0; width: min(520px, 100vw); overflow-y: auto; background: var(--card); border-left: 1px solid var(--axis); }
-.side > header { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--edge); }
+.side { position: fixed; z-index: 12; top: 0; right: 0; bottom: 0; width: min(var(--panel), 100vw); overflow-y: auto; overscroll-behavior: contain; background: var(--card); border-left: 1px solid var(--axis); }
+.side > header { position: sticky; top: 0; z-index: 6; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 12px 16px; background: var(--card); border-bottom: 1px solid var(--edge); }
 .side > header h2 { min-width: 0; overflow-wrap: anywhere; line-height: 26px; }
 .side > header button { flex: none; }
 .side { scroll-padding-top: 64px; }
@@ -380,7 +403,7 @@ figure:has(> svg.still) { overflow-x: auto; }
 .side .scroll .bar-of { width: 64px; min-width: 64px; padding-right: 0; }
 .side .scroll .bar-of + td { padding-left: 8px; }
 .side dl { grid-template-columns: 1fr; gap: 4px; margin-top: 10px; }
-.side dt { min-width: 150px; }
+.side dl > div { display: grid; grid-template-columns: 150px minmax(0, 1fr); }
 .side .bars-of { margin-top: 4px; }
 @media (min-width: 721px) {
   .side .bars-of th { width: 38%; }
@@ -391,7 +414,6 @@ figure:has(> svg.still) { overflow-x: auto; }
 .side .scroll .long { min-width: 96px; }
 .side .links { gap: 0 10px; margin: 0; }
 .side .scroll .narrow th, .side .scroll .narrow td { padding-right: 10px; }
-@media (max-width: 1800px) { body.with-side .split { grid-template-columns: minmax(0, 1fr); } }
 .side figure { margin-top: 6px; }
 .lead { font-weight: 600; }
 .lead .swatch, .events .swatch, .counts .swatch, td .swatch { vertical-align: -1px; }
@@ -404,30 +426,27 @@ figure:has(> svg.still) { overflow-x: auto; }
 .counts li { padding: 2px 0; break-inside: avoid; }
 .under > .evidence, .under .evidence { padding: 8px 0 12px; }
 tr.under > td { white-space: normal !important; text-align: left !important; }
-tr.under .evidence { max-width: min(1200px, calc(100vw - 80px)); }
+tr.under .evidence { max-width: min(1200px, calc(100vw - var(--margin) - 76px)); }
 .side tr.under .evidence { max-width: 460px; }
-.side { --panel: clamp(400px, 30vw, 560px); }
-@media (min-width: 1200px) { body.with-side { padding-right: clamp(400px, 30vw, 560px); } .side { width: clamp(400px, 30vw, 560px); } }
 
 @media (max-width: 720px) {
-  /* Only the lanes stay in sight, since the whole header would take too much of a small screen */
+  /* Only the small picture stays in sight, since the whole header would take too much of a small screen */
   .top, .strip { display: contents; }
   .bar, .strip-text { background: var(--card); }
   .trouble { position: fixed; z-index: 14; left: 0; right: 0; bottom: 0; }
   .gestures { inset: 8px 8px auto 8px; width: auto; max-height: calc(100vh - 16px); }
   .bar, .strip, .notes, main { padding-left: 8px; padding-right: 8px; }
-  .strip-text { padding: 0 8px 4px; flex-wrap: wrap; gap: 4px; }
+  .strip-text { padding: 0 12px 4px; flex-wrap: wrap; gap: 4px; }
   .window, .typed { flex-basis: 100%; }
   .strip-text .window { min-width: 0; margin-left: 0; padding-left: 0; white-space: normal; flex-wrap: wrap; gap: 0 12px; }
   .typed { flex-wrap: wrap; }
   .typed input { width: 110px; flex: 1; }
-  .strip-text button { padding-left: 5px; padding-right: 5px; min-width: 30px; }
+  .strip-text button { padding-left: 3px; padding-right: 3px; min-width: 30px; }
   .zooms { gap: 4px; flex: 0 1 auto; flex-wrap: wrap; }
   .zooms .choice { margin-right: 2px; }
-  .unfiltered { white-space: normal; line-height: inherit; }
-  .strip-text .chips { max-width: 100%; justify-content: flex-start; order: 4; }
+    .strip-text .chips { max-width: 100%; justify-content: flex-start; order: 4; }
   .strip-plot { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px 12px 0; height: 86px; background: var(--card); }
-  .panel { position: fixed; left: 8px; right: 8px; top: 72px; width: auto; }
+  .panel { left: 12px; right: 12px; top: 100%; width: auto; }
   .tabs button { gap: 8px; padding: 3px 6px; }
   /* These tables are moved to the side anyway, so their rows and their heads stay low */
   .scroll th, .scroll td.long { white-space: nowrap; max-width: none; }
@@ -494,7 +513,7 @@ figcaption .nothing { text-align: left; }
 .on-paper .track { width: 48px; }
 @media print {
   * { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
-  .top, .left, .actions, .side, .links, .timeline figcaption > button, .tooltip, .choice, .pages, .tools, .more-of, .grip { display: none !important; }
+  .top, .margin, .actions, .side, .links, .tooltip, .choice, .pages, .tools, .more-of, .grip { display: none !important; }
   html, body { background: white; }
   .paper { display: block; font-weight: 600; margin-bottom: 8px; }
   .card { display: block; min-height: 0 !important; }
@@ -550,20 +569,15 @@ tbody tr.open-row, .scroll tbody tr.open-row > td:first-child, .explorer tbody t
 }
 .on-paper .scroll :is(thead, th, td) { position: static !important; }
 
-/* Two lines for each run, so that the rows stay where they are while logs are read */
-@media (min-width: 721px) { .runs tbody tr { height: 58px; } }
+/* The list of runs, where each has its picture, its name and how it went */
+.runs-of { list-style: none; max-width: 1400px; }
+.run-of { display: grid; grid-template-columns: clamp(200px, 30vw, 420px) minmax(0, 1fr); gap: 24px; align-items: center; margin: 0 -12px; padding: 10px 12px; border-radius: 6px; color: var(--text); text-decoration: none; }
+.run-of:hover { background: var(--hover); }
+.frame-of { display: block; height: 72px; border-bottom: 1px solid var(--axis); }
+.picture { display: block; width: 100%; height: 100%; }
+.run-name { overflow-wrap: anywhere; }
 
-/* With a finger and on a small screen */
-@media (max-width: 720px) {
-  /* The list of runs has one block for each run, with what the log says below the numbers */
-  .runs thead { display: none; }
-  .runs :is(table, tbody) { display: block; }
-  .runs tbody tr { display: flex; flex-wrap: wrap; gap: 0 12px; padding: 8px 0; border-bottom: 1px solid var(--grid); }
-  .runs .scroll tbody td:nth-child(n) { position: static; max-width: none; border: 0; padding: 2px 0; white-space: normal; text-align: left; overflow-wrap: anywhere; }
-  .runs .scroll tbody td:is(.run-name, .long) { flex: 1 0 100%; }
-  .runs tbody td[data-what]::after { content: " " attr(data-what); color: var(--quiet); }
-}
-/* In a low window only the lanes stay, and the bar is as low as it can be */
+/* In a low window only the small picture stays, and the bar is as low as it can be */
 @media (max-height: 520px) {
   .top, .strip { display: contents; position: static; }
   .bar, .strip-text { background: var(--card); }
@@ -586,19 +600,24 @@ tbody tr.open-row, .scroll tbody tr.open-row > td:first-child, .explorer tbody t
 
 /* With little width the menu stands above the page, and the views are one picker.  Everything that a finger hits is large */
 @media (max-width: 980px) {
-  body { --left: 0px; padding-left: 0; }
-  .left { position: static; width: auto; }
-  .which { display: flex; align-items: center; gap: 12px; padding: 8px 12px; }
-  .which .name { flex: none; }
-  .which select { margin: 0; flex: 1; min-width: 0; }
-  body:not(.no-run) .views-short { display: block; margin: 0 12px 10px; font-size: var(--text-body); font-weight: 600; text-overflow: ellipsis; }
+  body, body:not([data-page="overview"], .with-side) { --margin: 0px; }
+  #app { display: flex; flex-direction: column; }
+  #app > * { min-width: 0; }
+  .margin, .with-picture .margin { position: static; width: auto; order: 1; padding: 0 28px 48px; }
+  .with-picture .bill { position: static; margin-top: 0; }
+  .bar { height: auto; flex-wrap: wrap; padding-top: 6px; gap: 0 12px; }
+  .bar select { flex: 1; max-width: none; min-width: 0; margin: 0; }
+  .pages-of { order: 1; flex: 1 0 100%; }
+  body:not(.no-run) .views-short { display: block; align-self: flex-start; max-width: calc(100% - 56px); margin: 8px 28px 0; font-size: var(--text-body); font-weight: 600; text-overflow: ellipsis; }
   .views-short[hidden], .views { display: none !important; }
   .pages-of { gap: 18px; overflow-x: auto; scrollbar-width: none; }
 }
 @media (max-width: 720px) {
   .bar, .strip, .notes, main { padding-left: 12px; padding-right: 12px; }
-  .left select, .bar a { min-height: 44px; }
-  .bar { gap: 8px; }
+  select.views-short, .bar select, .bar a { min-height: 44px; }
+  .bar .name { display: flex; align-items: center; }
+  .margin, .with-picture .margin { padding-left: 12px; padding-right: 12px; }
+  body:not(.no-run) .views-short { margin: 8px 12px; max-width: none; align-self: stretch; }
   .pages-of { gap: 14px; }
   .popup { position: static; }
   .card > header { position: relative; }
@@ -612,10 +631,13 @@ tbody tr.open-row, .scroll tbody tr.open-row > td:first-child, .explorer tbody t
 .with-window svg.time, svg.time.enlarged { cursor: grab; }
 svg.time.by-mouse { outline: none; }
 .carrying, .carrying svg.time { cursor: grabbing; user-select: none; }
-/* The choices of the timeline stand beside its title where there is room, so the picture has the height */
-@media (min-width: 1400px) { body:not(.with-side) .timeline > figcaption { position: absolute; top: 0; left: 190px; margin: 0; } }
+/* The choices of the timeline stand beside its title where there is room, so the picture has the height, and the bill has the names of its colours */
+@media (min-width: 1280px) { .timeline > figcaption { position: absolute; top: 0; left: 190px; margin: 0; } }
+@media screen and (min-width: 981px) { html:not(.on-paper) .timeline .names { display: none; } }
 @media (max-width: 720px) {
   html { overflow-x: clip; }
+  .run-of { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .frame-of { height: 48px; }
   .strip-text button, .actions > button, .popup > button:not(.info), .choice button, .tools :is(input, select), .links a { min-height: 44px; }
   .links a { display: inline-flex; align-items: center; }
   .info { position: relative; }

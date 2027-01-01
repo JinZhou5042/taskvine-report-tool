@@ -69,7 +69,8 @@ def ask(facts, name, window=None, where=None, choice=None):
         )
     for what, by in ((what, by) for what, by in left.items() if by):
         notes[what] = (
-            f"{what} are for everything, since they cannot be limited to a {' or a '.join(dict.fromkeys(by))}."
+            f"{what} cannot be limited to a {' or a '.join(dict.fromkeys(by))}, "
+            "so they do not follow that part of the filter."
         )
     if window and name == "dependencies":
         notes["whole"] = "This figure is about the whole run, and the time range has no effect."
@@ -104,7 +105,9 @@ def make(
                 f"Some words do not fit into {width:g} inches.  One column has {COLUMN}, and two have {PAGE:g}."
             )
         # Whoever looks at the picture was not there when a line was switched off
-        away = [words for line, words in known_lines(answer, choice).items() if line in set(hide)]
+        away = list(
+            dict.fromkeys(f'"{words}"' for line, words in known_lines(answer, choice).items() if line in set(hide))
+        )
         off = [f"Not shown, since {'it is' if len(away) == 1 else 'they are'} switched off, {listed(away, len(away))}."]
         for text in [note for note in notes if note.startswith("Not shown")] + off * bool(away) + [about] * title:
             draw.small_words(sheet, text)
@@ -143,6 +146,13 @@ def file_suffix(part):
         plain = re.sub(r"[^A-Za-z0-9_.]+", "-", text).strip("-.")[:24]
         words.append(f"{name}-{plain}" + (f"-{hashlib.sha1(text.encode()).hexdigest()[:6]}" if plain != text else ""))
     return "".join(f"-{word}" for word in words)
+
+
+def width_suffix(width, kind):
+    """The same for a figure that is not one column wide.  The numbers of a figure have no width."""
+    if kind == "csv" or width == COLUMN:
+        return ""
+    return "-wide" if width == PAGE else f"-{width:g}in"
 
 
 def hidden_suffix(hide):

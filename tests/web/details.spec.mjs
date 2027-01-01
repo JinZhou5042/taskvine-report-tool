@@ -18,7 +18,7 @@ async function open(page, request, rest = "", name = "恢复 one") {
   await quiet(page);
 }
 const entry = (page, name) => page.getByRole("navigation", {name: "Views of this page"}).getByRole("link", {name, exact: true});
-const views = page => page.locator("nav.views a").evaluateAll(all => all.map(e => e.dataset.key.slice("view ".length)));
+const views = page => page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(e => e.dataset.key.slice("view ".length)));
 const conclusions = async (request, name) => (await (await request.get(`/api/v2/runs/${(await ids(request))[name]}/metrics/conclusions`)).json()).tables.main.data;
 // The facts come into the menu a moment after the page
 async function factsOf(page, request, name) {
@@ -106,7 +106,7 @@ test("a fact is an entry of the menu and leads to its lines", async ({page, requ
   await open(page, request, "", "stopped");
   await expect(page.locator(".headline")).not.toContainText("No rule");
   await factsOf(page, request, "stopped");
-  await page.locator("nav.views a[data-key^='view fact-']").first().click();
+  await page.locator("a.fact-of").first().click();
   const fact = page.locator("main .fact");
   await expect(fact.getByRole("heading").first()).toContainText("The log has no end of the manager");
   await quiet(page);
@@ -134,7 +134,7 @@ test("the help of a card says what it counts and how long a step is", async ({pa
   await button.click();
   await quiet(page);
   await expect(help).toBeVisible();
-  await expect(help).toContainText(/Cores in each use.*Each step of the charts is .* long/s);
+  await expect(help).toContainText(/Cores in each state.*Each step of the charts is .* long/s);
   await page.keyboard.press("Escape");
   await expect(help).toBeHidden();
   await expect(button).toBeFocused();
@@ -208,8 +208,8 @@ test("a log with two managers says so, and both are in the list", async ({page, 
 test("two runs, and a run against itself", async ({page, request}) => {
   const all = await ids(request);
   await open(page, request, "&page=compare");
-  await expect(page.locator("main")).toContainText("Choose the other run");
-  await entry(page, "stopped").click();
+  await expect(page.locator("main")).toContainText("Which run stands beside 恢复 one?");
+  await page.locator(".run-of").filter({has: page.getByText("stopped", {exact: true})}).click();
   expect((await state(page)).other).toBe(all.stopped);
   await expect(page.locator("#compare-numbers tbody tr").first()).toBeVisible();
   await quiet(page);
@@ -238,7 +238,7 @@ for (const [width, height] of [[390, 844], [1100, 800], [1920, 1080]]) {
   });
 }
 
-for (const width of [1280, 1440, 1920]) test(`a panel leaves the page the width beside the menu and the clicked row in its place, ${width}`, async ({page, request}) => {
+for (const width of [1280, 1440, 1920]) test(`a panel leaves the page its width and the clicked row in its place, ${width}`, async ({page, request}) => {
   await page.setViewportSize({width, height: 800});
   await open(page, request, "&card=last-steps");
   await page.locator("#last-steps").getByRole("button", {name: "Table", exact: true}).click();
@@ -251,12 +251,12 @@ for (const width of [1280, 1440, 1920]) test(`a panel leaves the page the width 
   const at = await page.evaluate(() => {
     const box = e => e.getBoundingClientRect(), panel = box(document.querySelector(".side"));
     const wide = [...document.querySelectorAll("main > .card, main > * > .card")].map(e => box(e)).filter(b => b.width);
-    return {menu: box(document.querySelector(".left")).right, panel: panel.left, end: panel.right, first: Math.min(...wide.map(b => b.left)), last: Math.max(...wide.map(b => b.right)), top: box(document.querySelector(".top")).bottom,
+    return {panel: panel.left, end: panel.right, first: Math.min(...wide.map(b => b.left)), last: Math.max(...wide.map(b => b.right)), top: box(document.querySelector(".top")).bottom,
       cut: [...document.querySelectorAll(".side table")].filter(t => t.getBoundingClientRect().right > panel.right + 1 || t.parentElement.scrollWidth > t.parentElement.clientWidth + 1).length};
   });
   expect(at.end).toBe(width);
-  expect(at.first).toBeGreaterThanOrEqual(at.menu);
-  expect(at.first).toBeLessThan(at.menu + 40);
+  expect(at.first).toBeGreaterThanOrEqual(0);
+  expect(at.first).toBeLessThan(40);
   expect(at.last).toBeGreaterThan(at.panel - 40);
   expect(at.last).toBeLessThanOrEqual(at.panel);
   expect(at.cut).toBe(0);
@@ -296,7 +296,7 @@ test("a fact has the chart that it came from below it, and its machines and task
   const data = await conclusions(request, "troubled"), facts = await factsOf(page, request, "troubled");
   let charts = 0;
   for (const [n, id] of facts.entries()) {
-    await page.locator(`nav.views a[data-key='view ${id}']`).click();
+    await page.locator(`a[data-key='view ${id}']`).click();
     await quiet(page);
     await expect(page.locator("#fact-title")).toHaveText(data.title[n]);
     expect((await state(page)).card).toBe(id);
@@ -307,7 +307,7 @@ test("a fact has the chart that it came from below it, and its machines and task
   expect(charts).toBeGreaterThan(0);
   const machine = page.locator(".fact .facts a.link").filter({hasText: "node009.example.test"});
   for (const id of facts) {
-    await page.locator(`nav.views a[data-key='view ${id}']`).click();
+    await page.locator(`a[data-key='view ${id}']`).click();
     if (await machine.count()) break;
   }
   await machine.first().click();
@@ -327,7 +327,7 @@ test("a card about the whole run says so only while a part is chosen", async ({p
 test("a fact is about the whole run and says so while a part is chosen", async ({page, request}) => {
   await open(page, request, "&from=100&to=200", "troubled");
   const [id] = await factsOf(page, request, "troubled");
-  await page.locator(`nav.views a[data-key='view ${id}']`).click();
+  await page.locator(`a[data-key='view ${id}']`).click();
   await quiet(page);
   await expect(page.locator("main .fact .of-whole").first()).toBeVisible();
 });

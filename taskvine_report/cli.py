@@ -157,7 +157,10 @@ def answer(argv):
     ):
         for option in options:
             if not on and getattr(args, option.dest) not in (None, False):
-                p.error(f"{option.option_strings[-1]} goes with {where}")
+                more = (
+                    ".  To keep the summary in a file, write > and its name behind the command" if args.summary else ""
+                )
+                p.error(f"{option.option_strings[-1]} goes with {where}{more * (option.dest == 'out')}")
     paths = args.paths or ["."]
     if paths[0] in WAYS and not os.path.exists(paths[0]):
         p.error(f"There is no folder {paths[0]}.  Did you mean --{paths[0]}")

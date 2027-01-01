@@ -1,5 +1,6 @@
 // Tables, and bars inside of tables.
 
+import {printing} from "../core/print.js";
 import {h, put} from "../core/dom.js";
 import {tellApart, wholeNames} from "../core/names.js";
 import {pick, state} from "../core/state.js";
@@ -57,6 +58,7 @@ export function grid({title, columns, rows, nothing = "nothing in this time rang
         heads();
         more();
         box.scrollTop = 0;
+        head.querySelector("[aria-sort]")?.scrollIntoView({block: "nearest", inline: "nearest"});
       }}, c.name, h("span", {"aria-hidden": "true"}, on ? down ? " ↓" : " ↑" : "")));
     }));
   }
@@ -69,6 +71,7 @@ export function grid({title, columns, rows, nothing = "nothing in this time rang
   more(begin);
   box.addEventListener("scroll", () => { while (done < order.length && box.scrollHeight - box.clientHeight - box.scrollTop < 400) more(); }, {passive: true});
   wholeNames(box);
+  const stop = printing(() => { if (!box.isConnected) stop(); else if (document.documentElement.classList.contains("on-paper")) while (done < order.length) more(); });
   return h("div", {class: "grid-of"}, heading, box);
 }
 

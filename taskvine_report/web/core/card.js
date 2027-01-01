@@ -47,17 +47,17 @@ export function card({id, title, question, metrics, onTable, onAgain, leads, run
     fill: async () => help.replaceChildren(h("p", {}, h("b", {}, question)), ...more.map(text => h("p", {}, text)), ...explain(await about(), metrics, last), meanings(node))});
   figure.node.hidden = true;
   file.known.then(known => { figure.node.hidden = !known; });
-  const lists = (leads ?? []).map(([list, where, text, ended]) => rows(list, where, `List the ${text}`, undefined, true, ended));
+  const lists = (leads ?? []).map(([list, where, text, ended, some]) => ({node: rows(list, where, `List the ${text}`, undefined, true, ended), some}));          // some says from the numbers whether there are any
   // A check of the log that does not hold is said once, in the view of the checks.  The cards that it touches have a small mark
   const mark = h("button", {type: "button", class: "touched", hidden: true, title: "A check of the log does not hold for these numbers", onclick: () => dispatchEvent(new CustomEvent("checks"))}, "check");
   const node = h("section", {class: "card", id, "aria-labelledby": `${id}-title`},
     h("header", {}, h("div", {}, h("h2", {id: `${id}-title`}, title), whole ? h("span", {class: whole === true ? "of-whole" : "of-whole over-all"}, whole === true ? WHOLE : whole) : null, mark), h("div", {class: "actions"}, numbers, figure.node, explained.node)),
-    told, late, wrong, limits, plot, table, notes, lists.length ? h("p", {class: "links"}, lists) : null);
+    told, late, wrong, limits, plot, table, notes, lists.length ? h("p", {class: "links"}, lists.map(({node}) => node)) : null);
   if (room) node.style.minHeight = `${room}px`;
   return {
     node, plot, table,
     tell: text => { told.hidden = !text; put(told, text ? headline(typeof text === "string" ? text[0].toUpperCase() + text.slice(1) : text) : null); },
-    note: (lines, results = null) => { last = results; mark.hidden = !lines.some(line => line.check); for (const [place, above] of [[limits, true], [notes, false]]) place.replaceChildren(...lines.filter(line => !line.check && !!line.above === above).map(({text}) => h("p", {class: "quiet"}, text))); },
+    note: (lines, results = null) => { last = results; if (results) for (const {node, some} of lists) node.hidden = !!some && !some(results); mark.hidden = !lines.some(line => line.check); for (const [place, above] of [[limits, true], [notes, false]]) place.replaceChildren(...lines.filter(line => !line.check && !!line.above === above).map(({text}) => h("p", {class: "quiet"}, text))); },
     // how is "mark", or "words" when it takes long, or null at the end
     loading: how => { node.classList.toggle("loading", !!how); node.setAttribute("aria-busy", String(!!how)); late.hidden = how !== "words"; },
     fail: error => fail(wrong, error, onAgain)};
@@ -88,6 +88,6 @@ export function notesOf(results) {
   }
   const left = new Map();
   for (const {left: names = [], what = "These numbers", metric, total} of Object.values(results)) if (names.length && !(metric === "queue_ends" && !total)) left.set(what, new Set([...(left.get(what) || []), ...names]));
-  for (const [what, names] of left) out.set(what, {above: true, text: `${what} are for everything, since they cannot be limited to a ${[...names].map(name => NAMES[name] ?? name).join(" or a ")}.`});
+  for (const [what, names] of left) out.set(what, {above: true, text: `${what} cannot be limited to a ${[...names].map(name => NAMES[name] ?? name).join(" or a ")}, so they do not follow that part of the filter.`});
   return [...out.values()];
 }

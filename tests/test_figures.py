@@ -601,9 +601,7 @@ def test_the_timeline_is_one_chart_as_on_its_card(facts, sheets):
     words = lambda: {text.strip() for *_, text in sheets[-1].texts}
     titles = {row.label for row in FIGURES["timeline"].rows}
     figures.make(facts, "timeline", "png")
-    assert not titles & words() and "succeeded" in words()
-    figures.make(facts, "timeline", "png", choice="compact:state:on")
-    assert "Cores" in words() and "Workers" in {text.split(" in each")[0] for text in words()}
+    assert not titles & words() and {"succeeded", "Task Execution Details"} <= words()
 
 
 @pytest.mark.parametrize(
@@ -635,7 +633,7 @@ def test_lines_can_be_left_out(facts, sheets):
     _, notes = figures.make(facts, "what-happened", "png", hide=["cores.idle", "cores.nope"])
     assert "idle" not in [text.strip() for *_, text in sheets[-1].texts]
     assert any("cores.nope" in note for note in notes)
-    assert any("switched off, idle." in " ".join(text) for text in [[t for *_, t in sheets[-1].texts]])
+    assert any('switched off, "idle".' in " ".join(text) for text in [[t for *_, t in sheets[-1].texts]])
     assert figures.hidden_suffix(["cores.idle"]) == "-without-cores.idle" and figures.hidden_suffix([]) == ""
     if len(facts["sessions"]):
         group = figures.ask(facts, "lifetimes")[0].results["stays"].tables["groups"]["group"][0]

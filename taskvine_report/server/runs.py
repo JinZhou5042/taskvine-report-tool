@@ -10,6 +10,7 @@ import threading
 import time
 from collections import OrderedDict, deque
 
+from ..grammar import log_files
 from ..metrics import compute
 from ..store import LogError, find_logs, open_log, peek
 from . import tables
@@ -141,6 +142,7 @@ class Runs:
                         "name": printable(self.name(path)),
                         "state": "reading" if path in self.jobs else "failed" if known else "new",
                         "error": str(known) if known else None,
+                        "bytes": size_of(path),
                     }
                 )
                 continue
@@ -212,12 +214,8 @@ class Runs:
             return parsed
 
     def reading(self, path):
-        try:
-            size = os.path.getsize(path if os.path.isfile(path) else os.path.join(path, "vine-logs", "debug"))
-        except OSError:
-            size = None
         started = self.jobs[path]
-        return Reading(time.monotonic() - started, size, sum(other < started for other in self.jobs.values()))
+        return Reading(time.monotonic() - started, size_of(path), sum(other < started for other in self.jobs.values()))
 
     def parse(self):
         while True:
@@ -256,6 +254,13 @@ class Runs:
         finally:
             with self.lock:
                 self.jobs.pop(path, None)
+
+
+def size_of(path):
+    try:
+        return sum(map(os.path.getsize, log_files(path)))
+    except OSError:
+        return None
 
 
 def printable(name):

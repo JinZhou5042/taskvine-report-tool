@@ -242,7 +242,7 @@ def the_rest_of_the_overview(facts, text, page):
         [name.strip(), flat(f"{long}, {share}")]
         for name, long, share in re.findall(r"^  (\S.*?)  +(\S.*?)  +((?:less than |more than )?[\d.]+%)$", block, re.M)
     ) == sorted(steps["parts"])  # two parts can be equally long
-    assert re.findall(r"^  at .*  task (\d+)  ", block, re.M) == [str(n) for n in steps["long"]]
+    assert re.findall(r"^  at .*  task (\d+)  ", block, re.M) == [str(n) for n in steps["long"] if n is not None]
 
     tiles = flat(page["main-numbers"]["text"])
     numbers = {row[0]: row[1] for row in page["main-numbers"]["rows"]}
@@ -311,17 +311,12 @@ def the_tasks_page(facts, text, page):
         done.filter(done["result"].is_in(["success", "failed", "cancelled"]))
     )
 
-    # The narrow rows on top of the timeline
-    top = {name: dict(lines) for name, lines in page["timeline"]["rows"].items()}
-    assert (
-        number(top["failed"], "without success") == lost
-        and number(top["failed"], "recovery attempts without success") == again
-    )
+    top = {name: dict(lines) for name, lines in page["what-happened"]["rows"].items()}
+    assert number(top["attempts"], "without success") == lost
     left = line("left")[1].split("  ", 1)
     assert sum(number(top["workers"], name) for name in top["workers"] if name != "connected") == int(
         left[0].replace(",", "")
     )
-    assert number(top["workers"], "connected") == len(facts["sessions"])
 
     # Progress
     told, marks = page["progress"]["tell"], line("succeeded after")
@@ -543,7 +538,9 @@ def test_every_line_has_a_name():
         *(f"text-{n}" for n in style["text"]),
         "font",
         "ink",
-        "left",  # the width of the menu
+        "panel",  # the widths of the panel and of the margin beside the page
+        "margin",
+        "bar-height",
         "on",  # the colour of words on a mark, which is one of --on-success and so on
     }
 

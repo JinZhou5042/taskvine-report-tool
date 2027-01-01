@@ -18,11 +18,11 @@ async function open(page, request, name, which, rest = "") {
 async function throughViews(page, request, which, look) {
   await open(page, request, which === "data" ? "恢复 one" : "troubled", which);           // no file moved in the other one
   if (which === "compare") { await look(which); return; }                 // its menu has the other runs
-  if (which === "overview") await page.waitForFunction(() => document.querySelector("nav.views a[data-key^='view fact-']"));
-  const keys = await page.locator("nav.views a").evaluateAll(all => all.map(a => a.dataset.key));
+  if (which === "overview") await page.waitForFunction(() => document.querySelector("a.fact-of"));
+  const keys = await page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(a => a.dataset.key));
   expect(keys.length, which).toBeGreaterThan(3);
   for (const key of keys) {
-    await page.evaluate(key => [...document.querySelectorAll("nav.views a")].find(a => a.dataset.key === key).click(), key);       // also where the picker has the place of the menu
+    await page.evaluate(key => [...document.querySelectorAll("nav.views a, a.fact-of")].find(a => a.dataset.key === key).click(), key);       // also where the picker has the place of the menu
     await quiet(page);
     await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
     await look(`${which}, ${key}`);
@@ -198,13 +198,6 @@ test("on paper the bars of the timeline stay on its axis", async ({page, request
   await page.emulateMedia({media: "print"});
   await page.evaluate(() => dispatchEvent(new Event("beforeprint")));
   await expect.poll(async () => Math.abs(await edges() - before)).toBeLessThan(0.005);
-});
-
-test("cores in use do not have the colour of success", async ({page, request}) => {
-  await open(page, request, "troubled", "workers");
-  const fills = await page.locator(".strip .share").evaluateAll(all => all.map(e => e.getAttribute("fill")));
-  expect(fills.length).toBeGreaterThan(0);
-  expect(fills.filter(fill => fill.includes("--success"))).toEqual([]);
 });
 
 test("the tooltip holds all of its columns, and the focus is not cut off and not like a filter that is set", async ({page, request}) => {

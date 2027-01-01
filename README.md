@@ -56,7 +56,7 @@ Nothing is loaded from the internet, neither by the server nor by the pages.
 
 | Page | Questions |
 |---|---|
-| Run | How the tasks ended, what every core did, and what stands out |
+| Run | How the tasks ended, what every core did, where the core time went, and what stands out |
 | Tasks | How attempts ended and with which reason in the log, what the state was while tasks waited, and how long things took |
 | Workers | When workers came and went, how long tasks took on each machine, how connections ended, and how much of their disks the files took |
 | Data | What was moved, from where and how fast, which files had no copy left, and what the recovery tasks took |

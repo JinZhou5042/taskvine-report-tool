@@ -41,7 +41,7 @@ export function fail(part, error, again) {
   const server = error && ofServer(error);
   if (server) waiting.set(part, {error, again}); else waiting.delete(part);
   part.hidden = !error;
-  put(part, server ? h("p", {}, "This could not be loaded.") : error ? [h("p", {}, error.message), h("button", {type: "button", onclick: again}, "Try again")] : null);
+  put(part, server ? h("p", {}, "This could not be loaded.") : error ? [h("p", {}, error.message), error.status === 404 ? null : h("button", {type: "button", onclick: again}, "Try again")] : null);
   show();
 }
 

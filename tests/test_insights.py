@@ -348,7 +348,7 @@ SPEAKS = {
     ),
     "workers_gone_at_once": (
         workers_vanish,
-        "6 of 8 workers were gone within 1 s",
+        "6 of 8 workers connected at one moment were gone within 1 s",
         "This was at 5 min 2 s, and the next one connected 1 min 58 s later.",
     ),
     "peer_transfers_fail": (

@@ -23,6 +23,7 @@ from taskvine_report.metrics import METRICS, as_json, compute
 from taskvine_report.metrics.timeline import timeline
 from taskvine_report.server import create_app, tables
 from taskvine_report.server.app import WEB
+from taskvine_report.server.runs import size_of
 from taskvine_report.store import open_log
 from tests.logs import INVENTED, PUBLIC, SMALL, copied, there
 
@@ -206,6 +207,21 @@ def test_wrong_questions(client, run):
             and answer.headers["Cache-Control"] == "no-store"
         ), query
     assert client.get("/api/v2/runs/nothing").status_code == 404 and client.get("/api/v1/runs-list").status_code == 404
+
+
+def test_the_list_has_a_picture_of_each_run(client, run):
+    """The states of the cores in percent of the most connected cores, so no step is higher than the picture."""
+    about = next(r for r in client.get("/api/v2/runs").json["runs"] if r["state"] == "ready")
+    picture = about["picture"]
+    assert "success" in picture and len({len(steps) for steps in picture.values()}) == 1
+    assert 50 < max(map(sum, zip(*picture.values()))) < 101
+
+
+def test_the_size_of_a_log_has_its_rotated_part(tmp_path):
+    (tmp_path / "debug").write_bytes(b"x" * 10)
+    assert size_of(str(tmp_path)) == size_of(str(tmp_path / "debug")) == 10
+    (tmp_path / "debug.old").write_bytes(b"x" * 500)
+    assert size_of(str(tmp_path)) == 510 and size_of(str(tmp_path / "nothing")) is None
 
 
 def test_lines(client, run):

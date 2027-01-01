@@ -16,7 +16,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from ..figures import COLUMN, FIGURES, PAGE, file_suffix, hidden_suffix, part_shown
+from ..figures import COLUMN, FIGURES, PAGE, file_suffix, hidden_suffix, part_shown, width_suffix
 
 KINDS = {"pdf": "application/pdf", "svg": "image/svg+xml", "png": "image/png", "csv": "text/csv"}
 WIDTHS = {"one": COLUMN, "two": PAGE}
@@ -75,7 +75,7 @@ def file_name(run, asked, facts):
     name = "-".join(filter(None, (re.sub(r"[^A-Za-z0-9_.]+", "-", word).strip("-.") for word in words)))
     without = "" if asked["kind"] == "csv" else hidden_suffix(asked["hide"])  # the numbers are those of all lines
     part = part_shown(asked["name"], facts, run, asked["window"], asked["where"])
-    return f"{name}{file_suffix(part)}{without}.{asked['kind']}"
+    return f"{name}{width_suffix(asked['width'], asked['kind'])}{file_suffix(part)}{without}.{asked['kind']}"
 
 
 class Drawer:

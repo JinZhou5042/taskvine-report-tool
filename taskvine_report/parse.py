@@ -17,6 +17,7 @@ from .formatting import count
 from .grammar import first_line_if_not_a_log, scan
 from .insights import derive
 from .memory import need_memory_for
+from .metrics.core import compute_without_checks
 from .pool import Pool
 
 ANSWERS, BARS = "answers.json.gz", "timeline.bin.gz"
@@ -106,4 +107,18 @@ def about(facts):
         "copies": len(facts["replicas"]),
         "checks_ok": bool(facts["checks"]["ok"].all()),
         "headline": facts["outlook"]["headline"][0],
+        "picture": picture(facts),
     }
+
+
+def picture(facts):
+    """The cores in each state over time, for the small picture of a run in the list.
+
+    The steps are equally long, and each number is a percentage of the largest number of connected cores.
+    """
+    main = compute_without_checks(facts, "core_states").tables["main"].filter(pl.col("series") != "in use")
+    most = main.filter(pl.col("series") == "connected")["mean"].max()
+    if not most:
+        return {}
+    levels = main.group_by("series", maintain_order=True).agg((pl.col("mean") / most * 100).round(1)).rows()
+    return {series: mean for series, mean in levels if series != "connected" and any(mean)}

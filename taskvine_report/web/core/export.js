@@ -5,13 +5,20 @@ import {get, Problem} from "./api.js";
 import {busy} from "./card.js";
 import {choice} from "./choice.js";
 import {h} from "./dom.js";
+import {stamp} from "./format.js";
 import {state} from "./state.js";
 import {isWhole, shown} from "./window.js";
 
 const KINDS = {pdf: "PDF", svg: "SVG", png: "PNG", csv: "CSV"};
 const WIDTHS = {one: "One column, 3.33 inches", two: "Both columns, 7 inches"};
 const TITLES = {"": "No", 1: "Below the figure"};
-let width = "one", title = "";  // the last choices, for the next card too
+// What the browser keeps, as long as it allows that
+const stored = (where, name, value) => { try { if (value === undefined) return JSON.parse(where().getItem(name)); where().setItem(name, JSON.stringify(value)); } catch { /* then it is asked for again */ } return null; };
+const choices = () => localStorage, files = () => sessionStorage;
+let {width = "one", title = ""} = stored(choices, "export") ?? {};          // the last choices, for the next card and the next visit too
+const keep = () => stored(choices, "export", {width, title});
+// The files that a reload interrupted, as {key: {address: format}}.  The server goes on with them, so they only have to be fetched
+const begun = () => stored(files, "files") ?? {};
 
 // What the page shows now, as the question for the file
 export function query({choices}, id, run, format, now = state(), window = isWhole() ? null : shown()) {
@@ -65,21 +72,24 @@ function filesOf(key) {
 
 // What the entry opens.  fill is called as it opens, and known promises whether there is a figure for this card
 export function exporting(id, run) {
-  const {files, going} = filesOf(`${run?.id} ${id}`);          // going has the files that are being made, by their addresses
-  const widths = choice("Width", WIDTHS, () => width, name => { width = name; widths.show(); });
-  const titles = choice("Name of the run", TITLES, () => title, name => { title = name; titles.show(); });
+  const key = `${run?.id} ${id}`, {files: lines, going} = filesOf(key);          // going has the files that are being made, by their addresses
+  const widths = choice("Width", WIDTHS, () => width, name => { width = name; keep(); widths.show(); });
+  const titles = choice("Name of the run", TITLES, () => title, name => { title = name; keep(); titles.show(); });
 
   let figure = null;
 
+  function remember(address, format) { const all = begun(), mine = {...all[key]}; if (format) mine[address] = format; else delete mine[address]; stored(files, "files", {...all, [key]: mine}); }
+
   // Each file has its own line, so one can be asked for while another is still being made
-  async function make(format) {
-    const address = `/api/v2/runs/${run.id}/figures/${id}?${query(figure, id, run, format)}`, mine = new AbortController();
+  async function make(format, address = `/api/v2/runs/${run.id}/figures/${id}?${query(figure, id, run, format)}`) {
+    const asked = new URLSearchParams(address.split("?")[1]), size = asked.get("width") === "two" ? "both columns" : "one column", part = asked.has("from") ? `, ${stamp(Number(asked.get("from")))} to ${stamp(Number(asked.get("to")))}` : "", mine = new AbortController();
     if (going.has(address)) return;
-    if (!going.size) files.replaceChildren();
+    if (!going.size) lines.replaceChildren();
     going.add(address);
     const seconds = h("span", {class: "quiet"}), line = h("div", {}), tell = (...lines) => line.replaceChildren(...lines.map((text, n) => h("p", {class: n ? "quiet" : null}, text)));
-    line.append(h("div", {class: "so-far"}, h("span", {}, format === "csv" ? "Writing the numbers" : `Drawing the ${KINDS[format]}`), seconds, h("button", {type: "button", onclick: () => mine.abort()}, "Cancel")));
-    files.append(line);
+    line.append(h("div", {class: "so-far"}, h("span", {}, format === "csv" ? `Writing the numbers${part}` : `Drawing the ${KINDS[format]}, ${size}${part}`), seconds, h("button", {type: "button", onclick: () => mine.abort()}, "Cancel")));
+    lines.append(line);
+    remember(address, format);
     const began = Date.now(), count = () => { seconds.textContent = `${Math.round((Date.now() - began) / 1000)} s so far`; }, clock = setInterval(count, 1000);
     count();
     busy(1);
@@ -92,13 +102,15 @@ export function exporting(id, run) {
     } finally {
       clearInterval(clock);
       going.delete(address);
+      remember(address, null);
       busy(-1);
     }
   }
 
   const panel = h("div", {class: "export", id: `${id}-export`}, widths.node, titles.node,
     h("div", {class: "choice files", role: "group", "aria-label": "Format"}, h("span", {class: "quiet"}, "Save as"), Object.entries(KINDS).map(([format, name]) => h("button", {type: "button", onclick: () => make(format)}, name))),
-    files);
+    lines);
   const known = run ? get("/figures").then(all => { figure = all[id]; return !!figure; }, () => false) : Promise.resolve(false);
+  known.then(there => { if (there) for (const [address, format] of Object.entries(begun()[key] ?? {})) make(format, address); });
   return {panel, known, fill: () => { widths.show(); titles.show(); }};
 }

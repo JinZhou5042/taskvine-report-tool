@@ -3,6 +3,7 @@
 import json
 import re
 
+import polars as pl
 import pytest
 
 from taskvine_report import formatting
@@ -47,13 +48,10 @@ def test_the_main_numbers_are_those_of_the_terminal(name):
         f"{formatting.count(n['attempts']['value'])}  {formatting.count(n['failed attempts']['part'])} without "
         f"success, {formatting.percent(n['failed attempts']['value'], 1)}"
     )
-    for number, said in (
-        ("useful", "in attempts that succeeded"),
-        ("lost", "in attempts without success"),
-        ("idle", "idle"),
-        ("waiting", "finished, waiting for the manager"),
-    ):
-        assert line(said).startswith(formatting.percent(n[number]["value"], 1)), number
+    for state, said in (("success", "succeeded"), ("failed", "without success"), ("idle", "idle")):
+        part = compute(facts, "core_states").tables["time"].row(by_predicate=pl.col("state") == state, named=True)
+        assert line(said).startswith(formatting.percent(part["share"], 1)), state
+    assert line("without success").startswith(formatting.percent(n["lost"]["value"], 1))
     reasons = line("reasons")
     assert (
         f"worker gone {formatting.count(n['worker lost']['part'])}" in reasons

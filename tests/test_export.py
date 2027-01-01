@@ -214,7 +214,10 @@ def test_a_window_and_a_filter(run, capsys):
         "cores.idle",
     ]
     assert exported([str(run), *call]) == 0
-    made = {path.name.partition("-0-to-")[0] + path.suffix: path for path in (run / "figures").iterdir()}
+    made = {
+        path.name.partition("-0-to-")[0].removesuffix("-wide") + path.suffix: path
+        for path in (run / "figures").iterdir()
+    }
     assert all(
         path.stem.endswith("s-result-failed" + "-without-cores.idle" * (name == "timeline.svg"))
         for name, path in made.items()
@@ -231,6 +234,7 @@ def test_a_window_and_a_filter(run, capsys):
         hide=["cores.idle"],
         run="run",
     )
+    assert made["timeline.svg"].name.startswith("timeline-wide-")
     assert made["timeline.svg"].read_bytes() == svg and b'width="504pt"' in svg
     assert (
         exported([str(run), "-f", "progress", "--where", "category=nothing"]) == 1
@@ -385,16 +389,38 @@ def test_a_line_has_one_name_for_all_figures(run, capsys):
             "-t",
             "svg",
             "--hide",
-            "finished, waiting for the manager",
+            "sent or finished, waiting",
             "--hide",
             "idle,lost",
         ]
     )
     assert "None of these" not in capsys.readouterr().out.partition("--hide lost")[0]  # a comma in the word of a line
-    exported([str(run), "-f", "what-happened,tries,timeline", "--hide", "cores.idle", "--hide", "cores.idl"])
+    assert exported([str(run), "-f", "what-happened,tries,timeline", "--hide", "cores.idle"]) == 0
     said = capsys.readouterr().out
     assert "--hide cores.idle.  These figures have it, what-happened and timeline" in said
-    assert "--hide cores.idl.  None of these figures has such a line.  Did you mean cores.idle" in said
+    made = set((run / "figures").iterdir())
+    assert exported([str(run), "-f", "what-happened", "-t", "png", "--hide", "cores.idl"]) == 1
+    assert "None of these figures has a line cores.idl.  Did you mean cores.idle" in capsys.readouterr().err
+    assert set((run / "figures").iterdir()) == made
+
+
+def test_lines_with_a_comma_in_their_name_stand_between_commas():
+    words = {export.spoken(one) for one in ("sent or finished, waiting", "idle", "waiting")}
+    for text in ("sent or finished, waiting,idle", "sent-or-finished,-waiting,idle"):
+        assert [export.spoken(one) for one in export.lines_named(text, words)] == ["sent-or-finished,waiting", "idle"]
+    assert export.lines_named("idle,waiting", words) == ["idle", "waiting"]
+
+
+def test_the_words_of_the_page_are_understood(run, capsys):
+    assert exported([str(run), "-f", "progress", "--where", "reason=worker gone", "-t", "svg", "-t", "png"]) == 0
+    made = {path.name for path in (run / "figures").iterdir()}
+    assert exported([str(run), "-f", "progress", "--where", "reason=worker lost", "-t", "svg,png"]) == 0
+    assert {path.name for path in (run / "figures").iterdir()} == made and len(made) == 2
+    assert exported([str(run), "--tables", "connections,messages"]) == 0
+    assert {"sessions.csv", "notices.csv"} <= {path.name for path in (run / "figures").iterdir()}
+    capsys.readouterr()
+    assert exported([str(run), "-f", "Task Execution Timeline"]) == 2
+    assert "Did you mean timeline" in capsys.readouterr().err
 
 
 def test_a_narrow_figure_says_that_words_are_cut(run, capsys):
@@ -556,7 +582,10 @@ def test_the_page_gets_the_figure_of_the_command(client, run):
         assert answer.status_code == 200 and answer.mimetype == mime
         (made,) = (run / "figures").glob(f"*.{kind}")
         assert answer.headers["Content-Disposition"] == f'attachment; filename="{client.run}-{made.name}"'
-        assert made.stem.startswith("timeline-0-to-") and answer.data == made.read_bytes()
+        assert (
+            made.stem.startswith("timeline-0-to-" if kind == "csv" else "timeline-wide-0-to-")
+            and answer.data == made.read_bytes()
+        )
     assert "One row is" in bring(client, f"timeline?{query}").headers["X-Notes"]
     assert set(client.get("/api/v2/figures").json) == set(FIGURES)
 
