@@ -61,6 +61,7 @@ class Result:
     total: int = 0  # these and the ones that could not be shown, both after the filter
     left_out: list = field(default_factory=list)  # [count, why] for things that are not in the tables
     failed_checks: list = field(default_factory=list)  # checks that make this metric doubtful
+    no_effect: list = field(default_factory=list)  # filters that these params do not follow, unlike others
     once: object = field(default=None, repr=False)  # once(key, make) keeps what make gives for the next window
 
     def to_dict(self):
@@ -76,6 +77,7 @@ class Result:
             "total": self.total,
             "left_out": self.left_out,
             "failed_checks": self.failed_checks,
+            "no_effect": self.no_effect,
             "tables": {
                 name: {
                     "columns": [
@@ -99,6 +101,10 @@ class TablesInUse(dict):
     def every_session(self):
         """The connections that a filter leaves out too, since the other end of a transfer can be one of them."""
         return self.every["sessions"]
+
+    def every_attempt(self):
+        """The same for attempts, since the ones at a machine are compared with those at all others."""
+        return self.every["attempts"]
 
     def __missing__(self, table):
         raise LookupError(f"the metric {self.metric.name} reads the table {table}, which has to stand in its uses")

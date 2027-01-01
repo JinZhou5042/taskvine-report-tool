@@ -18,6 +18,8 @@ let together = [];
 export const atOnePlace = attempts => { together = attempts; };
 
 function list(title, rows, now, text) {
+  // The open one is in sight when there are many
+  requestAnimationFrame(() => { for (const one of document.querySelectorAll('.tries [aria-current="true"]')) { const box = one.closest("ul"); box.scrollTop = one.offsetTop - box.offsetTop - box.clientHeight / 2; } });
   return h("div", {class: "tries"}, h("p", {class: "quiet"}, title), h("ul", {}, rows.map(r => h("li", {}, to({open: `attempt-${r.attempt}`}, {"data-key": `attempt-${r.attempt}`, "aria-current": r.attempt === now.attempt ? "true" : null, title: `${words(r)}, ${brief(r.category, 60)}, sent at ${stamp(r.dispatched, 0.01)}`},
     h("i", {class: "swatch", style: {"--ink": ink(colour(r))}}), text(r))))));
 }

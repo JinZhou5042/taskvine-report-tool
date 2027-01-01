@@ -73,7 +73,7 @@ test("every view can be printed as soon as it rests, with its name, its colours,
   await page.addInitScript(() => addEventListener("beforeprint", () => queueMicrotask(() => {
     const right = document.body.getBoundingClientRect().right + 1;
     window.atPrint = {
-      empty: [...document.querySelectorAll(".card")].filter(c => ![...c.querySelectorAll("svg, table, p, li")].some(e => !e.closest("header, .notes") && !e.matches(".late") && e.getClientRects().length && e.textContent.trim())).map(c => c.id),
+      empty: [...document.querySelectorAll(".card")].filter(c => ![...c.querySelectorAll("svg, table, p, li")].some(e => !e.closest("header, .notes, .limits") && !e.matches(".late") && e.getClientRects().length && e.textContent.trim())).map(c => c.id),
       over: [...document.querySelectorAll("main svg, main table")].filter(e => e.getClientRects().length && e.getBoundingClientRect().right > right).map(e => e.closest(".card")?.id),
     };
   })));

@@ -44,7 +44,8 @@ export function asking({ask, run, frame, early = false, again = []}, done) {
       const found = await Promise.all(Object.entries(ask).map(async ([key, {metric, params, where, what, whole, all}]) => {
         const own = typeof where === "function" ? where() : where;
         const {where: usable, left} = known ? filtered(all ? [] : known[metric].filters, chosen, own) : {where: own, left: []};
-        return [key, {...await get(address(run, metric, {window: whole ? null : window, params: typeof params === "function" ? params() : params, where: usable}), controller.signal), left, what}];
+        const answer = await get(address(run, metric, {window: whole ? null : window, params: typeof params === "function" ? params() : params, where: usable}), controller.signal);
+        return [key, {...answer, left: [...left, ...answer.no_effect.filter(name => Object.hasOwn(chosen, name))], what}];
       }));
       controller.signal.throwIfAborted();
       frame.fail(null);

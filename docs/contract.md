@@ -574,6 +574,7 @@ exist and `ValueError` for a window that ends before it starts and for a filter 
 | `total` | These and the ones that could not be shown, both after the filter |
 | `left_out` | A list of `[count, why]` |
 | `failed_checks` | Names of checks that do not hold and touch this metric. The numbers are doubtful when there is one |
+| `no_effect` | Names of filters in the question that the chosen parameters do not follow, such as a machine for the sizes of files |
 | `tables` | For each table `columns` with `name`, `unit`, and `about`, the number of `rows`, and `data` as `{column: [values]}` |
 
 Filters.
@@ -1105,7 +1106,7 @@ Table `whole`
 
 **What did each machine do, and how long did its tasks take?** Connections open in the time range, attempts that ended in it, core time inside it, and transfers between workers that ended in it.
 
-Reads `sessions`, `attempts`, `core_ledger`, `cluster`, `transfers`. Filters `category`.
+Reads `sessions`, `attempts`, `core_ledger`, `cluster`, `transfers`. Filters `category`, `host`, `worker`.
 
 Table `main`
 
@@ -1123,7 +1124,8 @@ Table `main`
 | `failed_recovery` | attempts | of these, of recovery tasks |
 | `core_s` | core s | connected |
 | `lost_core_s` | core s | in attempts without success |
-| `used_core_s` | core s | in all other attempts |
+| `used_core_s` | core s | in all other attempts that pass the filter |
+| `other_core_s` | core s | in attempts that the filter leaves out |
 | `idle_core_s` | core s | idle |
 | `slowness` | × | running time of its attempts that succeeded, over their number times the mean of the category on all machines, at least 5 attempts |
 | `sent_bytes` | bytes | sent to other workers |

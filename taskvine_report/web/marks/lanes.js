@@ -8,12 +8,12 @@ import {draw, pile} from "./timeplot.js";
 const LANE = 17, GAP = 3, EDGE = 1, LEAST = 3;             // pixels, where LEAST is the height of the smallest mark
 const topOf = n => EDGE + n * (LANE + GAP);
 export const HEIGHT = topOf(3) - GAP + EDGE;               // of the three lanes
-const NAMES = [["Cores in use", "in use"], ["No success", "no success"], ["Unplanned ends", "ends"]];           // and for a narrow page
+const NAMES = [["Cores in use", "in use"], ["No success", "no success"], ["Unplanned ends", "unplanned"]];           // and for a narrow page
 
 // The names in front of the lanes, which begin where the page does, before the plots, and their ground
 export function grounds(x, narrow) {
   const [x0, x1] = x.range();
-  return NAMES.map((names, n) => [s("text", {class: "lane-name", x: narrow ? -14 : -20, y: topOf(n) + LANE / 2, dy: "0.33em"}, names[narrow ? 1 : 0]), s("rect", {class: "ground", x: x0, y: topOf(n), width: x1 - x0, height: LANE})]);
+  return NAMES.map((names, n) => [s("text", {class: narrow ? "lane-name narrow-name" : "lane-name", x: narrow ? -11 : -24, y: topOf(n) + LANE / 2, dy: "0.33em"}, names[narrow ? 1 : 0]), s("rect", {class: "ground", x: x0, y: topOf(n), width: x1 - x0, height: LANE})]);
 }
 
 // How many of the connected cores were in use, the darker the more, in the colour of plain numbers, since the

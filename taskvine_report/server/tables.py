@@ -58,6 +58,8 @@ NAMES = {
     },
     "waits": {"category": ("task", "tasks", "category", "category of the task")},
 }
+# Filters of a transfer, which belongs to the machine that sends and to the one that receives
+EITHER = {"transfers": {"host": ("source_host", "dest_host"), "worker": ("source_worker", "dest_worker")}}
 # Lengths that a list can show, sort and limit to a range, each made from columns of the log once for the whole table
 LENGTHS = {
     "attempts": {
@@ -137,6 +139,8 @@ def has_value(facts, table, column, given):
 
     A range of numbers is {"from": 2, "to": 3} in the place of the list of values.
     """
+    if column in EITHER.get(table, {}):
+        return pl.any_horizontal(has_value(facts, table, name, given) for name in EITHER[table][column])
     if isinstance(given, dict):
         return in_range(facts, table, column, given)
     known = [v for v in given if v is not None]
@@ -348,7 +352,7 @@ def found_rows(facts, table, window, where, search, ended):
     elif ended and end:
         keep.append(pl.col(end).is_not_null())
     for column, given in (where or {}).items():
-        if column not in known:
+        if column not in known and column not in EITHER.get(table, {}):
             raise ValueError(f"{table} has no column {column}")
         keep.append(has_value(facts, table, column, given))
     if not keep and not search.strip():

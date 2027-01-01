@@ -19,7 +19,9 @@ test("the address holds the whole state", () => {
   assert.deepEqual(fromSearch(toSearch(state)), state);
   assert.equal(toSearch(fromSearch("")), "");
   assert.deepEqual([fromSearch("?rows=toString").rows, fromSearch("?attempt=7").open], ["compact", "attempt-7"]);
-  for (const bad of ["?from=5", "?from=9&to=3", "?from=a&to=b", "?where=[", "?where=3", "?where={\"a\":1}", "?from=&to="]) {
+  assert.deepEqual([fromSearch("?from=5").from, fromSearch("?to=5").from, fromSearch("?to=5").to], [5, 0, 5]);
+  assert.ok(fromSearch("?from=5").to > 1e9);                      // as far as the run goes
+  for (const bad of ["?from=9&to=3", "?from=a&to=b", "?where=[", "?where=3", "?where={\"a\":1}", "?from=&to="]) {
     const {from, to, where} = fromSearch(bad);
     assert.deepEqual([from, to, where], [null, null, {}], bad);
   }
@@ -82,9 +84,9 @@ test("the marks of the time axis are round on the clock too", () => {
 
 test("a typed moment is understood, or the answer says what does not fit", () => {
   const since = text => readTime(text, {run: evening, clock: false}), by = (text, from = 0) => readTime(text, {run: evening, clock: true, from}), close = (found, t) => assert.ok(Math.abs(found.time - t) < 1e-3, `${JSON.stringify(found)} ${t}`);
-  for (const [text, t] of [["1 h 20 min", 4800], ["1h20min", 4800], [" 1 H 20 Min ", 4800], ["1:20:00", 4800], ["4800", 4800], ["4800.5", 4800.5], ["2 d 3 h", 183600], ["90 min", 5400], ["250 ms", 0.25], ["1 min 12.25 s", 72.25], ["0", 0], ["30:00:00", 108000], ["2 days", 172800]]) close(since(text), t);
+  for (const [text, t] of [["1 h 20 min", 4800], ["1h20min", 4800], ["1 h 20", 4800], ["2m5", 125], [" 1 H 20 Min ", 4800], ["1:20:00", 4800], ["4800", 4800], ["4800.5", 4800.5], ["2 d 3 h", 183600], ["90 min", 5400], ["250 ms", 0.25], ["1 min 12.25 s", 72.25], ["0", 0], ["30:00:00", 108000], ["2 days", 172800]]) close(since(text), t);
   close(since("200001"), 200000.4);                               // within the last second
-  for (const text of ["", "soon", "20 min 1 h", "1 h 1 h", "1 h 20", "-5", "1:99:00", "1:20:00:00", "3 weeks", "13:05:61", "1e3", "toString"]) assert.match(since(text).wrong, /^Write a time such as/, text);
+  for (const text of ["", "soon", "20 min 1 h", "1 h 1 h", "-5", "1:99:00", "1:20:00:00", "3 weeks", "13:05:61", "1e3", "toString"]) assert.match(since(text).wrong, /^Write a time such as/, text);
   assert.match(since("1:20").wrong, /hours or minutes/);
   assert.equal(since("3 d").wrong, "The run ended after 2 d 7 h 33 min 20 s.");
   close(by("21:31"), 59.75);
@@ -100,7 +102,9 @@ test("a typed moment is understood, or the answer says what does not fit", () =>
   for (const [text, t] of [["22", 1799.75], ["10 pm", 1799.75], ["10:30 PM", 3599.75], ["12:10 am", 9599.75], ["1 a.m.", 12599.75], ["end", evening.duration_s], ["start", 0]]) close(by(text), t);
   for (const text of ["25", "13 pm", "4800", "11.5"]) assert.match(by(text).wrong, /^Write a time of the clock/, text);
   assert.match(by("4800").wrong, /Since the start takes a time such as 1 h 20 min\.$/);
-  assert.match(by("11h").wrong, /^This can mean 11:00 or 11 h after the start\./);
+  assert.match(by("11h").wrong, /^Clock time takes a time of the day\./);
+  const long = {...evening, duration_s: 55 * 3600}, later = readTime("30h", {run: long, clock: true}).wrong.match(/(\S+ \S+) for 30 h/)[1];
+  assert.ok(Math.abs(readTime(later, {run: long, clock: true}).time - 30 * 3600) < 60);           // with its day, since the first time of this name is another one
   for (const text of ["11 am", "12:10 pm", "1:20"]) assert.match(since(text).wrong, /Clock time takes a time of the day\.$/, text);
   close(readTime("7 d", {run: evening, clock: false, last: true}), evening.duration_s);
   close(readTime("2026-03-01 00:00", {run: evening, clock: true, last: true}), evening.duration_s);

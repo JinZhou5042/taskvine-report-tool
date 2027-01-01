@@ -4,7 +4,7 @@ import {s} from "./dom.js";
 import {clock, moment} from "./format.js";
 import {point} from "./pointer.js";
 import {state} from "./state.js";
-import {cancel, hold, isWhole, keyed, length, movement, press, release, show, shown, step, whole} from "./window.js";
+import {cancel, CLOSER, hold, isWhole, keyed, length, movement, press, release, show, shown, step, whole, zoom} from "./window.js";
 
 const KNOB = 5, REACH = 24, NEAR = 3, FINEST = 2000;          // pixels from the middle of a handle to the end of its knob, that take hold of a handle, pixels that are no movement yet, and the steps of a handle over the whole run
 const set = (node, values) => { for (const [k, v] of Object.entries(values)) node.setAttribute(k, v); };
@@ -91,7 +91,7 @@ export function grips(svg, scale, height, run) {
   svg.addEventListener("pointerup", finish);
   svg.addEventListener("pointercancel", finish);
   svg.addEventListener("pointerleave", () => { if (!going?.moved) point(null); });
-  svg.addEventListener("dblclick", () => { cancel(); whole(); });
+  svg.addEventListener("dblclick", event => { cancel(); zoom(CLOSER, time(event)); });
 
   // ---------------------------------------------------------------------------------------------------------- keys
 

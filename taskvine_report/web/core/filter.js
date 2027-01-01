@@ -6,7 +6,9 @@ import {busy, NAMES} from "./card.js";
 import {h, put} from "./dom.js";
 import {brief, count, some} from "./format.js";
 import {called} from "./names.js";
+import {withKeys} from "./place.js";
 import {change, listen, state} from "./state.js";
+import {whenBack} from "./trouble.js";
 import {isWhole, shown} from "./window.js";
 
 const MOST = 100;               // values that are listed at once
@@ -14,18 +16,21 @@ const PLURAL = {kind: "kinds", result: "results", reason: "reasons", category: "
 
 export function filter(run) {
   const add = h("button", {type: "button", "aria-expanded": "false", onclick: () => toggle()}, "Filter"), chips = h("div", {class: "chips"});
-  const search = h("input", {type: "search", placeholder: "Search", "aria-label": "Search the values", oninput: () => list()}), tabs = h("div", {class: "tabs", role: "group", "aria-label": "What to filter by"}), values = h("ul", {class: "values-of"}), more = h("p", {class: "quiet"});
+  const search = h("input", {type: "search", placeholder: "Search", "aria-label": "Search the values", oninput: () => list(), onkeydown: event => { if (event.key === "Enter" && search.value.trim()) values.querySelector("button")?.click(); }}), tabs = h("div", {class: "tabs", role: "group", "aria-label": "What to filter by"}), values = h("ul", {class: "values-of"}), more = h("p", {class: "quiet"});
   const panel = h("div", {class: "panel", hidden: true, role: "dialog", "aria-label": "Filter"}, tabs, h("div", {class: "values-side"}, search, values, more));
   const node = h("div", {class: "filter"}, add, chips, panel);
-  let name = "category", known = null, wait = null;
+  let name = "category", known = null, wait = null, back = null;
 
   const set = (key, chosen) => { const where = {...state().where}; if (chosen.length) where[key] = chosen; else delete where[key]; change({where}); };
 
   function toggle(open = panel.hidden) {
     panel.hidden = !open;
     add.setAttribute("aria-expanded", String(open));
-    if (open) { search.value = ""; load(); }
+    if (open) { search.value = ""; load().then(write); }
   }
+
+  // With a mouse the letters go to the search at once.  A finger would only bring the keys of the phone over the list
+  const write = () => { if (!panel.hidden && !search.hidden && matchMedia("(hover: hover)").matches) search.focus({preventScroll: true}); };
 
   async function load() {
     wait?.abort();
@@ -38,6 +43,7 @@ export function filter(run) {
       list();
     } catch (error) {
       if (error.name !== "AbortError") put(values, h("li", {}, error.message));
+      if (error.status === 0) { back?.(); back = whenBack(() => { if (!panel.hidden) load(); }); }
     } finally {
       busy(-1);
     }
@@ -50,7 +56,9 @@ export function filter(run) {
     // A chosen value stays in the list also when nothing in this window has it
     const all = [...known[name], ...chosen.filter(v => !known[name].some(k => k.value === v)).map(value => ({value, attempts: 0}))];
     const found = all.filter(({value, machine}) => !words || `${value} ${machine ?? ""}`.toLowerCase().includes(words));
-    put(tabs, Object.entries(NAMES).map(([key, title]) => h("button", {type: "button", "data-key": `tab ${key}`, "aria-pressed": String(key === name), onclick: () => { name = key; search.value = ""; list(); }},
+    // What is typed in full comes first, so that Enter takes worker 36 and not 369
+    if (words) found.sort((p, q) => (String(q.value).toLowerCase() === words) - (String(p.value).toLowerCase() === words));
+    put(tabs, Object.entries(NAMES).map(([key, title]) => h("button", {type: "button", "data-key": `tab ${key}`, "aria-pressed": String(key === name), onclick: () => { name = key; search.value = ""; list(); if (!withKeys()) write(); }},
       h("span", {}, title[0].toUpperCase() + title.slice(1)), h("span", {class: "quiet"}, count(known[key].length)))));
     search.hidden = all.length <= 8;
     put(values, found.slice(0, MOST).map(({value, attempts, machine}) => h("li", {}, h("button", {type: "button", "data-key": `value ${value}`, "aria-pressed": String(chosen.includes(value)), title: machine ? `worker ${value} at ${machine}` : value,
@@ -78,5 +86,5 @@ export function filter(run) {
     if (!panel.hidden && (changed.has("from") || changed.has("to"))) load();
   });
   show();
-  return {node, stop: () => { stop(); wait?.abort(); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", key, true); }};
+  return {node, stop: () => { stop(); back?.(); wait?.abort(); document.removeEventListener("pointerdown", outside); document.removeEventListener("keydown", key, true); }};
 }

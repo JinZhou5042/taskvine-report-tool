@@ -12,7 +12,7 @@ export const swatch = (colour, look = "") => h("i", {class: `swatch ${look}`, st
 export const colourOf = a => named("core_states", a.result === "success" ? a.kind === "recovery" ? "recovery" : "success" : ["unfinished", "cancelled"].includes(a.result) ? a.result : "failed").colour;
 // An attempt ends without success, and a task fails
 const ended = (a, kind) => `${called(kind, a.result)}${a.result === "failed" && a.reason ? `, ${called("reason", a.reason)}` : ""}`;
-export const became = a => ended(a, "result"), taskBecame = t => ended(t, "task_result");
+export const became = a => ended(a, "result"), taskBecame = t => t.result === "unfinished" && t.done != null ? "result not in the log" : ended(t, "task_result");
 export const outcome = a => [swatch(colourOf(a)), " ", became(a)], taskOutcome = t => [swatch(colourOf(t)), " ", taskBecame(t)];
 
 // What became of n connections, for a sentence

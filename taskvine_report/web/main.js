@@ -4,7 +4,7 @@ import * as api from "./core/api.js";
 import {busy, NAMES, whileLoading} from "./core/card.js";
 import {watchClicks} from "./core/clicks.js";
 import {h, put} from "./core/dom.js";
-import {count, duration, size, stamp, timesBy, upper, some} from "./core/format.js";
+import {brief, count, duration, size, stamp, timesBy, some} from "./core/format.js";
 import {gestures} from "./core/gestures.js";
 import {misfits} from "./core/misfits.js";
 import {cards, lists, opened, pages, to} from "./core/open.js";
@@ -14,7 +14,7 @@ import {copyWhole} from "./core/names.js";
 import {change, FRESH, listen, start, state} from "./core/state.js";
 import {strip} from "./core/strip.js";
 import {load as loadStyle} from "./core/style.js";
-import {ofServer, trouble} from "./core/trouble.js";
+import {ofServer, trouble, whenBack} from "./core/trouble.js";
 import {isWhole, setRun, shown} from "./core/window.js";
 import * as laststepsCards from "./views/laststeps.js";
 import * as overviewCards from "./views/overview.js";
@@ -44,6 +44,11 @@ const entries = h("nav", {class: "views", "aria-label": "Views of this page"}), 
 const left = h("div", {class: "left"}, h("div", {class: "which"}, to({...FRESH, run: null, page: "overview"}, {class: "name", title: "Show the list of runs"}, "TaskVine report"), picker), short, entries);
 let run = null, running = [], axis = null, beside = null, opening = null, all = {runs: []};
 
+// Somebody can have typed the title of a page, or its name in capitals
+function namedPage() {
+  const typed = state().page.toLowerCase(), meant = Object.keys(PAGES).find(name => [name, PAGES[name].title.toLowerCase()].includes(typed));
+  if (meant && meant !== state().page) change({page: meant}, "replace");
+}
 const pageNow = () => Object.hasOwn(PAGES, state().page) ? state().page : "overview";
 const viewsNow = () => run ? PAGES[pageNow()].views(run, all.runs) : [];
 // A page that draws itself says which entry is chosen, and else the address has its id
@@ -52,6 +57,7 @@ const placeOf = ({id, patch = {}}) => ({...patch, ...(PAGES[pageNow()].make ? {}
 const halt = () => { for (const part of running.splice(0)) part.stop?.(); };
 const stop = () => { halt(); axis?.stop(); axis?.node.remove(); axis = null; };
 const message = (...children) => page.replaceChildren(h("section", {class: "card message"}, ...children));
+const allRuns = () => to({...FRESH, run: null, page: "overview"}, {}, "Show the list of runs");
 
 function menu() {
   picker.replaceChildren(...all.runs.map(r => h("option", {value: r.id, selected: r.id === state().run}, r.state === "failed" ? `${r.name}, cannot be read` : r.name)));
@@ -62,7 +68,8 @@ function menu() {
   put(nav, (run ? Object.entries(PAGES) : []).map(([name, {title}]) => to({page: name}, {class: null, "data-key": name, "aria-current": pageNow() === name ? "page" : null}, title)));
   const views = viewsNow(), now = chosen(views);
   put(entries, views.map(view => view.head ? h("h2", {}, view.head) : to(placeOf(view), {class: null, "data-key": `view ${view.id}`, title: view.about, "aria-current": view === now ? "true" : null}, h("span", {}, view.title), view.value ? h("span", {class: "value"}, view.value) : null)));
-  put(short, views.map((view, n) => view.head ? null : h("option", {value: n, selected: view === now}, view.title)));
+  // Without a chosen one the first would look chosen
+  put(short, now ? null : h("option", {value: "", selected: true, disabled: true}, views.find(view => view.head)?.head ?? ""), views.map((view, n) => view.head ? null : h("option", {value: n, selected: view === now}, view.title)));
   short.hidden = views.length < 2;
 }
 
@@ -71,7 +78,9 @@ addEventListener("checks", () => change({page: "overview", card: "checks"}));
 
 // What the address asks for and the run does not have
 async function fits() {
-  const mine = run, out = mine ? await misfits(mine) : [];
+  const mine = run, out = mine ? await misfits(mine) : [], {card} = state();
+  // The facts are views too, and come later
+  if (run === mine && mine?.facts && card && !PAGES[pageNow()].make && !viewsNow().some(view => view.id === card)) out.push(`There is no view "${brief(card, 60)}" on this page, so this is the first one.`);
   if (run === mine) put(unfit, out.map(text => h("p", {class: "alert"}, text)));
 }
 
@@ -118,15 +127,51 @@ function show() {
 // What stands out comes after the first view, unless the address asks for it
 async function facts() {
   const mine = run, asked = () => pageNow() === "overview" && state().card && !overviewCards.overview(mine).some(v => v.id === state().card), late = asked();
-  const found = await overviewCards.factsOf(mine).catch(() => null);
+  const found = await overviewCards.factsOf(mine).catch(error => { if (error.status === 0 && run === mine) whenBack(() => { if (run === mine) facts(); }); });
   if (run !== mine || !found) return;
   mine.facts = found;
+  fits();
   if (late && pageNow() === "overview") show(); else if (pageNow() === "overview") menu();
 }
 
+// Asks for a run, and says so while its log is being read.  With the signal the message ends too, so it never comes over another page
+function ask(id) {
+  const wait = new AbortController(), found = api.open(id, ({seconds, bytes}) => message(h("h2", {}, "The log is being read"),
+    h("p", {class: "quiet"}, `${bytes ? `${size(bytes)}, ` : ""}${duration(Math.round(seconds))} so far.  This is done once, later the run opens at once.`)), wait.signal);
+  found.catch(() => {});
+  return {wait, found};
+}
+
+// The list of runs asks the server again, since a log can have been read in the meantime, and goes on while one is being read
+let following = null;
+function showList() {
+  let shown = JSON.stringify(all);
+  page.replaceChildren(list(all));
+  const look = async () => {
+    const mine = following, found = await api.runs().catch(error => error);
+    if (mine !== following || state().run) return;
+    if (found instanceof Error) { refused("The list of runs cannot be shown", found, () => openRun()); return; }
+    if (JSON.stringify(found) !== shown) { all = found; shown = JSON.stringify(all); put(page, list(all)); menu(); }
+    if (all.runs.some(r => r.state === "reading")) following = setTimeout(look, 1500);
+  };
+  following = setTimeout(look, 0);
+}
+
+// When the server does not answer, the page goes on by itself as soon as it does
+let back = null;
+function refused(title, error, again, text = error.message, ...links) {
+  message(h("h2", {}, ofServer(error) ?? title), h("p", {}, text), h("p", {class: "steps-of"}, again ? h("button", {type: "button", onclick: again}, "Try again") : null, links));
+  if (error.status === 0) back = whenBack(again);
+}
+
+// first is a question for the run that was asked already
 async function openRun(first) {
-  opening?.abort();
-  const mine = opening = new AbortController();
+  if (!first) opening?.abort();
+  const {wait: mine, found: asked} = first ?? (state().run ? ask(state().run) : {wait: new AbortController()});
+  opening = mine;
+  back?.();
+  clearTimeout(following);
+  following = null;
   stop();
   beside?.stop();
   run = beside = null;
@@ -135,15 +180,14 @@ async function openRun(first) {
   menu();
   if (!state().run) {
     document.title = "TaskVine report";
-    page.replaceChildren(list(all));
+    showList();
     return;
   }
   page.replaceChildren();
   const name = all.runs.find(r => r.id === state().run)?.name, loaded = whileLoading(() => {}, () => { if (!page.childElementCount) message(h("h2", {}, name ? `Opening ${name}` : "Opening the run"), h("p", {class: "quiet"}, "Waiting for the report server.")); });
   busy(1);
   try {
-    const found = await (first || api.open(state().run, ({seconds, bytes}) => message(h("h2", {}, "The log is being read"),
-      h("p", {class: "quiet"}, `${bytes ? `${size(bytes)}, ` : ""}${duration(Math.round(seconds))} so far.  This is done once, later the run opens at once.`)), mine.signal));
+    const found = await asked;
     if (mine.signal.aborted) return;
     run = found;
     setRun(run);
@@ -158,48 +202,59 @@ async function openRun(first) {
     beside = side(run);
     app.append(beside.node);
   } catch (error) {
-    if (error.name === "AbortError") return;
-    message(h("h2", {}, ofServer(error) ?? "This run cannot be shown"), h("p", {}, error.message), h("button", {type: "button", onclick: () => openRun()}, "Try again"));
+    if (error.name === "AbortError" || mine.signal.aborted) return;
+    // Somebody can have typed its name.  A log with more than one manager opens the first, and the page names the others
+    const unknown = ["unknown_run", "not_found"].includes(error.code), typed = state().run.toLowerCase(), named = unknown ? all.runs.find(r => [typed, `${typed}, run 1`].includes(r.name.toLowerCase())) : null;
+    if (named) { change({run: named.id}, "replace"); return; }
+    refused("This run cannot be shown", error, unknown ? null : () => openRun(), unknown ? `There is no run ${brief(state().run, 60)} here.` : error.message, all.runs.length > 1 || unknown ? allRuns() : null);
   } finally {
     loaded();
     busy(-1);
   }
 }
 
-// Cards that stay on the whole run say so while a window is chosen, css/page.css
-const windowed = () => document.documentElement.classList.toggle("with-window", !!run && !isWhole());
+// Cards that stay on the whole run say so while a part of it is chosen, css/page.css
+const windowed = () => {
+  const {classList} = document.documentElement, part = !!run && !isWhole();
+  classList.toggle("with-window", part);
+  classList.toggle("with-part", part || !!run && Object.keys(state().where).length > 0);
+};
 
 listen((_, changed, back) => {
   if (changed.has("clock")) timesBy(run?.run ?? null, state().clock);                  // before the cards draw, which listen after this
-  if (changed.has("from") || changed.has("to")) windowed();
+  if (["from", "to", "where"].some(name => changed.has(name))) windowed();
   if (changed.has("run")) { openRun(); return; }
   if (!run) return;
   if (changed.has("page") || changed.has("card") && !PAGES[pageNow()].make) { show(); if (back) toPlace(back.y); else scrollTo(0, 0); }
   else if (["find", "other", "pick"].some(name => changed.has(name))) menu();
-  if (["page", "from", "where", "find", "open"].some(name => changed.has(name))) fits();
+  if (["page", "card", "from", "where", "find", "open"].some(name => changed.has(name))) fits();
 });
 addEventListener("changed", () => openRun());           // the log has grown, so all numbers have to come from the new version
 
 start();
+namedPage();
 watch();
 watchClicks();
 const paper = h("p", {class: "paper"});              // what the menu and the axis at the top say, for a page on paper
 copyWhole();
-watchPrint(() => { const s = state(); paper.textContent = !run ? "" : `${run.name}, ${PAGES[s.page]?.title ?? ""}, ${isWhole() ? "the whole run" : `from ${stamp(shown()[0], 0.001)} to ${stamp(shown()[1], 0.001)}`}${Object.entries(s.where).map(([name, values]) => `, only ${NAMES[name] ?? name} ${values.join(" or ")}`).join("")}${opened() && run ? `.  The page also had ${document.getElementById("side-title")?.textContent ?? ""} beside it, which is not on paper` : ""}.`; });
+watchPrint(() => { const s = state(); paper.textContent = !run ? "" : `${run.name}, ${PAGES[s.page]?.title ?? ""}, ${isWhole() ? `the whole run${s.lanes ? ", some of the rows" : ""}` : `from ${stamp(shown()[0], 0.001)} to ${stamp(shown()[1], 0.001)}`}${Object.entries(s.where).map(([name, values]) => `, only ${NAMES[name] ?? name} ${values.join(" or ")}`).join("")}${opened() && run ? `.  The page also had ${document.getElementById("side-title")?.textContent ?? ""} beside it, which is not on paper` : ""}.`; });
 top.append(trouble());
 const skip = h("button", {type: "button", class: "skip", onclick: () => { page.focus({preventScroll: true}); page.scrollIntoView(); }}, "Go to the content");
 app.replaceChildren(skip, left, top, paper, notes, unfit, page);
 
 async function begin() {
-  const first = state().run ? api.open(state().run, ({seconds}) => message(h("h2", {}, "The log is being read"), h("p", {class: "quiet"}, `${duration(Math.round(seconds))} so far`))) : null;
-  first?.catch(() => {});
+  opening?.abort();
+  const first = state().run ? ask(state().run) : null;
+  opening = first?.wait ?? null;
+  back?.();
   const loaded = whileLoading(() => {}, () => { if (!page.childElementCount) message(h("h2", {}, "Opening the report"), h("p", {class: "quiet"}, "Waiting for the report server.")); });
   busy(1);
   try {
     [all] = await Promise.all([api.runs(), loadStyle(new URL(".", import.meta.url).pathname.replace(/\/$/, ""))]);
-    if (!state().run && all.runs.length === 1) change({run: all.runs[0].id}, "replace"); else await openRun(first);
+    if (!state().run && all.runs.length === 1) change({run: all.runs[0].id}, "replace"); else await openRun(first?.wait.signal.aborted ? undefined : first);         // Back can have left it meanwhile
   } catch (error) {
-    message(h("h2", {}, ofServer(error) ?? "The report cannot be opened"), h("p", {}, error.message), h("button", {type: "button", onclick: begin}, "Try again"));
+    opening?.abort();
+    refused("The report cannot be opened", error, begin);
   } finally {
     loaded();
     busy(-1);

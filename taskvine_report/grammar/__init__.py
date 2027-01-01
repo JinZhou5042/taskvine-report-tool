@@ -37,17 +37,21 @@ def log_files(path):
     raise FileNotFoundError(f"There is no debug log at {path}")
 
 
+def readable(line):
+    """The beginning of a line in quotes, or that it is no text, which a terminal cannot show."""
+    if line.startswith(b"\x1f\x8b"):
+        return "that of a gzip file, which has to be unpacked first"
+    text = line[:200].decode("utf-8", "replace")
+    return f'"{text}"' if all(c.isprintable() or c == "\t" for c in text) and "\ufffd" not in text[:-3] else "no text"
+
+
 def first_line_if_not_a_log(paths):
     """The first line of a log when no line at its beginning has a header, which is at every message, or None."""
     for path in paths:
         with open(path, "rb") as log:
             lines = log.read(1 << 20).splitlines()
         if lines:
-            return (
-                None
-                if any(reference.HEADER.match(line) for line in lines)
-                else lines[0][:200].decode("utf-8", "replace")
-            )
+            return None if any(reference.HEADER.match(line) for line in lines) else readable(lines[0])
     return None
 
 

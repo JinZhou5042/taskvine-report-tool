@@ -50,7 +50,7 @@ export const LISTS = {
     lines: null, pick: ["kind", "copies", "times_lost"], follows: []},
   transfers: {title: "Transfers", columns: [["Asked for", "requested", r => link("moment", r.requested, at(r.requested))], ["File", "file_name", r => r.file === null ? h("span", {class: "quiet"}, "standard output") : fileLink(r.file, r.file_name, 30), true], ["Result", "result", r => [swatch(r.result === "ok" ? "transfer" : ["unfinished", "end not in the log", "not there"].includes(r.result) ? "neutral" : "failed"), " ", called("how", r.result)], true], ["Error", "error", error, true], word("Route", "route"), word("For", "purpose"), ["From", "source_host", r => r.source_worker === null ? h("span", {class: "quiet"}, r.route.startsWith("url") ? "a url" : "the manager") : [link("worker", r.source_worker, `worker ${id(r.source_worker)}`), h("span", {class: "quiet"}, ", ", words(r.source_host, 22))], true],
       ["To", "dest_host", r => r.dest_worker === null ? h("span", {class: "quiet"}, "the manager") : [link("worker", r.dest_worker, `worker ${id(r.dest_worker)}`), h("span", {class: "quiet"}, ", ", words(r.dest_host, 22))], true], num("Size", "bytes", size), num("Took", "seconds", long)],
-    lines: r => [{label: "asked for", line: r.line}, {label: "end", line: r.end_line}], pick: ["result", "route", "purpose", "same_machine", "error"], follows: []},
+    lines: r => [{label: "asked for", line: r.line}, {label: "end", line: r.end_line}], pick: ["result", "route", "purpose", "same_machine", "error"], follows: ["host", "worker"]},
   libraries: {title: "Libraries", columns: [["Instance", "library", r => id(r.library)], word("Library", "name"), ...place("host", "worker"), num("Sent", "sent", at), num("Started", "started", v => v === null ? "never" : at(v)), num("Ended", "ended", v => v === null ? "still there" : at(v)), ["How it ended", "end_reason", r => called("end_reason", r.end_reason), true], num("Calls", "calls"), num("Slots", "slots"), num("Cores", "cores", level)],
     lines: r => [{label: "sent", line: r.sent_line}, {label: "started", line: r.started_line}, {label: "gone", line: r.ended_line}], pick: ["end_reason", "name", "host"], follows: ["host", "worker"]},
   waits: {title: "Waits", columns: [["Task", "task", r => link("task", r.task)], num("Before attempt", "try"), word("Category", "category", 34), num("Began", "start", at), num("Waited", "seconds", long), ["State for most of it", "state", r => named("wait_states", r.state).label, true], word("Ended", "ended"), num("No worker", "empty_s", long), num("All cores in use", "full_s", long), num("A core was free", "free_s", long), word("Kind", "kind")],
@@ -67,8 +67,10 @@ export function onPaper(list, {matched, rows}, {pick, sort}) {
   return `${[`${LISTS[list].title}`, ...only, by ? `sorted by ${by.toLowerCase()}${sort.startsWith("-") ? ", the largest first" : ""}` : null].filter(Boolean).join(", ")}.  ${rows < matched ? `This paper has the first ${count(rows)} of ${count(matched)} rows.` : "All of these rows are on this paper."}`;
 }
 
-// The lists as entries of the menu
-export const listViews = () => { const {list} = state().find ?? {}, now = Object.hasOwn(LISTS, list) ? list : "tasks"; return Object.entries(LISTS).map(([name, {title}]) => ({id: name, title, patch: {find: {list: name}}, now: name === now})); };
+// The lists as entries of the menu.  Each comes back as it was left
+const kept = new Map();
+const keptOf = (run, list) => `${run} ${list}`;
+export const listViews = run => { const {list} = state().find ?? {}, now = Object.hasOwn(LISTS, list) ? list : "tasks"; return Object.entries(LISTS).map(([name, {title}]) => ({id: name, title, patch: {find: kept.get(keptOf(run.id, name)) ?? {list: name}}, now: name === now})); };
 
 export function explorer(run) {
   const title = h("h2", {id: "explorer-title"}), search = h("input", {type: "search", "aria-label": "Search in this list", oninput: () => { clearTimeout(typing); typing = setTimeout(() => find({search: search.value.trim()}, "replace"), TYPING); }});
@@ -119,7 +121,7 @@ export function explorer(run) {
     lines = new AbortController();
     const head = ([title, column, , isLeft]) => {
       const on = sort.replace("-", "") === column && column !== null, down = sort.startsWith("-");
-      return h("th", {scope: "col", class: isLeft ? "text" : null, "aria-sort": on ? down ? "descending" : "ascending" : null}, column === null ? title : h("button", {type: "button", class: "sort", "data-key": `sort ${column}`, title: `Sort by ${title.toLowerCase()}`, onclick: () => find({sort: on ? down ? "" : `-${column}` : isLeft ? column : on ? "" : `-${column}`})}, title, h("span", {"aria-hidden": "true"}, on ? down ? " ↓" : " ↑" : "")));
+      return h("th", {scope: "col", class: isLeft ? "text" : null, "aria-sort": on ? down ? "descending" : "ascending" : null}, column === null ? title : h("button", {type: "button", class: "sort", "data-key": `sort ${column}`, title: `Sort by ${title.toLowerCase()}`, onclick: () => find({sort: on ? `${down ? "" : "-"}${column}` : isLeft ? column : `-${column}`})}, title, h("span", {"aria-hidden": "true"}, on ? down ? " ↓" : " ↑" : "")));
     };
     const line = r => h("tr", {}, seen.map(([, , cell, isLeft]) => h("td", {class: isLeft ? "text" : null}, cell(r))), places ? h("td", {class: "text at-end"}, inLog(run, places(r), lines.signal, "lines", more && (() => more(run, r, lines.signal)))) : null);
     const across = body.querySelector(".scroll")?.scrollLeft ?? 0;
@@ -191,6 +193,7 @@ export function explorer(run) {
   function show() {
     const {list, search: words_} = now();
     title.textContent = LISTS[list].title;
+    if (state().find) kept.set(keptOf(run.id, list), state().find);
     if (document.activeElement !== search) search.value = words_;
     search.placeholder = {tasks: "Task number, category or command", attempts: "Task number, category or reason", workers: "Worker number, machine or address", sessions: "Worker number, machine or address", files: "File number, name or task 12", transfers: "File number, machine or task 12", libraries: "Name or machine", waits: "Task number or state", notices: "Words"}[list];
     load();
@@ -202,6 +205,9 @@ export function explorer(run) {
     if (changed.has("find")) { if (now().list !== listed) { listed = now().list; put(boxes); put(body); search.value = ""; } show(); }
     else if (["from", "to", "where"].some(name => changed.has(name))) { if (isHeld()) { clearTimeout(resting); resting = setTimeout(missing, 150); } else load(); }
   }), onRelease(missing)];
+  // The key that most lists on the web have for their search
+  const slash = event => { if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey || event.target.closest?.("input, select, textarea")) return; event.preventDefault(); search.focus(); search.select(); };
+  document.addEventListener("keydown", slash);
   show();
-  return {node, stop: () => { stops.forEach(stop => stop()); clearTimeout(typing); clearTimeout(resting); wait?.abort(); lines.abort(); }};
+  return {node, stop: () => { document.removeEventListener("keydown", slash); stops.forEach(stop => stop()); clearTimeout(typing); clearTimeout(resting); wait?.abort(); lines.abort(); }};
 }

@@ -398,6 +398,8 @@ def find_logs(path, without=None, slow=None):
 
 def why_no_log(path):
     """Why find_logs found nothing at a path, in words for the user."""
+    if not str(path).strip():
+        return "The path is empty.  Without a path it is this folder"
     if not os.path.exists(path):
         return f"{path} is a link to nothing" if os.path.islink(path) else f"There is nothing at {path}"
     if not os.path.isdir(path):

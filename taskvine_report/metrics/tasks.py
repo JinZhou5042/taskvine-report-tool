@@ -31,6 +31,12 @@ QUANTITIES = {
     "retention": ("s", "time a temporary file had at least one copy, by its first copy"),
     "transfer speed": ("bytes/s", "speed of transfers between workers that took at least 1 ms, by their end"),
 }
+# Filters that a quantity does not follow.  A file belongs to no attempt alone, and a transfer to machines only
+OF_ATTEMPTS = ("kind", "category", "result", "reason")
+NO_EFFECT = {
+    "transfer speed": OF_ATTEMPTS,
+    **dict.fromkeys(("input size", "output size", "retention"), (*OF_ATTEMPTS, "host", "worker")),
+}
 
 
 def ends(facts, *more):
@@ -39,8 +45,11 @@ def ends(facts, *more):
 
 
 def waiting_times(facts, a, b, length, where):
+    waits = facts["waits"]
+    if {"host", "worker", "result", "reason"} & set(where):  # only the waits before the attempts that the filter leaves
+        waits = waits.join(facts["attempts"].select("task", "try"), ["task", "try"], "semi")
     return workflow_rows(
-        inside(facts["waits"].select("task", "end", "seconds"), a, b, length, "end").join(
+        inside(waits.select("task", "end", "seconds"), a, b, length, "end").join(
             facts["tasks"].select("task", "category", "kind"), "task", "left", maintain_order="left"
         ),
         where,
@@ -119,6 +128,7 @@ def distribution(result, facts, a, b, what, scale, group):
     if what not in QUANTITIES or scale not in ("log", "linear"):
         raise ValueError(f"distribution does not know {what} on a {scale} scale")
     rows = quantity(facts, what, a, b, result.where)
+    result.no_effect = [name for name in result.where if name in NO_EFFECT.get(what, ())]
     result.total = len(rows)
     if group is not None:
         rows = rows.filter(pl.col("group") == group)

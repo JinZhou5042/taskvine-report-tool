@@ -55,12 +55,12 @@ test("a click on a time axis opens the moment, keeps it in the address, and a se
   expect((await state(page)).open).toBeUndefined();
 });
 
-test("a double click shows the whole run again and opens no moment", async ({page, request}) => {
+test("a double click zooms in and opens no moment", async ({page, request}) => {
   await open(page, request, `${PICTURE}&from=2&to=7`);
   await clickAt(page, 0.5, "dblclick");
   await page.waitForTimeout(400);
   await quiet(page);
-  expect((await state(page)).from).toBeUndefined();
+  expect(Number((await state(page)).from)).toBeGreaterThan(2);
   await expect(side(page)).toBeHidden();
 });
 
@@ -208,7 +208,7 @@ test("a log with two managers says so, and both are in the list", async ({page, 
 test("two runs, and a run against itself", async ({page, request}) => {
   const all = await ids(request);
   await open(page, request, "&page=compare");
-  await expect(page.locator("main")).toContainText("Choose the other run at the left");
+  await expect(page.locator("main")).toContainText("Choose the other run");
   await entry(page, "stopped").click();
   expect((await state(page)).other).toBe(all.stopped);
   await expect(page.locator("#compare-numbers tbody tr").first()).toBeVisible();

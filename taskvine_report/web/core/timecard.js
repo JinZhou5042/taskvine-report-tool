@@ -64,11 +64,11 @@ export function timeCard(spec, run, early = false) {
     const below = rows.find(r => pointsAt(r.svg))?.row.id;
     const listed = typeof spec.rows === "function" ? spec.rows(results) : spec.rows;
     const more = stretch(listed);
-    const made = listed.map(({...row}) => { row.height = Math.round(row.height * more); const all = linesOf(row), visible = pile(all.filter(line => !line.off)), far = reach(visible, window); return {row, all, visible, ...far, empty: !visible.length || far.up + far.down === 0}; }), lowest = part ? -1 : made.findLastIndex(r => !r.empty);
-    rows = made.map(({row, all, visible, up, down, cuts, empty}, n) => {
+    const made = listed.map(({...row}) => { row.height = Math.round(row.height * more); const all = linesOf(row), visible = pile(all.filter(line => !line.off)), far = reach(visible, window); return {row, all, visible, ...far, off: !visible.length && all.length > 0, empty: !(all.length && !visible.length) && far.up + far.down === 0}; }), lowest = part ? -1 : made.findLastIndex(r => !r.empty);
+    rows = made.map(({row, all, visible, up, down, cuts, off, empty}, n) => {
       const names = () => legend(all, `${spec.id}.${row.id}`), last = n === lowest;
       // A row without any value is a sentence.  Its names stay only when one of them is switched off, since they switch it on again
-      if (empty) return {row, all, visible, svg: null, legend: all.some(line => line.off) ? names() : null, nothing: visible.length || !all.length ? row.nothing || "nothing in this time range" : "all lines are switched off"};
+      if (empty) return {row, all, visible, svg: null, legend: all.some(line => line.off) ? names() : null, nothing: row.nothing || "nothing in this time range"};
       const {scale: y, ticks} = (row.unit?.scale ?? wholeScale)(up, down, row.height), clip = `clip-${++clips}`;
       const height = row.height + (last ? AXIS : 0), layer = s("g", {}), cursor = s("line", {class: "cursor", y1: 0, y2: row.height, visibility: "hidden"}), now = nowLine(row.height);
       const svg = s("svg", {width, height, class: "time", tabindex: 0, "data-key": `plot ${row.id}`, role: "img", "aria-label": `${row.label}, ${all.map(l => `${l.label} ${l.text || ""}`).join(", ")}`, "aria-roledescription": "chart, arrow keys read the values"},
@@ -82,6 +82,7 @@ export function timeCard(spec, run, early = false) {
           const place = Math.round(x(time)) + 0.5, left = place > (x0 + x1) / 2, close = marks.slice(0, n).filter(m => x(time) - x(m.time) < 42).length;     // words that would touch stand above each other
           return s("g", {class: "mark"}, s("line", {x1: place, x2: place, y1: 0, y2: row.height}), s("text", {class: "over", x: place + (left ? -5 : 5), y: row.height - 8 - 15 * close, "text-anchor": left ? "end" : "start"}, text));
         }),
+        off ? s("text", {class: "nothing", x: (x0 + x1) / 2, y: row.height / 2}, "all lines are switched off") : null,            // it keeps its height, so nothing below it moves
         last ? timeTexts(axis, x, row.height + 16) : null,
         now, cursor);
       follow(svg, layer, () => x, () => row.height);

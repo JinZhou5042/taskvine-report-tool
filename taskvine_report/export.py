@@ -149,10 +149,13 @@ def as_one_word(choice):
 
 def seconds(text, name):
     """A length of time as people write it."""
-    parts = re.findall(r"(\d+\.?\d*|\.\d+)\s*(ms|min|s|m|h|d)?", text.strip().lower())
+    text = text.strip().lower()
+    for unit, smaller in (("h", "min"), ("m|min", "s")):  # a last number has the next smaller unit, as in 2h30
+        text = re.sub(rf"(\d\s*(?:{unit}))\s*(\d{{1,2}})$", rf"\1\2{smaller}", text)
+    parts = re.findall(r"(\d+\.?\d*|\.\d+)\s*(ms|min|s|m|h|d)?", text)
     if (
         not parts
-        or re.sub(r"\s", "", "".join(n + u for n, u in parts)) != re.sub(r"\s", "", text.lower())
+        or re.sub(r"\s", "", "".join(n + u for n, u in parts)) != re.sub(r"\s", "", text)
         or len(parts) > 1
         and not all(u for _, u in parts)
     ):
@@ -212,7 +215,12 @@ class Job:
             else ["pdf"]
         )
         for kind in self.formats:
+            if kind == "csv":
+                raise WrongCall("A csv file has the numbers of a figure, and --csv writes it")
             known_name(kind, KINDS, "format")
+        for name in ("width", "dpi", "title", "hide"):
+            if not self.formats and getattr(args, name):
+                raise WrongCall(f"--{name} is about drawn figures, and this writes only csv files.  Add --format pdf")
         self.figures = [(name, choice) for name, choice in figures.names()] if self.formats or self.csv else []
         self.asked = []  # the figures of each name that was given.  One without its choice stands for several
         if args.figures is not None:
@@ -286,7 +294,7 @@ class Job:
             check_folder(folder)
             folder.mkdir(parents=True, exist_ok=True)
         except (WrongCall, OSError) as error:
-            return self.fail("Everything", error)
+            return self.fail("Nothing", error, "was written")
         try:
             return self.write_figures(part, folder) + self.write_tables(part, folder)
         finally:

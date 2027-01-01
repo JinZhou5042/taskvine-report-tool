@@ -506,7 +506,7 @@ def last_copies(facts, tasks):
     )
     ends = dict(found.group_by("why").len().rows())
     says = [
-        f"{count(n)} last copies were {word}"
+        f"{some(n, 'last copy was', 'last copies were')} {word}"
         for why, word in (("deleted", "deleted by the manager"), ("worker left", "on a worker whose connection ended"))
         if (n := ends.get(why))
     ]

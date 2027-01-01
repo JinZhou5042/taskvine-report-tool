@@ -3,7 +3,7 @@
 import {h} from "./dom.js";
 
 // A double click on a link or a fact is one click, and its second half does not press what has come under the pointer meanwhile
-const ONCE = "a, summary, .link", THING = "a, button, summary, select, input, label, abbr";
+const ONCE = "a, summary, .link, .filter li button", THING = "a, button, summary, select, input, label, abbr";
 const same = (one, other) => one === other || !!one?.dataset.key && one.dataset.key === other?.dataset.key;
 function onlyOnce() {
   let first = null, dropped = false;
@@ -14,6 +14,16 @@ function onlyOnce() {
     if (dropped) stop(event); else first = on;
   }, true);
   addEventListener("dblclick", event => { if (dropped) stop(event); }, true);
+}
+
+// A press beside something that is open closes it, and the chart below does not take this click for its own.  Clicks that come from a key
+// or from the page itself, as for a file that is ready, have no number and go through
+const OPEN = ':popover-open, .popup > [aria-expanded="true"], .filter > [aria-expanded="true"]';
+function onlyCloses() {
+  let closes = false;
+  addEventListener("pointerdown", event => { closes = !!event.target.closest?.("svg") && [...document.querySelectorAll(OPEN)].some(open => !open.parentElement.contains(event.target) || open.matches(":popover-open")); }, true);
+  const stop = event => { if (closes && event.detail) { event.preventDefault(); event.stopPropagation(); } };
+  addEventListener("click", stop, true);
 }
 
 // A row that begins with a link opens it from everywhere, and css/page.css lights up only such rows
@@ -66,4 +76,4 @@ function oneStop() {
   addEventListener("focusin", event => { const group = event.target.closest?.(GROUPS); if (group && event.target.matches(ENTRIES)) sort(group); });
 }
 
-export function watchClicks() { onlyOnce(); wholeRows(); meanings(); oneStop(); }
+export function watchClicks() { onlyOnce(); onlyCloses(); wholeRows(); meanings(); oneStop(); }

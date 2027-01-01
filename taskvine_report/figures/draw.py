@@ -404,6 +404,9 @@ class bars_of_attempts:
 
     def draw(self, x, y, times):
         sheet, rows = self.sheet, self.rows
+        width = math.floor((x.end - x.start) * sheet.dpi / 72 + 1e-6)
+        pixels = timeline.paint(self.data, rows, self.window, width, self.ratio, self.states)
+        takes_over = lambda x, y: sheet.line([(x + SWATCH / 2, y), (x + SWATCH / 2, y + 5.2)], "limit", look.LINE)
         y = legend(
             sheet,
             y,
@@ -425,12 +428,11 @@ class bars_of_attempts:
                 (line.label, line.text, swatch(sheet, line))
                 for line in self.states_shown
                 if not (self.by_reason and line.key == "cores.failed")
-            ],
+            ]
+            + [("next worker", "", takes_over)] * bool((pixels == timeline.BORDER).any()),
             f"one row is {self.one}",
         )
         y = math.ceil(y * sheet.dpi / 72 - 1e-6) * 72 / sheet.dpi
-        width = math.floor((x.end - x.start) * sheet.dpi / 72 + 1e-6)
-        pixels = timeline.paint(self.data, rows, self.window, width, self.ratio, self.states)
         sheet.image(self.coloured(pixels), x.start, y, width * 72 / sheet.dpi, self.height)
         for t, _ in times:
             sheet.line([(x(t), y + self.height), (x(t), y + self.height + 2)], "axis", look.HAIR)

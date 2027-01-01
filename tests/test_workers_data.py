@@ -10,6 +10,7 @@ import shutil
 import numpy as np
 import polars as pl
 import pytest
+from polars.testing import assert_frame_equal
 
 from taskvine_report import formatting
 from taskvine_report.cache import MOST_RESULTS
@@ -190,9 +191,24 @@ def test_the_map_of_the_machines_is_the_ledger(facts):
                 assert about["lost_core_s"].is_sorted(descending=True) or machines > most
         assert np.allclose(
             table["core_s"],
-            table["lost_core_s"] + table["used_core_s"] + table["idle_core_s"],
+            table["lost_core_s"] + table["used_core_s"] + table["other_core_s"] + table["idle_core_s"],
             atol=1e-5 * max(1, every),
         )
+
+
+def test_one_machine_has_the_same_numbers_alone(facts):
+    """A filter takes rows away and changes none, also how slow a machine is against all others."""
+    for window in windows(facts):
+        table = rows(facts, "hosts", window=window)
+        for name in table["host"][:2]:
+            alone = rows(facts, "hosts", window=window, where={"host": [name]})
+            assert_frame_equal(alone, table.filter(pl.col("host") == name))  # sums differ by what they round away
+    category = facts["attempts"]["category"].drop_nulls().min()
+    if category is not None:
+        part, table = (rows(facts, "hosts", where=where).sort("host") for where in ({"category": [category]}, {}))
+        for column in ("core_s", "idle_core_s"):
+            assert np.allclose(part[column], table[column], atol=1e-3)
+        assert (part["lost_core_s"] <= table["lost_core_s"] + 1e-3).all()
 
 
 def test_one_cell_of_the_map(facts):

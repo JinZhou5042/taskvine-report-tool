@@ -62,7 +62,7 @@ function receivers(hosts) {
 }
 
 export const ways = {
-  id: "routes", room: 260,
+  id: "routes", room: 620,
   title: "Where the data went",
   question: "How much data went which way, how fast, and what failed?",
   ask: {routes: {metric: "routes"}, hosts: {metric: "host_transfers"}},
@@ -143,7 +143,7 @@ export const pairs = {
   again: ["pick"],
   tell: ({pairs}) => {
     const rows = rowsOf(pairs.tables.main), dead = rows.filter(r => r.failed === r.transfers).length, part = rows.filter(r => r.failed && r.failed < r.transfers).length;
-    return rows.length ? `${some(rows.length, "pair")} of ${some(pairs.tables.machines.rows, "machine")} had a transfer, ${dead ? `on ${count(dead)} of them everything failed` : "none of them failed completely"}${part ? `, on ${count(part)} a part` : ""}.` : `Workers sent no file to each other ${here()}.`;
+    return rows.length ? `${some(rows.length, "pair")} of ${some(pairs.tables.machines.rows, "machine")} had a transfer, ${dead ? `on ${count(dead)} of them everything failed` : "none of them failed completely"}${part ? `, on ${count(part)} a part` : ""}.` : `Workers sent no file to each other ${here(pairs)}.`;
   },
   draw: ({pairs}, {width}) => {
     const names = pairs.tables.machines.data.host, at = new Map(names.map((name, n) => [name, n])), rows = rowsOf(pairs.tables.main), end = domain(names);
@@ -209,7 +209,7 @@ export const costs = {
   again: ["pick"],
   tell: ({costs}) => {
     const rows = rowsOf(costs.tables.groups), [r] = rows, own = rows.find(r => r.origin === "from the program");
-    if (!r) return `No file moved ${here()}.`;
+    if (!r) return `No file moved ${here(costs)}.`;
     const parts = [r.origin === "from the program" ? null : `Files made by ${brief(r.category, 32)} moved the most, ${size(r.moved_bytes)} for ${size(r.bytes)} of files.`, own && own.moved_bytes > 0 ? `The ${some(own.files, "file")} of the program have ${size(own.bytes)}, and ${size(own.moved_bytes)} were sent for them, one of them ${often(own.most)}.` : null];
     return parts.filter(Boolean).join("  ");
   },
@@ -243,7 +243,7 @@ export const losses = {
   question: "On which machines were the last copies, and were the files made again?",
   about: ["That a file lost its last copy is worked out from all copies and from the ends of the connections.  No line of the log says it."],
   ask: {lost: {metric: "files_lost"}},
-  tell: ({lost}) => { const [w] = rowsOf(lost.tables.whole); return !w.files && !w.at_end ? `No file lost its last copy ${here()}.` : `${w.files ? `${size(w.bytes)} lost their last copy while tasks still ran.${w.back || w.back_later ? `  ${list([w.back ? `${count(w.back)} of these files had a copy again ${here()}` : null, w.back_later ? `${count(w.back_later)}${w.back ? "" : " of these files"} only later` : null].filter(Boolean))}.` : ""}` : ""}${w.at_end ? `${w.files ? "  " : ""}${some(w.at_end, "file")} lost their last copy after the last attempt.` : ""}`; },
+  tell: ({lost}) => { const [w] = rowsOf(lost.tables.whole); return !w.files && !w.at_end ? `No file lost its last copy ${here(lost)}.` : `${w.files ? `${size(w.bytes)} lost their last copy while tasks still ran.${w.back || w.back_later ? `  ${list([w.back ? `${count(w.back)} of these files had a copy again ${here(lost)}` : null, w.back_later ? `${count(w.back_later)}${w.back ? "" : " of these files"} only later` : null].filter(Boolean))}.` : ""}` : ""}${w.at_end ? `${w.files ? "  " : ""}${some(w.at_end, "file")} lost their last copy after the last attempt.` : ""}`; },
   draw: ({lost}, {run}) => {
     const rows = rowsOf(lost.tables.events).filter(r => !r.at_end), end = domain(rows.map(r => r.host ?? "")), most = Math.max(...rows.map(r => r.files), 1);
     return rows.length ? grid({rows, sort: "losses.sort", columns: [{name: "Machine", left: true, by: "host", cell: r => machineLink(r.host, shorten(r.host ?? "", end))}, {name: "Time", left: true, by: "time", cell: r => link("moment", r.time, stamp(r.time))},
@@ -289,7 +289,7 @@ export const manager = {
   title: "The manager and the files",
   question: "How much of its time did the manager spend on files, and how long did the answers of the workers take?",
   ask: {manager: {metric: "manager", lines: ({tables: {main: {data}}}) => new Map([["sending", data.sending], ["fetching", data.fetching], ["longest", data.answer_max_s], ["median", data.answer_p50_s]].map(([name, value]) => [name, {edges: data.start.length ? [data.start[0], ...data.end] : [], value}]))}},
-  tell: ({manager}) => { const {data} = manager.tables.main, most = data.sending.map((v, n) => (v ?? 0) + (data.fetching[n] ?? 0)), n = most.indexOf(Math.max(...most)); return most[n] > 0 ? ["In the busiest part, at ", link("moment", data.start[n], stamp(data.start[n])), `, it spent ${percent(Math.min(1, most[n]))} of the time on moving files.`] : `The manager moved no file ${here()}.`; },
+  tell: ({manager}) => { const {data} = manager.tables.main, most = data.sending.map((v, n) => (v ?? 0) + (data.fetching[n] ?? 0)), n = most.indexOf(Math.max(...most)); return most[n] > 0 ? ["In the busiest part, at ", link("moment", data.start[n], stamp(data.start[n])), `, it spent ${percent(Math.min(1, most[n]))} of the time on moving files.`] : `The manager moved no file ${here(manager)}.`; },
   rows: ({manager}) => [
     ...(!["sending", "fetching"].some(name => manager.tables.whole.data[name][0] > 0) ? [] : [{id: "files", label: "Part of the time that the manager moved files", height: 96, unit: shares, nothing: "it moved no file", lines: ["sending", "fetching"].map(series => ({ask: "manager", series, mark: "stack", number: ({manager}) => percent(manager.tables.whole.data[series][0])}))}]),
     ...(manager.counted ? [{id: "answers", label: "Time until a worker answered a check", height: 80, unit: seconds, nothing: "every answer came at once", lines: [["longest", "answer_max_s"], ["median", "answer_p50_s"]].map(([series, column]) => ({ask: "manager", series, mark: "line", number: ({manager}) => took(manager.tables.whole.data[column][0])}))}] : []),

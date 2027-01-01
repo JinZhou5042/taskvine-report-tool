@@ -18,8 +18,8 @@ function page() {
 
 function time(q) {
   if (!q.has("from") && !q.has("to")) return null;
-  const from = Number(q.get("from") || NaN), to = Number(q.get("to") || NaN), all = from <= 0 && to >= length();
-  return !isWhole() || all ? null : "The time range in the address is not a part of this run, so the whole run is shown.";
+  const from = Number(q.get("from") || (q.get("to") ? 0 : NaN)), to = Number(q.get("to") || (q.get("from") ? Infinity : NaN)), all = from <= 0 && to >= length();
+  return !isWhole() || all ? null : "The time range in the address does not fit this run, so the whole run is shown.";
 }
 
 function listOf(q) {
@@ -27,7 +27,7 @@ function listOf(q) {
   if (q.has("find") && !find) return `The list in the address cannot be read, so this is the list ${lists.tasks}.`;
   return find && !Object.hasOwn(lists, find.list) ? `There is no list ${quoted(find.list)}, so this is the list ${lists.tasks}.` : null;
 }
-const beside = q => q.get("open") && !opened() ? "What stands beside the page in this address cannot be read, so nothing is open." : null;
+const beside = q => q.get("open") && !opened() ? `The address asks for ${quoted(q.get("open"))} beside the page, which nothing has as its name.` : null;
 
 // The values that no attempt of the whole run has
 async function filter(run, q) {

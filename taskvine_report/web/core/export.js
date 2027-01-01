@@ -56,38 +56,49 @@ function save({name, content}) {
   setTimeout(() => URL.revokeObjectURL(address), 60000);
 }
 
+// The files of each card that are being made or were made last.  They stay when the page shows something else in the meantime
+const made = new Map();
+function filesOf(key) {
+  if (!made.has(key)) made.set(key, {files: h("div", {class: "files-of", role: "status"}), going: new Set()});
+  return made.get(key);
+}
+
 // What the entry opens.  fill is called as it opens, and known promises whether there is a figure for this card
 export function exporting(id, run) {
-  const said = h("div", {role: "status"}), widths = choice("Width", WIDTHS, () => width, name => { width = name; widths.show(); });
+  const {files, going} = filesOf(`${run?.id} ${id}`);          // going has the files that are being made, by their addresses
+  const widths = choice("Width", WIDTHS, () => width, name => { width = name; widths.show(); });
   const titles = choice("Name of the run", TITLES, () => title, name => { title = name; titles.show(); });
-  const seconds = h("span", {class: "quiet"}), stop = h("button", {type: "button", onclick: () => { going?.abort(); tell("It was stopped."); }}, "Cancel"), under = h("div", {class: "so-far", hidden: true}, seconds, stop);
-  let figure = null, going = null;
-  const tell = (...lines) => said.replaceChildren(...lines.map((line, n) => h("p", {class: n ? "quiet" : null}, line)));
 
+  let figure = null;
+
+  // Each file has its own line, so one can be asked for while another is still being made
   async function make(format) {
-    going?.abort();
-    const mine = going = new AbortController();
-    tell(format === "csv" ? "Writing the numbers" : `Drawing the ${KINDS[format]}`);
+    const address = `/api/v2/runs/${run.id}/figures/${id}?${query(figure, id, run, format)}`, mine = new AbortController();
+    if (going.has(address)) return;
+    if (!going.size) files.replaceChildren();
+    going.add(address);
+    const seconds = h("span", {class: "quiet"}), line = h("div", {}), tell = (...lines) => line.replaceChildren(...lines.map((text, n) => h("p", {class: n ? "quiet" : null}, text)));
+    line.append(h("div", {class: "so-far"}, h("span", {}, format === "csv" ? "Writing the numbers" : `Drawing the ${KINDS[format]}`), seconds, h("button", {type: "button", onclick: () => mine.abort()}, "Cancel")));
+    files.append(line);
     const began = Date.now(), count = () => { seconds.textContent = `${Math.round((Date.now() - began) / 1000)} s so far`; }, clock = setInterval(count, 1000);
     count();
-    under.hidden = false;
     busy(1);
     try {
-      const file = await bring(`/api/v2/runs/${run.id}/figures/${id}?${query(figure, id, run, format)}`, mine.signal);
+      const file = await bring(address, mine.signal);
       save(file);
       tell(`${file.name} is saved.`, ...file.notes);
     } catch (error) {
-      if (error.name !== "AbortError") tell(error.message);
+      tell(error.name === "AbortError" ? `${KINDS[format] ?? "The csv file"} was stopped.` : error.message);
     } finally {
       clearInterval(clock);
-      if (going === mine) under.hidden = true;
+      going.delete(address);
       busy(-1);
     }
   }
 
   const panel = h("div", {class: "export", id: `${id}-export`}, widths.node, titles.node,
     h("div", {class: "choice files", role: "group", "aria-label": "Format"}, h("span", {class: "quiet"}, "Save as"), Object.entries(KINDS).map(([format, name]) => h("button", {type: "button", onclick: () => make(format)}, name))),
-    said, under);
+    files);
   const known = run ? get("/figures").then(all => { figure = all[id]; return !!figure; }, () => false) : Promise.resolve(false);
   return {panel, known, fill: () => { widths.show(); titles.show(); }};
 }

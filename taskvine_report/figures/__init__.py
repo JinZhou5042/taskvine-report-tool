@@ -59,12 +59,15 @@ def ask(facts, name, window=None, where=None, choice=None):
         r = results[key] = compute(
             facts, part.metric, window, usable, **(part.params(*choice) if callable(part.params) else part.params)
         )
-        notes.update((why, f"Not shown, {count(n)} {why}.") for n, why in r.left_out)
+        left.setdefault(part.what, []).extend(CALLED.get(by, by) for by in r.no_effect if by in where)
+        for n, why in r.left_out:
+            one = re.sub(r"^((?:recovery )?(?:attempt|task|transfer|worker|check|value|event))s\b", r"\1", why)
+            notes[why] = f"Not shown, {count(n)} {one if n == 1 else why}."
         notes.update(
             (check, f"Take care, a check of the log does not hold, which is that {check}.  These numbers depend on it.")
             for check in r.failed_checks
         )
-    for what, by in left.items():
+    for what, by in ((what, by) for what, by in left.items() if by):
         notes[what] = (
             f"{what} are for everything, since they cannot be limited to a {' or a '.join(dict.fromkeys(by))}."
         )

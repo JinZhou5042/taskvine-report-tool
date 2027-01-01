@@ -35,7 +35,7 @@ def write_runs(files, folder, also):
         raise LogError(
             f"The log has no line of a TaskVine manager.  No line at its beginning has a header of "
             f'the known form, which is "2026/02/23 10:49:01.09 vine_manager[1234]vine: ".  The first '
-            f'line is "{line}"'
+            f"line is {line}"
         )
     need_memory_for(0)  # Polars ends the program when its threads get no memory to begin with
     events = scan(files)

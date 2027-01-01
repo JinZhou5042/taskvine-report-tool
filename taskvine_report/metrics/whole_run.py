@@ -157,7 +157,7 @@ def chain(facts):
         .drop("failed_attempts")
         .sort("seconds", "task", descending=[True, False])
     )
-    rest = facts["tasks"].filter((pl.col("kind") == "workflow") & (pl.col("result") == "unfinished")).height
+    rest = facts["tasks"].filter((pl.col("kind") == "workflow") & pl.col("done").is_null()).height
     whole = pl.DataFrame(
         {"length": [facts["run"]["duration_s"][0]], "unfinished": [rest]},
         schema={"length": pl.Float64, "unfinished": pl.Int64},
@@ -344,7 +344,7 @@ def numbers_of_ends(tasks, attempts):
         "succeeded": (how_many(tasks, pl.col("result") == "success"), len(tasks)),
         "failed tasks": (how_many(tasks, pl.col("result") == "failed"), len(tasks)),
         "tasks with no result taken": (how_many(tasks, pl.col("result") == "cancelled"), len(tasks)),
-        "tasks without an end": (how_many(tasks, pl.col("result") == "unfinished"), len(tasks)),
+        "tasks without an end": (how_many(tasks, pl.col("done").is_null()), len(tasks)),
         "failed attempts": (len(failed), len(attempts)),
         "attempts for each task": len(attempts) / sent if sent else None,
         **{name: (number, len(attempts)) for name, number in main.items()},

@@ -477,6 +477,16 @@ def test_files_of_the_page(client):
         assert client.get(f"/web/{version}/{name}").status_code in (308, 404), name
 
 
+def test_the_name_of_a_run_as_the_address(client):
+    """A browser goes to the run.  Programs that look for a file, and parts of the page, get an error."""
+    browser, other = {"Accept": "text/html,*/*;q=0.8"}, {"Accept": "*/*"}
+    for name, place in (("stopped", "/?run=stopped"), ("sub/inner", "/?run=sub%2Finner")):
+        answer = client.get(f"/{name}", headers=browser)
+        assert (answer.status_code, answer.headers["Location"]) == (302, place)
+    for name, how in (("robots.txt", other), ("web", browser), ("web/old/x.js", browser), ("api/v2/nothing", browser)):
+        assert client.get(f"/{name}", headers=how).status_code == 404, name
+
+
 def test_nothing_old_and_no_program(tmp_path):
     """Bug 14.  The server started graphviz without a limit of time.  It has no reason to start any program or to load
     the old modules.
@@ -691,6 +701,19 @@ def test_names_of_other_tables_count_and_filter_like_columns_of_the_list(folder)
             for given in ([v] for v in found["values"]):
                 fits = every.filter(pl.col(column).eq_missing(pl.lit(given[0])))["row_"].to_list()
                 assert tables.chosen(facts, table, None, {column: given}, "").to_list() == fits, (column, given)
+
+
+def test_the_transfers_of_a_machine_are_the_ones_it_sends_or_receives(folder):
+    """A list follows the filter of the page as the charts do, so a number there and its list agree."""
+    facts = store.open_log(folder / "run").runs[0]
+    every = tables.with_names(facts, "transfers", facts["transfers"]).with_row_index("row_")
+    for name in ("host", "worker"):
+        for one in facts["sessions"][name].unique().to_list():
+            mine = every.filter((pl.col(f"source_{name}") == one) | (pl.col(f"dest_{name}") == one))["row_"].to_list()
+            assert mine and tables.chosen(facts, "transfers", None, {name: [one]}, "").to_list() == mine, one
+            routes = compute(facts, "routes", where={name: [str(one)]}).tables["main"]
+            ended = tables.chosen(facts, "transfers", None, {name: [one]}, "", ended=True)
+            assert routes["transfers"].sum() == len(ended), one
 
 
 def test_lists_find_and_sort_like_a_plain_look_at_every_row(folder):

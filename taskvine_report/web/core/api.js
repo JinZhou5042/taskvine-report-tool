@@ -65,7 +65,7 @@ export const about = () => get("/metrics");
 // A run, as soon as its log is read.  waiting is called with the seconds and the bytes while the server is reading.
 export async function open(id, waiting, signal) {
   for (let pause = 150; ; pause = Math.min(1000, pause * 1.5)) {
-    const run = await ask(`/runs/${id}`, signal);
+    const run = await ask(`/runs/${encodeURIComponent(id)}`, signal);
     if (!run.waiting) return run;
     waiting(run);
     await new Promise(done => setTimeout(done, pause));

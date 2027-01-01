@@ -90,7 +90,7 @@ test("a log that cannot be read says why", async ({page, request}) => {
 
 test("a run that does not exist says so", async ({page}) => {
   await page.goto("/?run=nothing");
-  await expect(page.locator("main")).toContainText("There is no such run");
+  await expect(page.locator("main")).toContainText("There is no run nothing here.");
   said = said.filter(line => !line.includes("404"));
 });
 
@@ -193,7 +193,7 @@ test("the timeline grows in time and rows around the pointer, moves with a drag,
   await page.reload();
   await quiet(page);
   expect(lanes()).not.toBeNull();
-  await page.mouse.dblclick(x, now.y + now.height / 2);
+  await page.getByRole("button", {name: "Whole run", exact: true}).click();
   await quiet(page);
   expect([lanes(), ...await window(page)]).toEqual([null, null, null]);
 });
@@ -213,6 +213,10 @@ test("wheel, double click and keys", async ({page, request}) => {
   expect(a).toBeGreaterThan(0);
   await expect.poll(async () => Math.abs((await plot(page).boundingBox()).y - box.y), {timeout: 2000}).toBeLessThan(3);           // the plot stays under the pointer
   await page.mouse.dblclick(box.x + box.width / 2, box.y + 40);
+  await quiet(page);
+  const [near, far] = await window(page);
+  expect((far - near) / (b - a)).toBeCloseTo(0.5, 1);
+  await page.getByRole("button", {name: "Whole run", exact: true}).click();
   await quiet(page);
   expect(await window(page)).toEqual([null, null]);
   await plot(page).focus();
@@ -426,7 +430,7 @@ test("the filter is chosen on the page, stays in the address, and everything fol
   await quiet(page);
   await expect(page.locator(".chip")).toHaveCount(2);
   await show(page, "categories");
-  await expect(page.locator("#categories .notes")).toContainText("cannot be limited to a result");
+  await expect(page.locator("#categories .limits")).toContainText("cannot be limited to a result");
   await toPage(page, "Run");                                      // the other page keeps it
   await quiet(page);
   await expect(page.locator(".chip")).toHaveCount(2);

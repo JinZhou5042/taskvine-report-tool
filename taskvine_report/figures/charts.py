@@ -617,8 +617,10 @@ FIGURES = {f.id: f for f in (
     Figure("what-happened", "Cores, attempts and workers",
            "What were the cores used for, when did attempts end without success, and which workers left at that time?",
            {"use": Ask("core_use"), "time": Ask("core_time"),
-            "ended": Ask("attempts_ended", {"by": "result"}, WORKFLOW), "workers": Ask("workers_connected"),
-            "queue": Ask("queue_ends", where=WORKFLOW), "leaves": Ask("joins_leaves")},
+            "ended": Ask("attempts_ended", {"by": "result"}, WORKFLOW),
+            "workers": Ask("workers_connected", what="The numbers of workers"),
+            "queue": Ask("queue_ends", where=WORKFLOW, what="Tasks that ended in the queue"),
+            "leaves": Ask("joins_leaves", what="The numbers of workers")},
            rows=lambda results: [
                Row("cores", "Cores", USE, 78, "no worker was connected"),
                Row("attempts", "Attempts that ended", [
@@ -666,7 +668,8 @@ FIGURES = {f.id: f for f in (
            replaces="Retry Pressure"),
     Figure("waits", "Waiting tasks and idle cores",
            "What was the state of the run while tasks waited, and while cores were idle?",
-           {"waits": Ask("wait_states"), "idle": Ask("idle_states", what="The states of idle cores")}, draw="waits",
+           {"waits": Ask("wait_states", what="The states of waiting tasks"),
+            "idle": Ask("idle_states", what="The states of idle cores")}, draw="waits",
            data=with_part(("queue", "waits", "main"), ("idle cores", "idle", "time"))),
     Figure("times", "How long things took",
            "How long did tasks wait and run, and which of them took much longer than the others?",

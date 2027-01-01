@@ -121,7 +121,7 @@ function barAt(edges, n, x) {
 export const isShort = (edges, n) => edges[n + 1] - edges[n] < 0.99 * Math.max(...edges.slice(1).map((t, k) => t - edges[k]));
 
 // The sign on a bar that goes on beyond the plot, a gap across it and words with its number beside it
-export function cutSigns(cuts, {edges}, x, height, write) {
+export function cutSigns(cuts, {edges} = {}, x, height, write) {
   return cuts.map(({side, n, value}) => {
     const [x0, width] = barAt(edges, n, x), [low, high] = x.range(), left = x0 > (low + high) / 2, y = side > 0 ? 9 : height - 9;
     return s("g", {class: "cut"}, s("path", {d: `M${at(x0 - 3)},${y + 3}L${at(x0 + width + 3)},${y - 3}`}), s("text", {class: "over", x: at(left ? x0 - 7 : x0 + width + 7), y, dy: "0.32em", "text-anchor": left ? "end" : "start"}, `${write(value)}, cut here`));

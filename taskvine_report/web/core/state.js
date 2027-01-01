@@ -22,6 +22,7 @@ let now = {...EMPTY};
 
 const number = text => text !== null && text !== "" && Number.isFinite(Number(text)) ? Number(text) : null;
 
+const FAR = 1e12;
 export function fromSearch(search) {
   const q = new URLSearchParams(search), out = {...EMPTY, run: q.get("run"), page: q.get("page") || EMPTY.page, from: number(q.get("from")), to: number(q.get("to")), hide: q.getAll("hide"),
     rows: Object.hasOwn(ROWS, q.get("rows")) ? q.get("rows") : EMPTY.rows, what: q.get("what") || EMPTY.what,
@@ -29,6 +30,8 @@ export function fromSearch(search) {
     around: number(q.get("around")), find: null, other: q.get("other"), card: q.get("card"), clock: q.get("marks") === "clock"};
   const lanes = (q.get("lanes") ?? "").split(",").map(number);
   if (lanes.length === 2 && lanes[0] >= 0 && lanes[1] > lanes[0] && lanes[0] !== null) out.lanes = lanes;
+  // One end alone goes as far as the run, which window.js knows
+  if (out.from !== null) out.to ??= FAR; else if (out.to !== null) out.from = 0;
   if (out.from === null || out.to === null || out.to <= out.from) out.from = out.to = null;
   try {
     const where = JSON.parse(q.get("where") || "{}");

@@ -64,6 +64,8 @@ def summary(facts, title):
     checks = facts["checks"]
     out = [title, ""]
     good = "all lines known" if not run["unknown_lines"] else f"{count(run['unknown_lines'])} lines not known"
+    if run["cut_lines"]:
+        good += f", {some(run['cut_lines'], 'line')} cut at the beginning or the end"
     held = (
         f"all {len(checks)} checks hold"
         if checks["ok"].all()
@@ -71,7 +73,11 @@ def summary(facts, title):
     )
     out += table(
         [
-            ("Started", f"{clock(run, 0)} {zone(run)}"),
+            (
+                "Started" if run["start_seen"] else "First line",
+                f"{clock(run, 0)} {zone(run)}"
+                + ("" if run["start_seen"] else ", the start of the manager is not in the log"),
+            ),
             (
                 "Ended",
                 f"{clock(run, run['duration_s'])}, after {duration(run['duration_s'])}"

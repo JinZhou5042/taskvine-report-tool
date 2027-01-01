@@ -245,6 +245,8 @@ def test_times():
         "90s": 90,
         "1h30min": 5400,
         "1h30m": 5400,
+        "1h30": 5400,
+        "2m5": 125,
         "2 h 5 min": 7500,
         "250ms": 0.25,
         "1.5h": 5400,
@@ -252,7 +254,7 @@ def test_times():
         "1d": 86400,
     }.items():
         assert export.seconds(text, "--from") == pytest.approx(value)
-    for text in ("", "h", "1x", "-5", "1h30", "5 5s", "1e3"):
+    for text in ("", "h", "1x", "-5", "5 5s", "1e3"):
         with pytest.raises(export.WrongCall):
             export.seconds(text, "--from")
 

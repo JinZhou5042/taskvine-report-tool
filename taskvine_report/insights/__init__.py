@@ -30,6 +30,7 @@ RESULT_WORDS = {
     "success": "succeeded",
     "failed": "failed",
     "cancelled": "had no result taken",
+    "unknown": "ended with a result that is not in the log",
     "unfinished": "had not finished when the log ended",
 }
 LEAST_SHARE = 0.01  # a smaller share of attempts without success is not in the headline
@@ -59,7 +60,9 @@ def headline(facts, found):
 
 def results_of_tasks(tasks):
     """The number of tasks for each result that some task has.  Together they are all tasks."""
-    number = dict(tasks.group_by("result").len().iter_rows())
+    # A log without its beginning can have the end of a task and not the attempt that it came from
+    ended = pl.when((pl.col("result") == "unfinished") & pl.col("done").is_not_null()).then(pl.lit("unknown"))
+    number = dict(tasks.group_by(result=ended.otherwise("result")).len().iter_rows())
     known = [(number[result], words) for result, words in RESULT_WORDS.items() if result in number]
     if len(known) > 1:
         (n, words), *others = known

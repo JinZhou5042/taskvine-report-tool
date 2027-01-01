@@ -93,8 +93,8 @@ class RunningSums:
 
 
 def cores_by_host(result, facts):
-    """The machines in the order of their first worker, and the cores of each of them, all, held by attempts, and held
-    by attempts without success.
+    """The machines in the order of their first worker, and the cores of each of them, all, held by attempts, held by
+    attempts without success, and held by attempts that the filter leaves out.
     """
 
     def make():
@@ -114,12 +114,12 @@ def cores_by_host(result, facts):
                 maintain_order="left",
             )
         )
-        held = rows["cores"].to_numpy()
+        held, use = rows["cores"].to_numpy(), rows["use"]
         return hosts, RunningSums(
             rows["place"].to_numpy(),
             rows["start"].to_numpy(),
             rows["end"].to_numpy(),
-            [held, held * (rows["use"] != "idle").to_numpy(), held * (rows["use"] == "lost").to_numpy()],
+            [held, *(held * mine.to_numpy() for mine in (use != "idle", use == "lost", use == "other"))],
             facts["run"]["duration_s"][0],
         )
 
@@ -328,7 +328,8 @@ def lifetimes(result, facts, a, b):
             "failed_recovery": ("attempts", "of these, of recovery tasks"),
             "core_s": ("core s", "connected"),
             "lost_core_s": ("core s", "in attempts without success"),
-            "used_core_s": ("core s", "in all other attempts"),
+            "used_core_s": ("core s", "in all other attempts that pass the filter"),
+            "other_core_s": ("core s", "in attempts that the filter leaves out"),
             "idle_core_s": ("core s", "idle"),
             "slowness": (
                 "×",
@@ -341,25 +342,28 @@ def lifetimes(result, facts, a, b):
             "received_bytes": ("bytes", "from other workers"),
         }
     },
-    filters=("category",),
+    filters=("category", "host"),
     first=AS_IT_IS,
 )
 def hosts(result, facts, a, b):
     # The machines by number, which takes less time than their names
-    number, names = codes_and_words(facts["sessions"]["host"])
-    place = facts["sessions"].select("session", at=pl.Series(number, dtype=pl.Int64))
-    ended = attempts_ended(facts, place, a, b)
+    sessions = facts.every_session()  # a machine is compared with all others, also with those that a filter leaves out
+    number, names = codes_and_words(sessions["host"])
+    place = sessions.select("session", at=pl.Series(number, dtype=pl.Int64))
+    length = facts["run"]["duration_s"][0]
+    ended = attempts_ended(facts["attempts"], place, a, b, length)
+    usual = attempts_ended(facts.every_attempt(), place, a, b, length) if set(result.where) - {"category"} else ended
     found = connections_of_hosts(facts, a, b)
     for frame in (
         ends_of_hosts(ended, names),
-        slowness_of_hosts(ended, names),
+        slowness_of_hosts(ended, usual, names),
         cores_of_hosts(result, facts, a, b),
         *peer_transfers_of_hosts(facts, place, names, a, b),
     ):
         found = found.join(frame, "host", "left")
     result.tables["main"] = found.with_columns(
         pl.col("attempts", "failed", "failed_recovery", "sent_bytes", "sends_failed", "received_bytes").fill_null(0),
-        pl.col("core_s", "lost_core_s", "used_core_s", "idle_core_s").fill_null(0.0),
+        pl.col("core_s", "lost_core_s", "used_core_s", "other_core_s", "idle_core_s").fill_null(0.0),
     ).sort("lost_core_s", "host", descending=[True, False])
     result.counted = result.total = len(found)
 
@@ -376,11 +380,10 @@ def connections_of_hosts(facts, a, b):
     )
 
 
-def attempts_ended(facts, place, a, b):
+def attempts_ended(attempts, place, a, b, length):
     """The attempts that ended in the window, with the number of the machine as at."""
     names = ("end", "session", "result", "kind", "category", "ran_s")
-    ended = facts["attempts"].select(names).drop_nulls("end")
-    ended = inside(ended, a, b, facts["run"]["duration_s"][0], "end")
+    ended = inside(attempts.select(names).drop_nulls("end"), a, b, length, "end")
     return ended.join(place, "session", maintain_order="left")
 
 
@@ -397,18 +400,24 @@ def ends_of_hosts(ended, names):
     return pl.DataFrame(counts, schema_overrides={"host": pl.String})
 
 
-def slowness_of_hosts(ended, names):
-    """The running time of the attempts of a machine, over what they take when each has the mean of its category.
+def slowness_of_hosts(ended, every, names):
+    """The running time of the attempts of a machine, over what they take when each has the mean of its category on all
+    machines.
 
     A category can have tasks of very different lengths.  Sums and means stay fair then, when each machine has some of
     both, and medians do not.  Less than five attempts say nothing about a machine.
     """
-    ran = ended.filter(pl.col("result") == "success")
-    ran = ran.select("at", "category", run="ran_s").drop_nulls("run")
-    kind, kinds = codes_and_words(ran["category"])
-    at, run = ran["at"].to_numpy(), ran["run"].to_numpy()
-    usual = np.bincount(kind, run, len(kinds)) / np.maximum(np.bincount(kind, minlength=len(kinds)), 1)
-    spent, wanted = (np.bincount(at, seconds, len(names)) for seconds in (run, usual[kind]))
+    good = lambda rows: rows.filter(pl.col("result") == "success").select("at", "category", run="ran_s")
+    ran = good(ended).drop_nulls("run")
+    rows = good(every).drop_nulls("run")
+    kind, kinds = codes_and_words(rows["category"])
+    means = np.bincount(kind, rows["run"].to_numpy(), len(kinds)) / np.maximum(
+        np.bincount(kind, minlength=len(kinds)), 1
+    )
+    means = pl.DataFrame({"category": kinds, "usual": means}, schema_overrides={"category": pl.String})
+    ran = ran.join(means, "category", "left", nulls_equal=True, maintain_order="left")
+    at = ran["at"].to_numpy()
+    spent, wanted = (np.bincount(at, ran[column].to_numpy(), len(names)) for column in ("run", "usual"))
     known = (np.bincount(at, minlength=len(names)) >= 5) & (wanted > 0)
     slowness = pl.Series(spent / np.where(known, wanted, 1.0)).set(pl.Series(~known), None)
     return pl.DataFrame({"host": names, "slowness": slowness}, schema_overrides={"host": pl.String})
@@ -417,11 +426,13 @@ def slowness_of_hosts(ended, names):
 def cores_of_hosts(result, facts, a, b):
     """The core seconds of each machine in the window."""
     machines, held = cores_by_host(result, facts)
-    every, busy, lost = (cells[:, 0] for cells in held.cells(len(machines), whole_microseconds(np.array([a, b]))))
+    cells = held.cells(len(machines), whole_microseconds(np.array([a, b])))
+    every, busy, lost, other = (one[:, 0] for one in cells)
     return machines.select("host").with_columns(
         core_s=pl.Series(every),
         lost_core_s=pl.Series(lost),
-        used_core_s=pl.Series(np.maximum(busy - lost, 0)),
+        used_core_s=pl.Series(np.maximum(busy - lost - other, 0)),
+        other_core_s=pl.Series(other),
         idle_core_s=pl.Series(np.maximum(every - busy, 0)),
     )
 
@@ -793,7 +804,8 @@ def machine_map(result, facts, a, b, order, most):
     bounds, result.bucket_s = edges(a, b)
     bounds = whole_microseconds(bounds)
     whole, used, lost = (
-        np.add.reduceat(cells[places], firsts) if len(firsts) else cells for cells in cores.cells(len(hosts), bounds)
+        np.add.reduceat(cells[places], firsts) if len(firsts) else cells
+        for cells in cores.cells(len(hosts), bounds)[:3]
     )
     key = cores.key(np.arange(len(about))[:, None], bounds[None, :]).ravel()
     before = lambda keys, side: np.searchsorted(keys, key, side=side).reshape(len(about), len(bounds))

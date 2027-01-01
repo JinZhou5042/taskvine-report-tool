@@ -178,8 +178,8 @@ without it, and these stand in the list `quick` in `tests/test_web.py`. A test t
 
 The filter is `where` in the state, `{category: ["a", "b"]}`, and stands in the address. `core/filter.js` shows it, and the
 metric `choices` says which values there are in the window. A name in the filter has to hold, and one of its values is enough. A
-card does nothing for it. It asks with the part of the filter that its metric has, and the rest is named in a note below the
-chart, so that no number looks limited when it is not. A value in a table that a reader may want to see alone is a button
+card does nothing for it. It asks with the part of the filter that its metric has, and the rest is named in a note above the
+chart, so that no number looks limited when it is not. Where only some of the metrics of a card have a filter, the others give `what`, which is the name of their numbers in that note, and a test looks for it. A value in a table that a reader may want to see alone is a button
 that calls `change({where: ...})`.
 
 ## Links to one thing, and what stands beside the page
@@ -207,6 +207,8 @@ a session is not the number of a worker. Lists have the column `worker` beside `
 * The panel takes the focus when the keyboard opened it, and `focusBack` brings it to the old place when it closes. Who goes on with the mouse keeps the focus where it is.
 * Escape closes what lies on top. Whoever uses it calls `preventDefault`, and then the panel stays open.
 * What the mouse and the keys do stands in `core/gestures.js`, which is the list behind the small button at the top. A new gesture gets a line there. `gestures()` gives the button, and it can stand in any bar.
+* A press beside something that is open only closes it, and `core/clicks.js` keeps this click from the plot below.
+* When the server does not answer, `whenBack` of `core/trouble.js` asks every 3 seconds, and then the cards, the axis, the facts, Compare and the list of runs ask again by themselves.
 * `core/clicks.js` has what a click does on every page. The second half of a double click on a link or a fact does nothing, a row whose first cell is a link opens it from everywhere, and a dotted word tells its meaning. It also makes a legend, a choice and a row of a table one stop for Tab, with arrows inside. A new group of that kind gets its place in `GROUPS`.
 * `core/misfits.js` says what the address asks for and the run does not have. A new name in the state that can be out of place gets its sentence there.
 
@@ -218,10 +220,12 @@ ended and why a worker left, with their colours, so that all lists say the same.
 
 ## Run, Lists and Compare
 
-* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all main numbers as a table, and the checks that found nothing. Below them the menu has one entry for each fact, under What stands out. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
+* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all main numbers as a table, and the other checks, which are those that found nothing. Below them the menu has one entry for each fact, under What stands out. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
 * A fact is a title that is itself a statement, its share of the core time or of its own kind, and one sentence with at most three numbers. Its view has the `details`, the links, the lines of the log and the chart that it belongs to. It never says why something happened, what to do, or what would have been. A test reads the texts of all rules and fails on words of guessing.
 * A word for a state, a reason or a time agrees with the code of TaskVine that writes the line. It has one place, which is `style.json` for names, `core/terms.js` for meanings, and `core/names.js` for values of tables. What is worked out and stands in no line of the log says so in `about` of its card.
 * A card with numbers of the whole run gives `whole: true` in `ask`, so that it does not follow the window and is not asked again. While a window is chosen the card says that it is about the whole run. A card of which only a part follows the window has its own sentence in `whole`.
+* `here(result)` of `core/window.js` ends a sentence such as No transfer ended. It names the filter too, unless the metric does not follow it. Without this the sentence would be read as one about all machines.
+* `core/export.js` keeps the files that are being made for each card, so they are still in its list after a look at another page.
 * Lists shows the lists in `LISTS` of `views/explorer.js`, each with its columns, the columns to choose from, and the lines of the log of a row. The server sorts and searches, and it keeps the last orders of a run, so the next rows, which come while the reader scrolls, cost almost nothing. Names of other tables are only joined to the rows that are shown, since a run can have 45 million transfers. A list that is new needs an entry in `LISTS` of `server/tables.py` too.
 * A column of a list is one entry in `columns`, for the table `sessions` for example `num("Hottest", "hottest", v => v === null ? "" : level(v))`. `num(title, column, cell)` is for numbers, and without `cell` it writes a count. `word(title, column, most)` is for texts and cuts them after `most` letters. The server sends all columns of the table already.
 * Compare asks `/api/v2/compare`, and `compare.py` does all of the arithmetic. It compares shares and rates and not totals, so that runs of very different size can stand side by side, and the largest differences come first. The menu lists the other runs.
@@ -229,7 +233,7 @@ ended and why a worker left, with their colours, so that all lists say the same.
 
 ## The axis at the top
 
-`core/strip.js` puts it together. It stands on every page that follows the window and always shows the whole run, so it asks its three questions once, and again only for another filter.
+`core/strip.js` puts it together. It stands on every page that follows the window and always shows the whole run, so it asks its three questions once, and again only for another filter. A double click on it makes half of the time fill the charts, as on a chart.
 
 * `marks/lanes.js` draws the lanes. In the first one the dark grey is darker the larger the share of the connected cores that were in use, light grey is idle, and a thin line stands where no core was connected. The others have a mark for each bucket with an event, whose height follows their number, and the smallest mark has 3 pixels. The third lane, unplanned, has all ends of connections that were not planned, which are the groups `lost`, `closed`, `stopped` and `unknown` of `ends` in `style.json`, and the tooltip has the number of each group.
 * A lane that cannot follow the filter is named beside it. The attempts are those of the workflow, unless the filter names a kind.
@@ -243,7 +247,7 @@ ended and why a worker left, with their colours, so that all lists say the same.
 `metrics/timeline.py` packs every attempt of the run into bytes, once. `marks/timeline_worker.js` holds them beside the page
 and paints, and `marks/timeline.js` has the steps as functions without a document, which the tests call too.
 
-* `follow` of `core/window.js` has the gestures of every chart over time. A drag always moves what is shown, and never chooses a range, which is a drag on the axis at the top or a drag with Shift. Ctrl and the wheel zoom around the pointer. A plain wheel belongs to the page, or to the rows when they are enlarged.
+* `follow` of `core/window.js` has the gestures of every chart over time. A drag always moves what is shown, and never chooses a range, which is a drag on the axis at the top or a drag with Shift. Ctrl and the wheel zoom around the pointer, a double click makes half of the time fill the plot, and two fingers enlarge what is between them. The button Whole run goes back, and so does a zoom out that reaches the whole run. A plain wheel belongs to the page, or to the rows when they are enlarged.
 * `lanes` in the state is the enlarged part of the rows, as two places in the cores of all rows. Then the rows are those of the whole run and keep their places while the time moves, and a core can get 48 pixels high. Another order or filter ends it, since its places mean other rows there. A figure always has all rows.
 * Every pixel stands for the same core time. A pixel column of a row is divided among the states by the core time that they have there, and what does not come out even goes along to the next column. So the coloured area is the core time, and neither the order of the attempts nor a smallest width decides what is seen.
 * A row is a core as long as each core has 3 pixels. Else it is a worker, else a machine, else several of them. The text above the picture says what it is.
@@ -260,7 +264,7 @@ The menu at the left lists the views, and one of them has the screen. `viewsOf(r
 
 | page | views, the first one opens |
 |---|---|
-| Run | Task Execution Details, cores, attempts and workers, what the length of the run was made of, all numbers, checks that found nothing, then the facts |
+| Run | Task Execution Details, cores, attempts and workers, what the length of the run was made of, all numbers, other checks, then the facts |
 | Tasks | how attempts ended, waiting tasks and idle cores, categories, durations, retries, progress, recovery and libraries, files between kinds of tasks |
 | Workers | the machines, the machines over time, workers connected and left, how long they stayed, those that were lost, idle cores, resources and disks |
 | Data | where the data went, data over time, files that cost the most, transfers between machines, caches, copies and lost files, sizes and speeds, the manager |

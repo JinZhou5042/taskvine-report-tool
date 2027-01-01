@@ -17,9 +17,8 @@ export function shown() {
   return [Math.max(0, from), Math.min(to, end)];
 }
 
-// The end of a sentence about the time that is shown
-export const here = () => isWhole() ? "in this run" : "in this time range";
-export const hereFiltered = () => Object.keys(state().where).length ? `${here()} with this filter` : here();          // for numbers that follow the filter
+// The end of a sentence about the time that is shown.  result is the answer that the sentence is about, when it does not follow all filters
+export const here = result => `${isWhole() ? "in this run" : "in this time range"}${Object.keys(state().where).some(name => !result?.left?.includes(name)) ? " with this filter" : ""}`;
 export const isWhole = () => { const [a, b] = shown(); return a <= 0 && b >= length(); };
 
 // Shows from a to b.  A window has at least a millisecond, and a window over the whole run is no window.
@@ -66,6 +65,9 @@ export function movement() {
   };
 }
 
+// Twice the time around a moment, and the whole run with all of its rows as soon as it reaches that
+export const further = at => { const [a, b] = shown(); if ((b - a) * 2 >= length()) whole(); else zoom(2, at); };
+
 function rest() { hold(); clearTimeout(resting); resting = setTimeout(release, 60); }
 
 // The keys that all plots share.  at is the moment that stays in its place, and the answer says whether it was one of them.
@@ -74,7 +76,7 @@ export function keyed(event, at) {
   if (event.repeat) rest();
   if (to && event.shiftKey) move(to * 0.25);
   else if (event.key === "+" || event.key === "=") zoom(0.5, at);
-  else if (event.key === "-") zoom(2, at);
+  else if (event.key === "-") further(at);
   else if (event.key === "0") whole();
   else { if (event.key === "Escape") point(null); return false; }
   event.preventDefault();
@@ -118,13 +120,43 @@ function carry(event, scale, rows, done) {
   };
   const heard = [["pointermove", go], ["pointerup", finish], ["pointercancel", finish], ["keydown", finish]];
   for (const [type, fn] of heard) addEventListener(type, fn, true);
+  return () => finish({type: "pointerup", pointerId});
 }
 
+// Two fingers enlarge what is between them, and what they hold stays under them.  As with carry the page listens, since the plot is drawn
+// anew on the way.  places has where each finger is
+function pinch(places, svg, scale, rows) {
+  const way = movement(), box = svg.getBoundingClientRect(), [l, r] = scale().range(), part = x => (x - l) / (r - l);
+  const hands = () => { const [p, q] = [...places.values()]; return {wide: Math.max(20, Math.hypot(p.x - q.x, p.y - q.y)), x: (p.x + q.x) / 2 - box.left, y: (p.y + q.y) / 2 - box.top}; };
+  let last = hands();
+  point(null);
+  const go = event => {
+    if (!places.has(event.pointerId)) return;
+    places.set(event.pointerId, {x: event.clientX, y: event.clientY});
+    const now = hands(), [a, b] = shown(), factor = last.wide / now.wide, at = a + part(last.x) * (b - a), from = at - part(now.x) * (b - a) * factor;
+    way.show(from, from + (b - a) * factor, rows?.zoom(factor, now.y));
+    last = now;
+  };
+  const finish = event => {
+    if (!places.delete(event.pointerId)) return;
+    for (const [type, fn] of heard) removeEventListener(type, fn, true);
+    way.end();
+  };
+  const heard = [["pointermove", go], ["pointerup", finish], ["pointercancel", finish]];
+  for (const [type, fn] of heard) addEventListener(type, fn, true);
+}
+
+for (const type of ["pointerup", "pointercancel"]) globalThis.addEventListener?.(type, event => fingers.delete(event.pointerId));
+
 // Lets a plot follow the pointer.  scale() gives the time scale that is drawn now, and layer is the group for the marked range.
-// A drag moves what is shown, and with Shift it chooses a range.
+// A drag moves what is shown, and with Shift it chooses a range.  A double click and two fingers enlarge.
 // clicked is called with the place {time, x, y} of a click that was no drag, and gives a function that opens what is there.
 // rows is for a picture whose rows can be enlarged too.  lift() begins a drag and gives a function from pixels to a change of the state,
 // zoom(factor, y) gives such a change, and both give nothing when nothing changes.
+// The fingers on a plot and the drag of the first one belong to the page, since the plot under them is drawn anew on the way
+const fingers = new Map();
+let letGo = null;
+export const CLOSER = 0.5;            // the part that a double click leaves
 const STILL = 4, NOTCH = 0.0075;         // pixels that are no movement yet, and how much a pixel of the wheel enlarges
 export function follow(svg, layer, scale, height, clicked = ({time}) => () => openMoment(time), rows = null) {
   // Nothing answers before the first drawing, which gives the scale
@@ -143,7 +175,12 @@ export function follow(svg, layer, scale, height, clicked = ({time}) => () => op
     dragged = true;                     // what follows is no click
   };
 
+
+  svg.addEventListener("touchstart", event => { if (event.touches.length > 1 && event.cancelable) event.preventDefault(); }, {passive: false});         // else the browser takes them to move the page
+
   svg.addEventListener("pointermove", event => {
+    if (fingers.size > 1) return;
+    if (fingers.has(event.pointerId)) fingers.set(event.pointerId, {x: event.clientX, y: event.clientY});
     // After a click the page can move below a pointer that rests, and what comes under it was not meant
     if (!scale() || done && Math.hypot(event.clientX - done.clientX, event.clientY - done.clientY) < 3) return;
     done = null;
@@ -160,14 +197,27 @@ export function follow(svg, layer, scale, height, clicked = ({time}) => () => op
     dragged = false;
     svg.classList.add("by-mouse");
     if (!scale()) return;
-    if (event.pointerType === "touch") point({time: time(event), x: event.clientX, y: event.clientY, source: svg});
+    if (event.pointerType === "touch") {
+      if (event.isPrimary) fingers.clear();
+      if (fingers.size > 1) return;
+      fingers.set(event.pointerId, {x: event.clientX, y: event.clientY});
+      if (fingers.size === 2) {
+        cancel();
+        letGo?.();
+        keep(svg);
+        dragged = true;
+        pinch(fingers, svg, scale, rows);
+        return;
+      }
+      point({time: time(event), x: event.clientX, y: event.clientY, source: svg});
+    }
     if (event.button || carried) return;
     x0 = event.clientX;
     svg.setPointerCapture(event.pointerId);
     if (!event.shiftKey) {
       carried = {x: event.clientX, y: event.clientY};
       keep(svg);
-      carry(event, scale, rows, moved => { carried = false; dragged = moved; });
+      letGo = carry(event, scale, rows, moved => { carried = false; dragged = moved; letGo = null; });
       return;
     }
     from = time(event);
@@ -194,7 +244,13 @@ export function follow(svg, layer, scale, height, clicked = ({time}) => () => op
   });
   // The keys have brought the tooltip, and nothing else would take it away.  A plot that was only drawn again has the focus back by then
   svg.addEventListener("blur", () => setTimeout(() => { if (pointsAt(svg)) point(null); }));
-  svg.addEventListener("dblclick", () => { cancel(); keep(svg); whole(); });
+  svg.addEventListener("dblclick", event => {
+    cancel();
+    if (!scale()) return;
+    const box = svg.getBoundingClientRect(), y = event.clientY - box.top, more = rows && y <= height() ? rows.zoom(CLOSER, y) : undefined;
+    keep(svg);
+    if (rows && event.clientX - box.left < scale().range()[0]) show(...shown(), "push", more); else zoom(CLOSER, time(event), "push", more);
+  });
   // The browser shows the focus as soon as a key is down, also when it is only held for the wheel or a drag
   svg.addEventListener("keydown", event => { if (!["Control", "Meta", "Shift", "Alt"].includes(event.key)) svg.classList.remove("by-mouse"); });
   // With Ctrl the wheel enlarges around the pointer, and the numbers beside and below a picture with rows only what they count.  Without it

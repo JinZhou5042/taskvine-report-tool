@@ -4,6 +4,7 @@ It shows what a log says as pages, and can also print it, only parse logs, or wr
 """
 
 import argparse
+import errno
 import getpass
 import os
 import signal
@@ -49,6 +50,9 @@ EXAMPLES = """examples
   vine_report RUN --export --tables tasks,attempts                whole lists, with a row for each task and each attempt
   vine_report --export --list                                     all figures with the old charts that they replace
 """
+
+
+WAYS = ("summary", "parse", "export")
 
 
 def parse(paths, again=False):
@@ -155,8 +159,11 @@ def answer(argv):
             if not on and getattr(args, option.dest) not in (None, False):
                 p.error(f"{option.option_strings[-1]} goes with {where}")
     paths = args.paths or ["."]
-    if paths[0] in ("summary", "parse", "export") and not os.path.exists(paths[0]):
+    if paths[0] in WAYS and not os.path.exists(paths[0]):
         p.error(f"There is no folder {paths[0]}.  Did you mean --{paths[0]}")
+    for path in paths:
+        if path and not os.path.lexists(path) and os.sep not in path and (known := near(path, WAYS, "--")):
+            p.error(f"There is nothing at {path}{known}")
     if not for_pages and signal.getsignal(signal.SIGINT) is signal.default_int_handler:
         signal.signal(signal.SIGINT, only_once)
     if args.parse:
@@ -206,6 +213,9 @@ def show_pages(path, host, port):
     try:
         server = make_server(create_app(path, host), host, port)
     except OSError as error:
+        if error.errno == errno.EADDRNOTAVAIL:
+            complain(f"This machine does not have the address {host}.  Choose another one with --host")
+            return 1
         complain(f"Port {port} cannot be used, {error.strerror}.  Choose another one with --port")
         return 1
     except ValueError:  # so says the server about a name that no machine has

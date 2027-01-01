@@ -1,6 +1,6 @@
 // Lines that more than one chart has, so that they have the same words, colours and numbers everywhere.
 
-import {count, level} from "../core/format.js";
+import {count, level, some} from "../core/format.js";
 import {endsOf} from "../core/style.js";
 
 // The number of a line for the whole window, from the table totals
@@ -36,5 +36,12 @@ export const IDLE = "Idle cores by the state at that time, as part of all idle c
 
 // What picks the attempts and the transfers that the charts count as failed.  A transfer fails also when its worker leaves
 export const FAILED = {result: ["failed"], kind: ["workflow"]}, BAD = ["failed", "worker left"];
+// Tasks that never came to a worker are in no number of attempts, so the sentence about those has to name them
+export const inQueue = ({counted, tables: {totals}}) => {
+  if (!counted) return null;
+  const {data} = totals, n = data.series.indexOf("failed"), failed = n < 0 ? 0 : data.count[n];
+  return `${some(counted, "task")} ${failed === counted ? "failed" : "ended"} in the queue, where no worker had ${counted === 1 ? "it" : "them"}${failed && failed < counted ? `, and ${count(failed)} of them failed` : ""}`;
+};
+
 // A time range can have cores in attempts without success without an attempt that failed in it
 export const failsLater = (lost, ended) => lost && total("ended", "failed")({ended}) === "0" ? "No attempt of the workflow failed in this time range.  The cores in attempts without success were held by attempts that ended without success later, or by recovery tasks." : null;

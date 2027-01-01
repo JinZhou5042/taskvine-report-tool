@@ -2,7 +2,7 @@
 
 import * as api from "../core/api.js";
 import {h} from "../core/dom.js";
-import {count, duration, some} from "../core/format.js";
+import {brief, count, duration, some} from "../core/format.js";
 import {change} from "../core/state.js";
 
 // What a number in the search is in each list, and what its rows are about
@@ -17,7 +17,7 @@ export const range = ({from, to}) => from === null ? `less than ${duration(to)}`
 // What the search was taken for
 function meant(list, search, words) {
   if (!search) return words ? `with ${words}` : null;
-  const {by, kind, number, text} = search;
+  const {by, kind, number} = search, text = brief(search.text ?? "", 60);
   if (by === "number") return kind === "line" ? `those of line ${number} of the log` : `those of ${OF_FILES.includes(list) && kind === "task" ? "the files of " : ""}${kind} ${number}`;
   return by === "parts" ? `with all parts of ${text} in one name` : `with ${text}`;
 }

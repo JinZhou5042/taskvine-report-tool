@@ -56,7 +56,7 @@ export const timeline = {
   question: "What did every core do at each moment, and which attempts ended without success?",
   ask: {states: {metric: "core_states"}, ...bothKinds("result"), leaves: {metric: "joins_leaves", what: "The numbers of workers"},
     reasons: {metric: "attempts_ended", params: {by: "reason"}, where: {kind: ["workflow"]}}, reasons_again: {metric: "attempts_ended", params: {by: "reason"}, where: {kind: ["recovery"]}}},
-  about: ["A row is as high as its cores, and these are sorted by what they do.  An empty place is no worker.  In the compact order the next worker takes the place of one that left.  With fewer workers, such as one machine in the filter, every core has a row."],
+  about: ["Ctrl and the wheel, a double click or two fingers zoom in, and then a drag moves the picture.  Whole run above it goes back.", "A row is as high as its cores, and these are sorted by what they do.  An empty place is no worker.  In the compact order the next worker takes the place of one that left, and a thin dark line stands between the two where no gap can be seen.  With fewer workers, such as one machine in the filter, every core has a row."],
   leads: [["attempts", FAILED, "attempts without success", true]],
   small, redraw: "pick",
   rows: () => withSmall() ? small : [],
@@ -90,11 +90,11 @@ function engineOf(run) {
 // ------------------------------------------------------------------------------------------------------- the picture
 
 export function attempts(run, chart) {
-  const canvas = h("canvas", {}), layer = s("g", {}), axes = s("g", {}), side = s("text", {"text-anchor": "middle"}), chosen = s("rect", {class: "chosen", visibility: "hidden"}), marked = s("rect", {class: "marked", visibility: "hidden"}), cursor = s("line", {class: "cursor", y1: 0, visibility: "hidden"}), now = nowLine(0);
-  const svg = s("svg", {class: "time", tabindex: 0, "data-key": "plot timeline", role: "img", "aria-roledescription": "chart, arrow keys move the pointer, enter opens an attempt"}, axes, side, chosen, marked, now, layer, cursor);
+  const canvas = h("canvas", {}), layer = s("g", {}), axes = s("g", {}), side = s("text", {"text-anchor": "middle"}), nobody = s("text", {class: "nothing"}), chosen = s("rect", {class: "chosen", visibility: "hidden"}), marked = s("rect", {class: "marked", visibility: "hidden"}), cursor = s("line", {class: "cursor", y1: 0, visibility: "hidden"}), now = nowLine(0);
+  const svg = s("svg", {class: "time", tabindex: 0, "data-key": "plot timeline", role: "img", "aria-roledescription": "chart, arrow keys move the pointer, enter opens an attempt"}, axes, side, nobody, chosen, marked, now, layer, cursor);
   const says = h("p", {class: "quiet"}), wrong = h("div", {class: "wrong", hidden: true});
   const order = choice("Rows by", ROWS, () => state().rows, name => change({rows: name}, "replace"));
-  const colours = h("span", {}), more = h("button", {type: "button", onclick: () => choose("timeline.small", withSmall() ? null : "on")}, "Small charts"), names = h("div", {});
+  const colours = h("span", {}, buttons("Colour", "timeline.colours", COLOURS)), more = h("button", {type: "button", onclick: () => choose("timeline.small", withSmall() ? null : "on")}, "Small charts"), names = h("div", {class: withSmall() ? null : "one-line"});          // room for the names, which come with the numbers
   const layers = h("div", {class: "layers"}, canvas, svg), node = h("figure", {class: "timeline"}, h("figcaption", {}, order.node, colours, more), says, names, wrong, layers);
   let x = null, axis = null, height = 0, rows = null, drawn = null, flying = false, again = false, asking = false, at = null, ended = false, byWorker = false;
 
@@ -172,21 +172,28 @@ export function attempts(run, chart) {
   }
 
   // The names of the colours with their numbers.  With the small charts on, the first of them has the states
+  let numbers = null, borders = false;         // whether the picture has the marks between two workers
   function key(results) {
+    numbers = results;
+    names.classList.remove("one-line");
     const reasons = byReason(), of = results.states.tables.time.data.state;
     const states = STATES.filter(name => !(reasons && name === "failed") && of.includes(name) && (!["recovery", "cancelled", "unfinished", "other"].includes(name) || share(name)(results) !== "0%")).map(name => ({series: name, ...named("core_states", name), mark: "stack", text: share(name)(results)}));
     const lines = [...(reasons ? reasonsOf(results) : []), ...(withSmall() ? [] : states)].map(line => ({...line, off: isHidden(`${chart}.cores.${line.series}`)}));
-    put(names, lines.length ? legend(lines, `${chart}.cores`) : null);
+    put(names, lines.length ? legend([...lines, ...(borders ? [{label: "next worker", mark: "tick", colour: "limit"}] : [])], `${chart}.cores`) : null);
   }
 
   // What a row is now
   function say() {
     const {level: kind, each, rows: n} = rows, what = kind === "core" ? "a core" : each > 1 ? `${count(each)} ${kind}s` : `a ${kind}`;
     says.hidden = n > 0;
-    says.textContent = !n ? `No worker was connected ${here()}.` : `One row is ${what}, ${some(n, "row")}.${byWorker ? "" : "  The numbers count cores."}`;
+    says.textContent = !n ? state().lanes ? "The picture has no rows at this place.  Whole run above goes back to all of them." : `No worker was connected ${here()}.` : `One row is ${what}, ${some(n, "row")}.${byWorker ? "" : "  The numbers count cores."}`;
     // What the numbers on the left and the rows are, along the axis.  The names of workers need no words
-    side.textContent = byWorker || !n || height < 60 ? "" : height < 200 ? "Cores" : kind === "core" ? "Cores, one in each row" : `Cores, each row is ${what}`;
+    const {lanes} = rows;
+    side.textContent = byWorker || !n || height < 60 ? "" : lanes && height >= 200 ? `Cores ${count(Math.floor(lanes[0]) + 1)} to ${count(Math.ceil(lanes[1]))} of ${count(rows.all)}` : height < 200 ? "Cores" : kind === "core" ? "Cores, one in each row" : `Cores, each row is ${what}`;
     side.setAttribute("transform", `translate(11,${height / 2}) rotate(-90)`);
+    nobody.textContent = n && rows.empty ? "No worker was connected in this part of the picture" : "";
+    nobody.setAttribute("x", (x.range()[0] + x.range()[1]) / 2);
+    nobody.setAttribute("y", height / 2);
     svg.setAttribute("aria-label", `${says.textContent}  The numbers stand in the table and in the names above`);
   }
 
@@ -213,6 +220,7 @@ export function attempts(run, chart) {
         drawn?.bitmap.close();
         drawn = found.bitmap && {bitmap: found.bitmap, window, lanes};
         fail(wrong, null);
+        if (!!rows.borders !== borders) { borders = !borders; if (numbers) key(numbers); }
         frame();
         stretch();
         say();
@@ -250,6 +258,13 @@ export function attempts(run, chart) {
     const found = n === null ? null : await engineOf(run).ask("attempt", {attempt: n}).catch(() => null);
     if (n !== now() || ended) return;
     if (found && rows) outline(chosen, found, found.row, SEEN); else conceal(chosen);
+  }
+
+  // The middle of the open attempt, where the keys begin
+  function ofChosen(box) {
+    if (chosen.getAttribute("visibility") !== "visible") return null;
+    const [left, top, width, high] = ["x", "y", "width", "height"].map(k => Number(chosen.getAttribute(k))), px = left + width / 2;
+    return {x: box.left + px, y: box.top + top + high / 2, time: x.invert(px)};
   }
 
   // ---------------------------------------------------------------------------------------------------- pointing
@@ -302,7 +317,7 @@ export function attempts(run, chart) {
   }
   svg.addEventListener("keydown", event => {
     if (!x) return;
-    const [a, b] = shown(), box = svg.getBoundingClientRect(), [x0, x1] = x.range(), now = at || {x: box.left + (x0 + x1) / 2, y: box.top + 1, time: (a + b) / 2};
+    const [a, b] = shown(), box = svg.getBoundingClientRect(), [x0, x1] = x.range(), now = at || ofChosen(box) || {x: box.left + (x0 + x1) / 2, y: box.top + 1, time: (a + b) / 2};
     if (event.shiftKey && ["ArrowUp", "ArrowDown"].includes(event.key)) { const next = enlarge.lift()?.(height / (event.key === "ArrowUp" ? -4 : 4)); event.preventDefault(); if (next) change(next); return; }
     if (keyed(event, now.time)) return;
     if (event.key === "Enter") { event.preventDefault(); if (at) pick(now)?.(); return; }
@@ -316,6 +331,7 @@ export function attempts(run, chart) {
   follow(svg, layer, () => x, () => height, pick, enlarge);
   const stops = [onTheme(request), listen((_, changed) => {
     if (changed.has("open")) mark();
+
     if (changed.has("rows") || changed.has("where")) request();
     else if (changed.has("lanes") && x && !changed.has("from") && !changed.has("to")) { frame(); stretch(); request(); }
   })];

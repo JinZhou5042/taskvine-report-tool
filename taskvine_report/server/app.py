@@ -38,8 +38,9 @@ import pathlib
 import re
 import threading
 import traceback
+from urllib.parse import urlencode
 
-from flask import Blueprint, Flask, Response, current_app, request
+from flask import Blueprint, Flask, Response, current_app, redirect, request
 
 from ..cache import make_once
 from ..colours import read_style, words_on
@@ -165,7 +166,7 @@ def one_run(run):
                 "log_there": bool(parsed.files),
                 "log_bytes": sum(f[1] for f in parsed.meta["files"]),
                 "headline": facts["outlook"]["headline"][0],
-                "open_tasks": (facts["tasks"]["result"] == "unfinished").sum(),
+                "open_tasks": facts["tasks"]["done"].null_count(),
                 "checks": facts["checks"].to_dicts(),
             }
         )
@@ -514,7 +515,14 @@ def create_app(path, host="127.0.0.1"):
     )
     app.register_error_handler(LogError, lambda e: problem(422, "log", str(e)))
     app.register_error_handler(ValueError, lambda e: problem(400, "bad_request", str(e)))
-    app.register_error_handler(404, lambda e: problem(404, "not_found", "There is nothing at this address"))
+
+    @app.errorhandler(404)
+    def nothing(error):
+        name = request.path.strip("/")
+        # Somebody typed the name of a run, which can have folders in it
+        if name.split("/")[0] not in ("api", "web") and "text/html" in request.headers.get("Accept", ""):
+            return redirect(f"/?{urlencode({'run': name})}")
+        return problem(404, "not_found", "There is nothing at this address")
 
     @app.errorhandler(Exception)
     def broken(error):

@@ -152,6 +152,17 @@ def test_filters(facts, name):
             json.dumps(compute(facts, name, where={key: value}).to_dict(), allow_nan=False)
 
 
+def test_a_quantity_that_ignores_a_filter_says_so(facts):
+    """Waits are those before the attempts that the filter leaves, and sizes of files belong to no machine."""
+    host = facts["sessions"]["host"][0] if len(facts["sessions"]) else "none"
+    size = compute(facts, "distribution", what="output size", where={"host": [host]})
+    assert size.no_effect == ["host"] and size.total == compute(facts, "distribution", what="output size").total
+    waits = compute(facts, "distribution", what="waiting", where={"host": [host]})
+    sessions = facts["sessions"].filter(pl.col("host") == host)["session"].implode()
+    sent = facts["attempts"].filter(pl.col("session").is_in(sessions) & (pl.col("kind") == "workflow"))
+    assert waits.no_effect == [] and waits.total <= len(sent)
+
+
 def test_filter_values_cover_everything(facts):
     whole = compute(facts, "attempts_ended").tables["main"]["count"].sum()
     for key, column in (("category", "category"), ("kind", "kind"), ("result", "result")):

@@ -141,9 +141,12 @@ test("the mouse chooses a part, moves it, and moves its ends, and each drag is o
   for (const before of [wider, moved, first, [null, null]]) { await page.goBack(); await quiet(page); expect(await window_(page)).toEqual(before); }
   await drag(page, 0, 0.3);                                        // the handle at the start of the whole run
   near((await window_(page))[0], 0.3 * length, length);
-  await page.mouse.dblclick(...await at(page, 0.5));
+  const [from, to] = await window_(page);
+  await page.mouse.dblclick(...await at(page, 0.5));             // closer, as on every chart
   await quiet(page);
-  expect(await window_(page)).toEqual([null, null]);
+  const closer = await window_(page);
+  near(closer[1] - closer[0], (to - from) / 2, length);
+  expect(closer[0]).toBeGreaterThan(from);
 });
 
 test("a handle that is moved over the other one changes places with it", async ({page, request}) => {

@@ -38,7 +38,9 @@ const work = {
     STATES.forEach((name, n) => { if (colours[name]) inks[n] = colour(colours[name]); });
     inks[BORDER] = colour(colours.border);
     inks[NOTHING] = 0;
-    for (let n = 0, at = skip * picture.width; n < out.length && at < pixels.length; n++, at++) out[n] = inks[pixels[at]];
+    about.empty = true;                    // the chosen part has no worker
+    about.borders = false;
+    for (let n = 0, at = skip * picture.width; n < out.length && at < pixels.length; n++, at++) { out[n] = inks[pixels[at]]; if (pixels[at] !== NOTHING) about.empty = false; if (pixels[at] === BORDER) about.borders = true; }
     context.putImageData(image, 0, 0);
     return {rows: about, bitmap: canvas.transferToImageBitmap()};
   },

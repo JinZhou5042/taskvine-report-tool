@@ -150,7 +150,7 @@ def transfers_that_failed(ask):
         "pairs": ask.sum("host_matrix", "failed"),
         "sent": send,
         "received": receive,
-        "machines": ask.sum("hosts", "sends_failed"),
+        "machines": None if "host" in ask.where else ask.sum("hosts", "sends_failed"),  # both ends are in the others
         "list": ask.listed("transfers", {"route": ["worker to worker"], "result": FAILED_TRANSFER}),
     }
 

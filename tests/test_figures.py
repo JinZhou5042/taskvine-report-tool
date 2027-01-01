@@ -42,6 +42,14 @@ def facts(request, tmp_path_factory):
     return open_log(log if log in LARGE else copied(log, tmp_path_factory.mktemp("log"))).runs[0]
 
 
+def test_what_does_not_follow_a_filter_has_a_name():
+    """When only a part of a figure follows a filter, the note has to say which part does not."""
+    for figure in FIGURES.values():
+        every = set().union(*(METRICS[ask.metric].filters for ask in figure.ask.values()))
+        for ask in figure.ask.values():
+            assert every <= set(METRICS[ask.metric].filters) or ask.what != "These numbers", (figure.id, ask.metric)
+
+
 @pytest.fixture
 def sheets(monkeypatch):
     """Every sheet that is made in a test, with the texts on it."""

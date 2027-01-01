@@ -12,7 +12,7 @@ import pytest
 
 from taskvine_report import grammar
 from taskvine_report.facts import read_facts
-from taskvine_report.insights import derive
+from taskvine_report.insights import derive, results_of_tasks
 from taskvine_report.metrics import METRICS, compute
 from taskvine_report.summary import summary
 from tests.logs import ENDS, INVENTED, PUBLIC, SMALL, there
@@ -267,6 +267,21 @@ def test_a_worker_whose_first_words_are_lost(tmp_path):
     assert rows(facts, "attempts", "task", "session", "result") == [(1, 0, "success"), (2, 0, "success")]
     # Its size stood in the lost part, and the check says which tables that touches
     assert facts["sessions"]["cores"].to_list() == [None] and bad(facts) == {"core time adds up"}
+
+
+def test_a_task_whose_attempt_is_before_the_beginning_of_the_log(tmp_path):
+    """It did end, so it is not among those that had not finished, and how it ended is not known."""
+    log = Log()
+    w = log.join(1)
+    log.run(2, 3, 1, w)
+    log.run(6, 3, 2, w)
+    log.write(tmp_path, 20)
+    path = tmp_path / "vine-logs" / "debug"
+    whole = path.read_text().splitlines(keepends=True)
+    path.write_text("".join(whole[next(n for n, line in enumerate(whole) if "Task 1 state change: RUNNING" in line) :]))
+    (facts,) = read_facts(tmp_path)
+    text = "1 of 2 tasks succeeded, and 1 ended with a result that is not in the log"
+    assert results_of_tasks(facts["tasks"]) == text
 
 
 def test_a_worker_that_lost_its_state(tmp_path):

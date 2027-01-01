@@ -12,7 +12,7 @@ import {popup} from "../core/popup.js";
 import {grid} from "../marks/table.js";
 import {lastSteps, spec} from "./laststeps.js";
 import {cardOf, missing, specs, viewOf, viewsOf} from "./page.js";
-import {BAD, FAILED, failsLater, IN_USE, leavesOf, total, lowHigh} from "./parts.js";
+import {BAD, FAILED, failsLater, IN_USE, inQueue, leavesOf, total, lowHigh} from "./parts.js";
 import {timeline} from "./timeline.js";
 
 // ------------------------------------------------------------------------------------------------ what stands out
@@ -59,15 +59,15 @@ export function factsOf(run) {
 }
 
 // What was looked for without finding it, and the checks of the log itself
-const checks = {id: "checks", title: "Checks that found nothing", made: run => {
+const checks = {id: "checks", title: "Other checks", made: run => {
   const body = h("div", {});
   factsOf(run).then(({checked}) => put(body, tables(run, checked)), error => put(body, h("p", {}, error.message)));
-  return {node: h("section", {class: "card", id: "checks", "aria-labelledby": "checks-title"}, h("header", {}, h("h2", {id: "checks-title"}, "Checks that found nothing")), body), stop: () => {}};
+  return {node: h("section", {class: "card", id: "checks", "aria-labelledby": "checks-title"}, h("header", {}, h("h2", {id: "checks-title"}, "Other checks"), h("span", {class: "of-whole"}, "Whole run")), body), stop: () => {}};
 }};
 function tables(run, checked) {
   const wrong = run.checks.filter(c => !c.ok), rows = ["below the limit", "nothing to look at", "nothing found"].flatMap(state => checked.filter(r => r.state === state));
   return [wrong.length ? grid({title: `${count(wrong.length)} of ${count(run.checks.length)} checks of the log do not hold`, whole: true, rows: wrong, columns: [{name: "Check", left: true, cell: c => upper(c.name)}, {name: "Found", left: true, long: true, cell: c => c.found}]}) : null,
-    grid({whole: true, nothing: "Every rule found something.", rows, columns: [{name: "Looked for", left: true, long: true, by: "about", cell: r => r.about}, {name: "Found", left: true, long: true, by: "state", cell: r => r.state === "nothing found" ? "nothing" : r.state === "below the limit" ? `below the limit, ${r.why}` : `nothing to look at, ${r.why}`}]})];
+    grid({whole: true, nothing: "Every rule found something.", rows, columns: [{name: "Looked for", left: true, long: true, by: "about", cell: r => r.about}, {name: "Found", left: true, long: true, by: "state", cell: r => r.state === "nothing found" ? "nothing" : r.state === "below the limit" ? `below the limit, ${r.why.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())}` : `nothing to look at, ${r.why}`}]})];
 }
 
 // --------------------------------------------------------------------------------------------------- the picture
@@ -81,11 +81,11 @@ export const picture = {
   ask: {
     use: {metric: "core_use"}, time: {metric: "core_time"},
     ended: {metric: "attempts_ended", params: {by: "result"}, where: {kind: ["workflow"]}},
-    queue: {metric: "queue_ends", where: {kind: ["workflow"]}},
-    workers: {metric: "workers_connected"}, leaves: {metric: "joins_leaves"},
+    queue: {metric: "queue_ends", where: {kind: ["workflow"]}, what: "Tasks that ended in the queue"},
+    workers: {metric: "workers_connected", what: "The numbers of workers"}, leaves: {metric: "joins_leaves", what: "The numbers of workers"},
   },
   leads: [["attempts", FAILED, "attempts without success", true], ["sessions", {}, "connections of workers"], ["transfers", {result: BAD}, "failed transfers", true]],
-  tell: ({time, ended, queue}) => [queue.counted ? `${some(queue.counted, "task")} ended in the queue, where no worker had ${queue.counted === 1 ? "it" : "them"}.` : null, failsLater(rowsOf(time.tables.main).find(r => r.use === "lost")?.core_s > 0, ended)].filter(Boolean).join("  ") || null,
+  tell: ({time, ended, queue}) => [queue.counted ? `${inQueue(queue)}.` : null, failsLater(rowsOf(time.tables.main).find(r => r.use === "lost")?.core_s > 0, ended)].filter(Boolean).join("  ") || null,
   rows: ({queue}) => [
     {id: "cores", label: "Cores", height: 168, nothing: "no worker was connected", lines: [
       ...["useful", "lost", "cancelled", "unfinished", "waiting", "other", "idle"].map(series => ({ask: "use", series, mark: "stack", optional: ["cancelled", "unfinished", "other"].includes(series), number: share(series)})),

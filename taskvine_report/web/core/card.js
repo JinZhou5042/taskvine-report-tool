@@ -34,7 +34,7 @@ const WHOLE = "Whole run";
 export function card({id, title, question, metrics, onTable, onAgain, leads, run, room, whole, about: more = []}) {
   const file = exporting(id, run);
   const plot = h("div", {class: "plot"}), table = h("div", {class: "table", hidden: true, id: `${id}-table`}), help = h("div", {class: "help", id: `${id}-help`});
-  const told = h("p", {class: "told", hidden: true}), notes = h("div", {class: "notes"}), wrong = h("div", {class: "wrong", hidden: true});
+  const told = h("p", {class: "told", hidden: true}), notes = h("div", {class: "notes"}), limits = h("div", {class: "limits"}), wrong = h("div", {class: "wrong", hidden: true});
   const late = h("p", {class: "late quiet", role: "status", hidden: true}, "Loading the numbers");
   let last = null;
   const numbers = onTable && h("button", {type: "button", "aria-pressed": "false", onclick: () => {
@@ -51,13 +51,13 @@ export function card({id, title, question, metrics, onTable, onAgain, leads, run
   // A check of the log that does not hold is said once, in the view of the checks.  The cards that it touches have a small mark
   const mark = h("button", {type: "button", class: "touched", hidden: true, title: "A check of the log does not hold for these numbers", onclick: () => dispatchEvent(new CustomEvent("checks"))}, "check");
   const node = h("section", {class: "card", id, "aria-labelledby": `${id}-title`},
-    h("header", {}, h("div", {}, h("h2", {id: `${id}-title`}, title), whole ? h("span", {class: "of-whole"}, whole === true ? WHOLE : whole) : null, mark), h("div", {class: "actions"}, numbers, figure.node, explained.node)),
-    told, late, wrong, plot, table, notes, lists.length ? h("p", {class: "links"}, lists) : null);
+    h("header", {}, h("div", {}, h("h2", {id: `${id}-title`}, title), whole ? h("span", {class: whole === true ? "of-whole" : "of-whole over-all"}, whole === true ? WHOLE : whole) : null, mark), h("div", {class: "actions"}, numbers, figure.node, explained.node)),
+    told, late, wrong, limits, plot, table, notes, lists.length ? h("p", {class: "links"}, lists) : null);
   if (room) node.style.minHeight = `${room}px`;
   return {
     node, plot, table,
     tell: text => { told.hidden = !text; put(told, text ? headline(typeof text === "string" ? text[0].toUpperCase() + text.slice(1) : text) : null); },
-    note: (lines, results = null) => { last = results; mark.hidden = !lines.some(line => line.check); notes.replaceChildren(...lines.filter(line => !line.check).map(({text}) => h("p", {class: "quiet"}, text))); },
+    note: (lines, results = null) => { last = results; mark.hidden = !lines.some(line => line.check); for (const [place, above] of [[limits, true], [notes, false]]) place.replaceChildren(...lines.filter(line => !line.check && !!line.above === above).map(({text}) => h("p", {class: "quiet"}, text))); },
     // how is "mark", or "words" when it takes long, or null at the end
     loading: how => { node.classList.toggle("loading", !!how); node.setAttribute("aria-busy", String(!!how)); late.hidden = how !== "words"; },
     fail: error => fail(wrong, error, onAgain)};
@@ -78,7 +78,8 @@ function meanings(node) {
   return found.length ? h("dl", {}, found.flatMap(([word, meaning]) => [h("dt", {}, word), h("dd", {}, meaning)])) : "";
 }
 
-// What a metric says about itself, the things that are not shown and the checks that do not hold
+// What a metric says about itself, the things that are not shown and the checks that do not hold.  What does not follow the filter stands above
+// the numbers, since a table below it can be long
 export function notesOf(results) {
   const out = new Map();
   for (const r of Object.values(results)) {
@@ -86,7 +87,7 @@ export function notesOf(results) {
     for (const name of r.failed_checks) out.set(name, {check: name});
   }
   const left = new Map();
-  for (const {left: names = [], what = "These numbers"} of Object.values(results)) if (names.length) left.set(what, new Set([...(left.get(what) || []), ...names]));
-  for (const [what, names] of left) out.set(what, {text: `${what} are for everything, since they cannot be limited to a ${[...names].map(name => NAMES[name] ?? name).join(" or a ")}.`});
+  for (const {left: names = [], what = "These numbers", metric, total} of Object.values(results)) if (names.length && !(metric === "queue_ends" && !total)) left.set(what, new Set([...(left.get(what) || []), ...names]));
+  for (const [what, names] of left) out.set(what, {above: true, text: `${what} are for everything, since they cannot be limited to a ${[...names].map(name => NAMES[name] ?? name).join(" or a ")}.`});
   return [...out.values()];
 }

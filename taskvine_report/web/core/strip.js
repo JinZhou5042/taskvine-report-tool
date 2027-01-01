@@ -15,11 +15,12 @@ import {endsOf, named} from "./style.js";
 import {markNow, nowLine} from "./timecard.js";
 import * as tooltip from "./tooltip.js";
 import {typed} from "./typed.js";
-import {isWhole, length, shown, whole, zoom} from "./window.js";
+import {whenBack} from "./trouble.js";
+import {further, isWhole, length, shown, whole, zoom} from "./window.js";
 import {events, grounds, HEIGHT, use, words as sentence} from "../marks/lanes.js";
 import {bucketAt, read} from "../marks/timeplot.js";
 
-const TICK = 4, TEXT = 14, NARROW = 560, FINEST = 0.001;          // pixels of the time marks below the lanes, the width of a narrow page, and the shortest window in seconds
+const TICK = 4, TEXT = 14, NARROW = 680, FINEST = 0.001;          // pixels of the time marks below the lanes, the width of a narrow page, and the shortest window in seconds
 
 // The attempts are those of the workflow, as in the charts, unless the filter names a kind
 export const axis = {
@@ -33,9 +34,10 @@ export const axis = {
 
 export function strip(run) {
   const row = controls(run), lanes = plot(run), node = h("div", {class: "strip"}, row.node, lanes.node);
-  const frame = {node: lanes.node, loading: on => lanes.node.classList.toggle("loading", on), fail: error => { if (error) lanes.fail(error.message); }};
+  let stopWaiting = null;            // the cards have a button for it, and here it is asked again without one
+  const frame = {node: lanes.node, loading: on => lanes.node.classList.toggle("loading", on), fail: error => { stopWaiting?.(); stopWaiting = error?.status === 0 ? whenBack(() => asked.load()) : null; if (error) lanes.fail(error.message); }};
   const asked = asking({ask: axis.ask, run, frame, early: true}, found => { lanes.fill(found); row.note(found); });
-  return {node, stop: () => { asked.stop(); row.stop(); lanes.stop(); }};
+  return {node, stop: () => { stopWaiting?.(); asked.stop(); row.stop(); lanes.stop(); }};
 }
 
 // ---------------------------------------------------------------------------------------------- the words and the buttons
@@ -53,19 +55,18 @@ function controls(about) {
   const words = h("button", {type: "button", class: "window", onclick: () => { words.hidden = true; fields.open(); }}), note = h("p", {class: "quiet unfiltered", hidden: true});
   const fields = typed(run, back => { words.hidden = false; if (back) words.focus(); });
   const marks = choice("Time marks", {start: "Since the start", clock: "Clock time"}, () => state().clock ? "clock" : "start", name => change({clock: name === "clock"}, "replace"));
-  const around = factor => () => { const [a, b] = shown(); zoom(factor, (a + b) / 2); };
+  const closer = () => { const [a, b] = shown(); zoom(0.5, (a + b) / 2); };
   const button = (text, title, onclick) => h("button", {type: "button", title, "aria-label": title, onclick}, text);
-  const out = button("−", "Zoom out", around(2)), into = button("+", "Zoom in", around(0.5)), all = h("button", {type: "button", onclick: whole}, "Whole run");
+  const out = button("−", "Zoom out", () => { const [a, b] = shown(); further((a + b) / 2); }), into = button("+", "Zoom in", closer), all = h("button", {type: "button", onclick: whole}, "Whole run");
   const chosen = filter(about);
   const node = h("div", {class: "strip-text"}, words, fields.node, note, h("div", {class: "zooms"}, marks.node, out, into, all), chosen.node);
 
   function say() {
-    const [a, b] = shown(), [start, end] = ends(run, [a, b]), every = isWhole(), {clock: byClock} = state(), day = `${clock(run, a)} to ${clock(run, b)}, ${zone(run)}`;
-    words.replaceChildren(h("b", {}, every ? `Whole run, ${duration(b)}` : `${start} to ${end}`),
+    const [a, b] = shown(), [start, end] = ends(run, [a, b]), every = isWhole(), {clock: byClock, lanes} = state(), day = `${clock(run, a)} to ${clock(run, b)}, ${zone(run)}`;
+    words.replaceChildren(h("b", {}, every ? `Whole run, ${duration(b)}${lanes ? ", some of the rows" : ""}` : `${start} to ${end}`),
       h("span", {class: "quiet"}, !every ? `${duration(b - a)} of ${duration(length())}` : byClock ? `${start} to ${end}, ${zone(run)}` : ""));
     words.title = `${day}.  Click to type a start and an end`;
-    out.disabled = every;
-    all.disabled = every && !state().lanes;
+    out.disabled = all.disabled = every && !lanes;
     into.disabled = b - a <= FINEST;
     fields.close();
     marks.show();

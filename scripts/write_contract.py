@@ -166,6 +166,7 @@ exist and `ValueError` for a window that ends before it starts and for a filter 
 | `total` | These and the ones that could not be shown, both after the filter |
 | `left_out` | A list of `[count, why]` |
 | `failed_checks` | Names of checks that do not hold and touch this metric. The numbers are doubtful when there is one |
+| `no_effect` | Names of filters in the question that the chosen parameters do not follow, such as a machine for the sizes of files |
 | `tables` | For each table `columns` with `name`, `unit`, and `about`, the number of `rows`, and `data` as `{{column: [values]}}` |
 
 Filters.

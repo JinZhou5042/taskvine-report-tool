@@ -60,13 +60,104 @@ for (const scale of [1, 1.25, 1.5]) test(`a click in the timeline opens the atte
   await context.close();
 });
 
-test("a double click in the timeline goes back to the whole run and opens nothing", async ({page, request}) => {
-  await open(page, request, "&from=2&to=9");
+test("a double click in the timeline zooms in there and opens nothing, and Whole run goes back", async ({page, request}) => {
+  await open(page, request, "&from=2&to=8");
   await page.locator(".timeline svg").scrollIntoViewIfNeeded();
-  await page.mouse.dblclick(...await middle(page.locator(".timeline svg")));
+  const [x, y] = await middle(page.locator(".timeline svg"));
+  await page.mouse.dblclick(x, y);
   await page.waitForTimeout(500);
-  const {from, open: opened} = await state(page);
-  expect([from, opened]).toEqual([undefined, undefined]);
+  await quiet(page);
+  const {from, to, open: opened} = await state(page);
+  expect(to - from).toBeCloseTo(3, 0);
+  expect(from > 2 && to < 8).toBe(true);
+  expect(opened).toBeUndefined();
+  await page.getByRole("button", {name: "Whole run", exact: true}).click();
+  await quiet(page);
+  expect(Object.keys(await state(page))).not.toEqual(expect.arrayContaining(["from"]));
+  expect((await state(page)).lanes).toBeUndefined();
+});
+
+test("a click beside an open list only closes it", async ({page, request}) => {
+  await open(page, request, PICTURE);
+  const [x, y] = await middle(plot(page)), filter = page.getByRole("button", {name: "Filter"});
+  await filter.click();
+  await page.mouse.click(x, y);
+  await expect(filter).toHaveAttribute("aria-expanded", "false");
+  await page.waitForTimeout(400);
+  expect((await state(page)).open).toBeUndefined();
+  await page.mouse.click(x, y);
+  await expect.poll(async () => (await state(page)).open).toMatch(/^moment-/);
+});
+
+test("a file that is ready is saved also after a click on a chart has closed its list", async ({page, request}) => {
+  await open(page, request, PICTURE);
+  const card = page.locator("#what-happened"), [x, y] = await middle(plot(page));
+  await card.getByRole("button", {name: "Export"}).click();
+  const go = await held(page, "**/figures/**"), file = page.waitForEvent("download");
+  await card.getByRole("button", {name: "SVG", exact: true}).click();
+  await page.mouse.click(x - 200, y + 100);
+  await expect(card.locator(".export")).toBeHidden();
+  go();
+  expect((await file).suggestedFilename()).toContain(".svg");
+});
+
+test("a chart with all its lines switched off still opens, and its names bring them back", async ({page, request}) => {
+  await open(page, request, `${PICTURE}&hide=what-happened.attempts.success&hide=what-happened.attempts.failed&hide=what-happened.attempts.cancelled&hide=what-happened.attempts.recovery`);
+  const card = page.locator("#what-happened");
+  await expect(card).toContainText("all lines are switched off");
+  await card.locator('[data-key="what-happened.attempts.success"]').click();
+  await expect(card).not.toContainText("all lines are switched off");
+});
+
+test("a file that is being made is still in the list after a look at another page", async ({page, request}) => {
+  await open(page, request, PICTURE);
+  const card = page.locator("#what-happened"), go = await held(page, "**/figures/**");
+  await card.getByRole("button", {name: "Export"}).click();
+  await card.getByRole("button", {name: "SVG", exact: true}).click();
+  await pages(page).getByRole("link", {name: "Tasks"}).click();
+  await expect(page.locator("main .card").first()).toBeVisible();
+  await pages(page).getByRole("link", {name: "Run", exact: true}).click();
+  await entry(page, "what-happened").click();
+  await card.getByRole("button", {name: "Export"}).click();
+  await expect(card.getByRole("button", {name: "Cancel"})).toBeVisible();
+  const file = page.waitForEvent("download");
+  go();
+  await file;
+  await expect(card.locator(".files-of")).toContainText("is saved");
+});
+
+test("Enter in the filter takes the value that was typed in full", async ({page, request}) => {
+  await page.route("**/metrics/choices**", async route => {
+    const answer = await route.fetch(), value = await answer.json(), {data} = value.tables.main;
+    for (const n of [369, 136, 361, 362, 363, 364, 365, 366, 36]) for (const [name, one] of Object.entries({filter: "worker", value: String(n), attempts: 1, machine: `node${n}`})) data[name].push(one);
+    await route.fulfill({json: value});
+  });
+  await open(page, request);
+  await page.getByRole("button", {name: "Filter"}).click();
+  await page.locator('[data-key="tab worker"]').click();
+  await page.keyboard.type("36");
+  await page.keyboard.press("Enter");
+  await expect.poll(async () => JSON.parse((await state(page)).where ?? "{}")).toEqual({worker: ["36"]});
+});
+
+test("two fingers zoom in, and the time between them stays there", async ({browser, request, baseURL}) => {
+  const context = await browser.newContext({baseURL, hasTouch: true, viewport: {width: 800, height: 900}}), page = await context.newPage();
+  await open(page, request, PICTURE);
+  const [x, y] = await middle(plot(page)), cdp = await context.newCDPSession(page);
+  const touch = (type, apart) => cdp.send("Input.dispatchTouchEvent", {type, touchPoints: type === "touchEnd" ? [] : [-1, 1].map((side, id) => ({x: x + side * apart, y, id}))});
+  const one = (type, x) => cdp.send("Input.dispatchTouchEvent", {type, touchPoints: [{x, y, id: 0}]});
+  await one("touchStart", x - 60);                   // the first finger comes alone and slips, which draws the plot anew when it is enlarged
+  await one("touchMove", x - 50);
+  await touch("touchStart", 50);
+  for (const apart of [70, 90, 100]) await touch("touchMove", apart);
+  await touch("touchEnd");
+  await page.waitForTimeout(500);
+  await quiet(page);
+  const {from, to, open: opened} = await state(page);
+  const all = Object.values((await (await request.get("/api/v2/runs")).json()).runs).find(r => r.name === "恢复 one").duration_s;
+  expect((to - from) / all).toBeCloseTo(0.5, 1);
+  expect(opened).toBeUndefined();
+  await context.close();
 });
 
 test("the tooltip goes with the window that a drag has left", async ({page, request}) => {
@@ -333,8 +424,7 @@ test("the start says that it waits, that the server is gone, and what to do with
   await page.goto(address);
   await expect(page.locator("main h2")).toHaveText("The report server does not answer");
   await page.unroute("**/api/v2/runs");
-  await page.getByRole("button", {name: "Try again"}).click();
-  await expect(page.getByRole("heading", {name: "Task Execution Details"})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Task Execution Details"})).toBeVisible();             // it asks again by itself
   await quiet(page);
   await page.route("**/main.js", route => route.abort());
   await page.goto(address);
@@ -350,6 +440,12 @@ test("an address with a page, a time range or a filter that is not there says so
   await expect(alerts.filter({hasText: "no page"})).toHaveCount(0);
   await open(page, request, `&from=1&to=5&where=${encodeURIComponent('{"result":["failed"]}')}`);
   await expect(alerts).toHaveCount(0);
+  await open(page, request, "&page=Lists&from=2");
+  await expect(alerts).toHaveCount(0);
+  const {page: name, from, to} = await state(page);
+  expect([name, from, Number(to) > 2]).toEqual(["explorer", "2", true]);
+  await open(page, request, "&card=banana");
+  await expect(alerts).toHaveText(['There is no view "banana" on this page, so this is the first one.']);
 });
 
 test("the numbers of another comparison go at once, and the other run stays", async ({page, request}) => {
@@ -373,7 +469,7 @@ test("the numbers of another comparison go at once, and the other run stays", as
 
 test("the main numbers say that the whole filter does not limit them", async ({page, request}) => {
   await open(page, request, `&card=main-numbers&where=${encodeURIComponent('{"host":["node1"]}')}`);
-  await expect(page.locator("#main-numbers .notes")).toContainText("cannot be limited to a machine");
+  await expect(page.locator("#main-numbers .limits")).toContainText("cannot be limited to a machine");
 });
 
 test("numbers of the whole run say so beside their title, and nothing moves when a time range is chosen", async ({page, request}) => {
@@ -416,11 +512,61 @@ test("an address that is cut or names another run says so", async ({page, reques
   await expect(page.locator(".notes[role=status]")).toContainText("The list in the address cannot be read, so this is the list Tasks.");
   await open(page, request, `&page=explorer&open=worker-&find=${encodeURIComponent('{"list":"things"}')}`);
   await expect(page.locator(".notes[role=status]")).toContainText('There is no list "things"');
-  await expect(page.locator(".notes[role=status]")).toContainText("nothing is open");
+  await expect(page.locator(".notes[role=status]")).toContainText('The address asks for "worker-" beside the page');
   await page.goto("/?run=nothing-like-this");
   await expect(page.locator("main")).toContainText("This run cannot be shown");
-  await page.getByRole("link", {name: "TaskVine report"}).click();
+  await page.getByRole("link", {name: "Show the list of runs"}).click();
   await expect(page.locator("#runs-title")).toBeVisible();
+  await page.goto("/stopped");                                       // the name of a run is enough
+  await expect(page.getByRole("heading", {name: "Task Execution Details"})).toBeVisible();
+  expect((await state(page)).run).toBe((await ids(request)).stopped);
+});
+
+test("each file that is asked for has its own line, and the same one is made once", async ({page, request}) => {
+  await open(page, request, PICTURE);
+  const card = page.locator("#what-happened"), lines = card.locator(".files-of > div"), asked = [];
+  page.on("request", r => { if (r.url().includes("/figures/")) asked.push(new URL(r.url()).searchParams.get("format")); });
+  await card.getByRole("button", {name: "Export"}).click();
+  const go = await held(page, "**/figures/**"), place = await card.getByRole("button", {name: "PDF", exact: true}).boundingBox();
+  for (const name of ["PDF", "PDF", "PNG"]) await card.getByRole("button", {name, exact: true}).click();
+  await expect(lines).toHaveCount(2);
+  expect(await card.getByRole("button", {name: "PDF", exact: true}).boundingBox()).toEqual(place);
+  await lines.nth(1).getByRole("button", {name: "Cancel"}).click();
+  await expect(lines.nth(1)).toHaveText("PNG was stopped.");
+  go();
+  await expect(lines.nth(0)).not.toContainText("Drawing", {timeout: 20000});
+  expect([...new Set(asked)].toSorted()).toEqual(["pdf", "png"]);                 // the page asks until a file is ready
+});
+
+test("the way back from a run that is being read stays at the list", async ({page, request}) => {
+  await page.goto("/");
+  await page.locator("#runs-title").waitFor();
+  const {stopped} = await ids(request);
+  await page.route(`**/api/v2/runs/${stopped}*`, route => route.fulfill({status: 202, json: {state: "reading", seconds: 3, bytes: 1000}}));
+  await page.goto(`/?run=${stopped}`);
+  await expect(page.getByRole("heading", {name: "The log is being read"})).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("#runs-title")).toBeVisible();
+  await page.waitForTimeout(2500);
+  await expect(page.locator("#runs-title")).toBeVisible();
+});
+
+test("a list comes back as it was left, and a header sorts only up and down", async ({page, request}) => {
+  await open(page, request, "&page=explorer", "troubled");
+  const list = name => page.locator("nav.views a").filter({hasText: name}).first(), sort = async () => JSON.parse((await state(page)).find ?? "{}").sort;
+  const head = page.locator(".explorer thead button").nth(1), seen = [];
+  for (let n = 0; n < 3; n++) { await head.click(); await quiet(page); seen.push(await sort()); }
+  expect(seen[0]).toBe(seen[2]);
+  expect(seen[1].replace("-", "")).toBe(seen[0].replace("-", ""));
+  expect(seen[1]).not.toBe(seen[0]);
+  await list("Attempts").click();
+  await quiet(page);
+  await list("Tasks").click();
+  await quiet(page);
+  expect(await sort()).toBe(seen[2]);
+  await page.locator("main").click({position: {x: 2, y: 2}});
+  await page.keyboard.press("/");
+  await expect(page.locator(".explorer input[type=search]")).toBeFocused();
 });
 
 // ------------------------------------------------------------------------------------------- double clicks, words and keys

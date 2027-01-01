@@ -107,7 +107,7 @@ const fillOf = (what, step) => step ? shade(ramp[what], part(step), "idle") : in
 const LABELS = ["none", "up to 25%", "up to 50%", "up to 75%", "more", "all"];
 const nameOf = (r, end) => r.machines > 1 ? `${shorten(r.first, end)} to ${shorten(r.last, end)}, ${some(r.machines, "machine")}` : r.first;
 
-// The rows with a worker ${here()}, which stay in the order of the whole run
+// The rows with a worker in the time range, which stay in the order of the whole run
 const rowsIn = ({tables}) => { const there = new Set(tables.main.data.row); return rowsOf(tables.rows).filter(r => there.has(r.row)); };
 
 export const map = {
@@ -163,17 +163,18 @@ export const machines = {
   title: "Machines",
   question: "How much core time of each machine was in attempts without success, and how long did its tasks take?",
   ask: {hosts: {metric: "hosts"}},
-  leads: [["workers", {}, "workers of all machines"], ["sessions", {}, "connections"], ["attempts", {result: ["failed"]}, "attempts without success", true]],
+  leads: [["workers", {}, "workers"], ["sessions", {}, "connections"], ["attempts", {result: ["failed"]}, "attempts without success", true]],
   tell: ({hosts}) => {
     const rows = rowsOf(hosts.tables.main), lost = rows.filter(r => r.failed), later = rows.filter(endsLater).length, slow = rows.filter(r => r.slowness > 1.5).length;
-    return rows.length ? `${lost.length ? `${partOf(lost.length, rows.length, "machine")} had attempts without success.` : "No attempt ended without success at any of the machines."}${later ? `  ${count(later)} ${lost.length ? "more " : ""}had core time in attempts that ended without success later.` : ""}${slow ? `  ${some(slow, "machine")} took more than 1.5 times the mean of ${slow === 1 ? "its" : "their"} categories.` : ""}` : `No worker was connected ${here()}.`;
+    return rows.length ? `${lost.length ? `${rows.length === 1 ? `This machine had ${some(rows[0].failed, "attempt")}` : `${partOf(lost.length, rows.length, "machine")} had attempts`} without success.` : "No attempt ended without success at any of the machines."}${later ? `  ${count(later)} ${lost.length ? "more " : ""}had core time in attempts that ended without success later.` : ""}${slow ? `  ${some(slow, "machine")} took more than 1.5 times the mean of ${slow === 1 ? "its" : "their"} categories.` : ""}` : `No worker was connected ${here(hosts)}.`;
   },
   draw: ({hosts}) => {
     const rows = rowsOf(hosts.tables.main), most = Math.max(...rows.map(r => r.core_s), 1e-9), worst = Math.max(...rows.map(r => r.failed), 1), end = domain(rows.map(r => r.host)), left = Math.max(...rows.map(r => r.sessions), 1);
     return !rows.length ? null : grid({rows, sort: "machines.sort", first: "-lost_core_s", columns: [
       {name: "Machine", left: true, by: "host", cell: r => machineLink(r.host, shorten(r.host, end))},
-      {name: "Core time", left: true, by: "core_s", cell: r => bar([{value: r.lost_core_s, colour: "failed"}, {value: r.used_core_s, colour: "success"}, {value: r.idle_core_s, colour: "idle"}], most, coreTime(r.core_s))}, {name: "Without success", colour: "failed", by: "lost_core_s", cell: r => coreTime(r.lost_core_s)}, {name: "Idle", colour: "idle", by: "idle_core_s", cell: r => coreTime(r.idle_core_s)},
-      {name: "Attempts", by: "attempts", cell: r => count(r.attempts)}, {name: "No success", about: "Attempts that ended without success", left: true, by: "failed", cell: r => bar([{value: r.failed, colour: "failed"}], worst, r.failed ? rowsLink("attempts", {host: [r.host], result: ["failed"]}, `${count(r.failed)}${r.failed_recovery ? `, ${r.failed_recovery === r.failed ? "all" : count(r.failed_recovery)} of recovery tasks` : ""}`, undefined, true, true) : endsLater(r) ? "0, ended later" : "0")},
+      {name: "Core time", left: true, by: "core_s", cell: r => bar([{value: r.lost_core_s, colour: "failed"}, {value: r.used_core_s, colour: "success"}, {value: r.other_core_s, colour: "other"}, {value: r.idle_core_s, colour: "idle"}], most, coreTime(r.core_s))}, {name: "without success", colour: "failed", about: "Core time in attempts that ended without success", by: "lost_core_s", cell: r => coreTime(r.lost_core_s)}, {name: "idle", colour: "idle", about: "Core time that no attempt used", by: "idle_core_s", cell: r => coreTime(r.idle_core_s)},
+      ...(rows.some(r => r.other_core_s) ? [{name: "other attempts", colour: "other", about: "Core time in attempts that the filter leaves out", by: "other_core_s", cell: r => coreTime(r.other_core_s)}] : []),
+      {name: "Attempts", by: "attempts", cell: r => count(r.attempts)}, {name: "Attempts without success", left: true, by: "failed", cell: r => bar([{value: r.failed, colour: "failed"}], worst, r.failed ? rowsLink("attempts", {host: [r.host], result: ["failed"]}, `${count(r.failed)}${r.failed_recovery ? `, ${r.failed_recovery === r.failed ? "all" : count(r.failed_recovery)} of recovery tasks` : ""}`, undefined, true, true) : endsLater(r) ? "0, ended later" : "0")},
       {name: "Connections", left: true, by: "sessions", cell: r => bar([{value: r.lost + r.closed + r.stopped + r.unknown, colour: "failed"}, {value: r.sessions - r.lost - r.closed - r.stopped - r.unknown, colour: "harmless"}], left, rowsLink("sessions", {host: [r.host]}, `${count(r.sessions)}, ${unplanned(r)}`, undefined, true))},
       {name: "Run time", about: "Against the mean of its categories", by: "slowness", cell: r => r.slowness === null ? "" : times(r.slowness)}]});
   },
@@ -220,10 +221,12 @@ export const stays = {
   table: ({stays}) => [{rows: rowsOf(stays.tables.groups), columns: [{name: "End", left: true, cell: r => named("lifetimes", r.group).label}, {name: "Connections", cell: r => count(r.sessions)}, {name: `Began ${here()}`, cell: r => count(r.joined)}, {name: "Never got a task", cell: r => count(r.unused)}, {name: "Median length", cell: r => duration(r.p50_s)}]}],
 };
 // The reasons in the colours of the dots, a dot for those that never got a task, and the line, which all can be switched off
-const reasonsOf = stays => rowsOf(stays.tables.groups).map(r => { const {hatched, ...look} = named("lifetimes", r.group, "failed-3"); return {series: r.group, ...look, mark: hatched ? "square" : "dot", text: count(r.joined)}; });
+const reasonsOf = stays => rowsOf(stays.tables.groups).map(r => { const {hatched, ...look} = named("lifetimes", r.group, "failed-3"); return {series: r.group, ...look, mark: hatched ? "square" : "dot", text: withDots(r.sessions, r.joined)}; });
+// The same numbers as on the other cards.  A connection has its dot where it began, which can be before the time range
+const withDots = (all, drawn) => drawn === all ? count(all) : `${count(all)}, ${count(drawn)} with a dot`;
 const entriesOf = stays => {
-  const unused = rowsOf(stays.tables.groups).reduce((sum, r) => sum + r.joined_unused, 0);
-  return [...reasonsOf(stays), ...(unused ? [{series: "never used", ...named("lifetimes", "never used"), mark: "ring", text: count(unused)}] : []), {series: "until the end", ...named("lifetimes", "until the end"), dash: true}];
+  const [unused, drawn] = ["unused", "joined_unused"].map(column => rowsOf(stays.tables.groups).reduce((sum, r) => sum + r[column], 0));
+  return [...reasonsOf(stays), ...(unused ? [{series: "never used", ...named("lifetimes", "never used"), mark: "ring", text: withDots(unused, drawn)}] : []), {series: "until the end", ...named("lifetimes", "until the end"), dash: true}];
 };
 // A worker that stays to the end of the run lies on this line, and no dot is above it
 const untilTheEnd = (length, a, b, x, y) => Array.from({length: 101}, (_, n) => a + (b - a) * n / 100).map((t, n) => `${n ? "L" : "M"}${Math.round(x(t) * 10) / 10},${Math.round(y(Math.max(length - t, 1e-3)) * 10) / 10}`).join("");

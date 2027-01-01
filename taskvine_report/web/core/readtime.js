@@ -6,8 +6,9 @@ import {clock as clockOf, moment} from "./format.js";
 const UNITS = {d: 86400, day: 86400, days: 86400, h: 3600, hour: 3600, hours: 3600, m: 60, min: 60, minute: 60, minutes: 60, s: 1, second: 1, seconds: 1, ms: 0.001};
 const DAY = 86400, NUMBER = "\\d+(?:\\.\\d+)?";
 
-// 1 h 20 min, where each unit stands once and the larger one first
+// 1 h 20 min, where each unit stands once and the larger one first.  A last number without a unit has the next smaller one, as in 2h30
 function withUnits(text) {
+  text = text.replace(/(\d\s*(?:h|hours?))\s*(\d{1,2})$/, "$1 $2 min").replace(/(\d\s*(?:m|min|minutes?))\s*(\d{1,2})$/, "$1 $2 s");
   const parts = [...text.matchAll(new RegExp(`(${NUMBER})\\s*([a-z]+)\\s*`, "g"))], sizes = parts.map(([, , unit]) => UNITS[unit]);
   if (!parts.length || parts.map(([part]) => part).join("") !== text || sizes.some((size, n) => !size || n && size >= sizes[n - 1])) return null;
   return parts.reduce((sum, [, number], n) => sum + Number(number) * sizes[n], 0);
@@ -57,10 +58,17 @@ export function readTime(typed, {run, clock, from = 0, last = false}) {
   if (["start", "end"].includes(text)) return {time: text === "end" ? end : 0};
   // 11 h is a length for one reader and 11:00 for another, and with minutes behind it is a length
   const lone = clock && text.match(/^(\d{1,2})\s*h$/);
-  if (lone) return {wrong: `This can mean ${lone[1]}:00 or ${lone[1]} h after the start.  Write ${lone[1]}:00.  ${TO_START}`};
+  if (lone) {
+    const fits = t => t !== null && t >= 0 && t <= end, after = Number(lone[1]) * 3600, stamp = clockOf(run, after).slice(0, 16), short = stamp.slice(11), there = onClock(short, run, from);
+    // Without its day a time is the first one of this name, which can be another day
+    const words = [fits(onClock(`${lone[1]}:00`, run, from)) ? `${lone[1]}:00` : null, fits(after) ? `${there !== null && Math.abs(there - after) < 60 ? short : stamp} for ${lone[1]} h after the start` : null].filter(Boolean);
+    return {wrong: words.length ? `Clock time takes a time of the day.  Write ${words.join(", or ")}.` : `The run has neither ${lone[1]}:00 nor ${lone[1]} h after the start.`};
+  }
   const time = clock ? onClock(hours(text) ?? text, run, from) ?? withUnits(text) : new RegExp(`^${NUMBER}$`).test(text) ? Number(text) : withUnits(text) ?? withColons(text);
   if (time === null) return {wrong: refuse(text, clock)};
   const name = t => clock ? `at ${clockOf(run, t)}` : `after ${moment(t, Math.min(1, end / 1000))}`;
+  const inside = clock && !/^\d{4}-/.test(text) && `The run goes from ${clockOf(run, 0)} to ${clockOf(run, end)}.`;          // without a day it is not said which side this time is on
+  if (inside && (time < 0 || time >= end + 1 && !last)) return {wrong: inside};
   if (time < 0) return {wrong: `The run began ${name(0)}.`};
   if (time >= end + 1 && !last) return {wrong: `The run ended ${name(end)}.`};
   return {time: Math.min(time, end)};              // the last second counts as the end, since the texts have whole seconds

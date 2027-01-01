@@ -9,12 +9,12 @@ import {called, cutName, shortNames} from "../core/names.js";
 import {link} from "../core/open.js";
 import {change, state} from "../core/state.js";
 import {labels, named} from "../core/style.js";
-import {hereFiltered, here} from "../core/window.js";
+import {here} from "../core/window.js";
 import {graph} from "../marks/graph.js";
 import {histogram, one, same} from "../marks/histogram.js";
 import {bar, bars, grid} from "../marks/table.js";
 import {viewsOf} from "./page.js";
-import {againFailed, againGood, bothKinds, FAILED, failsLater, IDLE, total, lowHigh} from "./parts.js";
+import {againFailed, againGood, bothKinds, FAILED, failsLater, IDLE, inQueue, total, lowHigh} from "./parts.js";
 import {longest, openBar} from "./longest.js";
 import {howEnded, LOG, taskBecame, words} from "./words.js";
 
@@ -29,7 +29,7 @@ export const load = {
   ask: {load: {metric: "load"}, ended: {metric: "attempts_ended", params: {by: "result"}, where: {kind: ["workflow"]}}},
   tell: ({load, ended}) => {
     const all = ended.counted, {data} = load.tables.whole, later = failsLater(data.mean[data.series.indexOf("runs and fails")] > 0, ended);
-    return all ? `${howEnded(totals(ended), all)}.${later ? `  ${later}` : ""}` : `No attempt ended ${hereFiltered()}.`;
+    return all ? `${howEnded(totals(ended), all)}.${later ? `  ${later}` : ""}` : `No attempt ended ${here()}.`;
   },
   rows: [
     {id: "running", label: "Attempts at the workers", height: 240, nothing: "no attempt was running", lines: [
@@ -48,14 +48,14 @@ export const ended = {
   title: "How attempts ended",
   question: "When did attempts end without success, and with which reason in the log?",
   about: ["The reason is what the log has about the end of an attempt.  For an attempt whose worker was gone the list of attempts also says how that connection ended.  No result taken means that the manager moved a task to its end after it had sent kill, or without the line that follows on a result."],
-  ask: {...bothKinds("reason"), queue: {metric: "queue_ends", where: {kind: ["workflow"]}}},
+  ask: {...bothKinds("reason"), queue: {metric: "queue_ends", where: {kind: ["workflow"]}, what: "Tasks that ended in the queue"}},
   leads: [["attempts", FAILED, "attempts without success", true], ["attempts", {result: ["failed"], kind: ["recovery"]}, "attempts of recovery tasks without success", true]],
   tell: ({ended, again, queue}) => {
-    if (!ended.counted && !again.counted) return queue.counted ? `${some(queue.counted, "task")} ended in the queue, where no worker had ${queue.counted === 1 ? "it" : "them"}.  No attempt at a worker ended ${hereFiltered()}.` : `No attempt ended ${hereFiltered()}.`;
+    if (!ended.counted && !again.counted) return queue.counted ? `${inQueue(queue)}.  No attempt at a worker ended ${here()}.` : `No attempt ended ${here()}.`;
     const reasons = Object.entries(totals(ended)).filter(([name, n]) => n && !GOOD.includes(name)), failed = reasons.reduce((sum, [, n]) => sum + n, 0), lost = totals(again).failed || 0;
     const main = ended.counted ? howEnded({failed, cancelled: totals(ended).cancelled}, ended.counted) : null, more = again.counted ? `${count(lost)} of ${some(again.counted, "recovery attempt")} ended without success` : null;
     const [[most, n] = []] = reasons;
-    return `${[main, more].filter(Boolean).join(".  ")}.${!failed ? "" : n === failed ? `  The reason in the log is ${called("reason", most)}${n > 1 ? " for all of them" : ""}.` : `  The most common reason in the log is ${called("reason", most)}, ${often(n)}.`}`;
+    return `${[main, more].filter(Boolean).join(".  ")}.${!failed ? "" : n === failed ? `  The reason in the log is ${called("reason", most)}${n > 1 ? " for all of them" : ""}.` : `  The most common reason in the log is ${called("reason", most)}, ${often(n)}.`}${queue.counted ? `  ${inQueue(queue)}.` : ""}`;
   },
   rows: [{id: "ended", label: "Attempts", perBucket: true, height: 180, nothing: "no attempt ended", lines: ({ended}) => [
     {ask: "ended", series: "success", mark: "bars", number: total("ended", "success")}, {ask: "ended", series: "cancelled", mark: "bars", optional: true, number: total("ended", "cancelled")}, againGood,
@@ -70,7 +70,7 @@ export const progress = {
   ask: {progress: {metric: "progress", lines: ({total, tables: {main: {data}}}) => new Map([["success", data.success], ["failed", data.failed], ["cancelled", data.cancelled], ["all", data.time.map(() => total)]].map(([name, values]) => [name, {edges: data.time, value: values.slice(0, -1)}]))}},
   tell: ({progress}) => {
     if (!progress.total) return "There is no task.";
-    const end = progress.tables.main.data.success.at(-1), all = `${partOf(end, progress.total, "task")} had succeeded at the end ${here().replace("in", "of")}`;
+    const end = progress.tables.main.data.success.at(-1), all = `${partOf(end, progress.total, "task")} had succeeded at the end ${here(progress).replace("in", "of")}`;
     if (progress.total === 1) return `${all}.`;
     // Parts that were reached after the same time are one, the largest of them
     const marks = rowsOf(progress.tables.marks).filter(m => m.time !== null).map(m => [m.share, duration(m.time)]).filter(([, text], n, every) => every[n + 1]?.[1] !== text);
@@ -92,15 +92,15 @@ export const categories = {
   question: "Which kind of task takes the core time, and which one has attempts without success?",
   ask: {categories: {metric: "categories"}},
   draw: ({categories}) => {
-    const rows = rowsOf(categories.tables.main).sort((p, q) => q.useful_core_s + q.lost_core_s - p.useful_core_s - p.lost_core_s), most = Math.max(...rows.map(r => r.useful_core_s + r.lost_core_s), 1e-9), worst = Math.max(...rows.map(r => r.failed_attempts), 1);
+    const rows = rowsOf(categories.tables.main).sort((p, q) => q.useful_core_s + q.lost_core_s - p.useful_core_s - p.lost_core_s), most = Math.max(...rows.map(r => r.useful_core_s + r.lost_core_s), 1e-9);
     if (!rows.length) return h("p", {class: "quiet"}, `No task or attempt ended ${here()}.`);
     return grid({rows, sort: "categories.sort", columns: [
       {name: "Category", left: true, by: "category", cell: r => category(r.category)},
       {name: "Tasks", by: "tasks", cell: r => count(r.tasks)}, {name: "Attempts", by: "attempts", cell: r => count(r.attempts)},
-      {name: "Without success", left: true, by: "failed_attempts", cell: r => bar([{value: r.failed_attempts, colour: "failed"}], worst, r.failed_attempts ? `${count(r.failed_attempts)}, ${called("reason", r.main_reason)}` : "0")},
-      {name: "Core time", colour: "success", about: "Core time of attempts that succeeded", left: true, by: "useful_core_s", cell: r => bar([{value: r.useful_core_s, colour: "success"}, {value: r.lost_core_s, colour: "failed"}], most, coreTime(r.useful_core_s))},
-      {name: "Without", colour: "failed", about: "Core time of attempts that ended without success", by: "lost_core_s", cell: r => r.lost_core_s ? coreTime(r.lost_core_s) : "0"},
-      {name: "Median", by: "p50_s", cell: r => r.p50_s === null ? "" : took(r.p50_s)}, {name: "99% within", by: "p99_s", cell: r => r.p99_s === null ? "" : took(r.p99_s)}, {name: "Recovery", about: "Recovery tasks", by: "recovery", cell: r => count(r.recovery)}, {name: "Core time", about: "Core time of recovery tasks", by: "recovery_core_s", cell: r => r.recovery_core_s ? coreTime(r.recovery_core_s) : ""}]});
+      {name: "Attempts without success", left: true, by: "failed_attempts", cell: r => r.failed_attempts ? `${count(r.failed_attempts)}, ${called("reason", r.main_reason)}` : "0"},
+      {name: "Core time with success", colour: "success", about: "Core time of attempts that succeeded", left: true, by: "useful_core_s", cell: r => bar([{value: r.useful_core_s, colour: "success"}, {value: r.lost_core_s, colour: "failed"}], most, coreTime(r.useful_core_s))},
+      {name: "without success", colour: "failed", about: "Core time of attempts that ended without success", by: "lost_core_s", cell: r => r.lost_core_s ? coreTime(r.lost_core_s) : "0"},
+      {name: "Median", by: "p50_s", cell: r => r.p50_s === null ? "" : took(r.p50_s)}, {name: "99% within", by: "p99_s", cell: r => r.p99_s === null ? "" : took(r.p99_s)}, {name: "Recovery", about: "Recovery tasks", by: "recovery", cell: r => count(r.recovery)}, {name: "its core time", about: "Core time of recovery tasks", by: "recovery_core_s", cell: r => r.recovery_core_s ? coreTime(r.recovery_core_s) : ""}]});
   },
 };
 
@@ -145,11 +145,11 @@ export const waits = {
   title: "Waiting tasks and idle cores",
   question: "What was the state of the run while tasks waited, and while cores were idle?",
   about: ["The time of a wait counts for every state that it passed, and the wait itself for the longest of them.  Each wait that ended in the time range counts with its whole length, also the part before the range.", "These are counts of what was true at the same time.  The cores in use are added up over all connected workers, from the lines about workers and attempts.  A free core does not have to fit a task.", "The log has no line about what the manager waits for before it sends a task.  A limit of a category, a start time, a feature of a worker, a blocked machine and the time after a result other than success leave none.  A task in the queue counts for idle cores with the cores that it got when it was sent."],
-  ask: {waits: {metric: "wait_states"}, idle: {metric: "idle_states", what: "The states of idle cores"}},
+  ask: {waits: {metric: "wait_states", what: "The states of waiting tasks"}, idle: {metric: "idle_states", what: "The states of idle cores"}},
   tell: ({waits}) => {
     const rows = rowsOf(waits.tables.main).filter(r => r.seconds > 0);
     const [w] = rowsOf(waits.tables.whole), none = rowsOf(waits.tables.main).find(r => r.state === "no wait")?.waits ?? 0;
-    return rows.length ? `${w.waits === 1 ? `The only wait in the queue lasted ${took(w.p50_s)}` : `Half of ${some(w.waits, "wait")} in the queue lasted ${took(w.p50_s)} or less, and the mean is ${took(w.mean_s)}`}.  ${percent(rows[0].share)} of the time in the queue passed while ${during(rows[0].state)}.${none ? `  ${some(none, "wait")} lasted 0 s by the clock of the log.` : ""}` : `No task waited ${here()}.`;
+    return rows.length ? `${w.waits === 1 ? `The only wait in the queue lasted ${took(w.p50_s)}` : `Half of ${some(w.waits, "wait")} in the queue lasted ${took(w.p50_s)} or less, and the mean is ${took(w.mean_s)}`}.  ${percent(rows[0].share)} of the time in the queue passed while ${during(rows[0].state)}.${none ? `  ${some(none, "wait")} lasted 0 s by the clock of the log.` : ""}` : `No task waited ${here(waits)}.`;
   },
   draw: ({waits, idle}, {width}) => {
     const rows = rowsOf(waits.tables.main), again = rowsOf(waits.tables.whole).slice(1);
@@ -193,7 +193,7 @@ export const recovery = {
   leads: [["attempts", {kind: ["recovery"]}, "attempts of recovery tasks"], ["libraries", {}, "libraries"]],
   tell: ({recovery}) => {
     const [w] = rowsOf(recovery.tables.whole);
-    return w.tasks ? `${some(w.tasks, "recovery task")} in ${some(w.waves, "wave")} took ${percent(w.share)} of the core time of the run, and ${w.failed ? count(w.failed) : "none"} of their ${some(w.attempts, "attempt")} ended without success.` : `No recovery task was submitted ${here()}.`;
+    return w.tasks ? `${some(w.tasks, "recovery task")} in ${some(w.waves, "wave")} took ${percent(w.share)} of the core time of the run, and ${w.failed ? count(w.failed) : "none"} of their ${some(w.attempts, "attempt")} ended without success.` : `No recovery task was submitted ${here(recovery)}.`;
   },
   draw: ({recovery, libraries}, {run}) => {
     const waves = rowsOf(recovery.tables.main).sort((p, q) => q.core_s - p.core_s), most = Math.max(...waves.map(w => w.core_s), 1e-9), names = rowsOf(libraries.tables.main);

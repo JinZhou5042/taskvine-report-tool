@@ -6,7 +6,7 @@ import {h, put} from "../core/dom.js";
 import {count, duration, level, list, percent, upper} from "../core/format.js";
 import {change, FRESH, listen, state} from "../core/state.js";
 import {named} from "../core/style.js";
-import {ofServer} from "../core/trouble.js";
+import {ofServer, whenBack} from "../core/trouble.js";
 import {names, small} from "../marks/small.js";
 import {bar, grid} from "../marks/table.js";
 import {read} from "../marks/timeplot.js";
@@ -37,10 +37,11 @@ export const others = (run, runs) => [{head: `${run.name} against`}, ...runs.map
 export function compare(run) {
   const about = h("p", {class: "quiet"}), told = h("div", {}), body = h("div", {}), swap = h("button", {type: "button", onclick: () => change({...FRESH, page: "compare", run: state().other, other: run.id})}, "Swap");
   const node = h("div", {class: "compared"}, told, h("div", {class: "against"}, swap, about), body);
-  let wait = null, drawn = [];
+  let wait = null, drawn = [], back = null;
 
   async function load() {
     wait?.abort();
+    back?.();
     const mine = wait = new AbortController(), {other, from, where} = state();
     // The numbers of the runs before would stand under the names of these
     drawn = [];
@@ -52,7 +53,7 @@ export function compare(run) {
       const {runs} = await api.runs();
       if (mine.signal.aborted) return;
       swap.hidden = !other || other === run.id;
-      if (!other) { put(body, h("section", {class: "card message"}, h("h2", {class: "headline"}, runs.length > 1 ? "Choose the other run at the left" : "There is only one run in this folder"), runs.length > 1 ? null : h("p", {}, "Start vine_report with a folder that has both runs."))); return; }
+      if (!other) { put(body, h("section", {class: "card message"}, h("h2", {class: "headline"}, runs.length > 1 ? "Choose the other run" : "There is only one run in this folder"), runs.length > 1 ? null : h("p", {}, "Start vine_report with a folder that has both runs."))); return; }
       const second = await api.open(other, ({seconds}) => put(body, h("section", {class: "card message"}, h("h2", {}, "The other log is being read"), h("p", {class: "quiet"}, `${duration(Math.round(seconds))} so far`))), mine.signal);
       const ask = async r => api.get(api.address(r, "core_use"), mine.signal);
       const [found, ...uses] = await Promise.all([api.get(`/compare?${new URLSearchParams({a: run.id, b: second.id, va: run.version, vb: second.version})}`, mine.signal), ask(run), ask(second)]);
@@ -62,6 +63,7 @@ export function compare(run) {
       if (error.name === "AbortError") return;
       if (error.code === "changed") dispatchEvent(new CustomEvent("changed"));
       put(body, h("section", {class: "card message"}, h("h2", {}, ofServer(error) ?? "These runs cannot be compared"), h("p", {}, error.message), h("button", {type: "button", onclick: load}, "Try again")));
+      if (error.status === 0) back = whenBack(load);
     } finally {
       busy(-1);
     }
@@ -97,5 +99,5 @@ export function compare(run) {
   size.observe(node);
   const stop = listen((_, changed) => { if (changed.has("other") && !changed.has("run")) load(); });
   load();
-  return {node, stop: () => { stop(); size.disconnect(); wait?.abort(); }};
+  return {node, stop: () => { stop(); size.disconnect(); wait?.abort(); back?.(); }};
 }

@@ -5,7 +5,7 @@ import {clock, count, duration, percent, zone} from "../core/format.js";
 import {to} from "../core/open.js";
 import {FRESH} from "../core/state.js";
 
-const state = {new: "", reading: "is being read", failed: "cannot be read"};
+const state = {new: "not read yet, a click reads it", reading: "is being read", failed: "cannot be read"};
 
 // A long name is shortened in the middle, since runs mostly differ at one of the ends
 const middle = name => name.length > 72 ? `${name.slice(0, 40)}…${name.slice(-30)}` : name;
@@ -15,7 +15,7 @@ const limits = run => [run.complete || run.headline.includes("log stops") ? null
 
 export function list({path, runs}) {
   return h("section", {class: "card runs", "aria-labelledby": "runs-title"}, h("header", {}, h("h2", {id: "runs-title", title: path}, "Runs")),
-    h("div", {class: "scroll whole"}, h("table", {}, h("thead", {}, h("tr", {}, [["Run", "text"], ["Started", "text"], ["Length"], ["Tasks"], ["Without success"], ["How it went", "text"]].map(([name, kind]) => h("th", {scope: "col", class: kind}, name)))),
+    h("div", {class: "scroll whole"}, h("table", {}, h("thead", {}, h("tr", {}, [["Run", "text"], ["Started", "text"], ["Length"], ["Tasks"], ["Attempts without success"], ["How it went", "text"]].map(([name, kind]) => h("th", {scope: "col", class: kind}, name)))),
       h("tbody", {}, runs.map(run => h("tr", {}, h("td", {class: "text run-name"}, to({...FRESH, run: run.id}, {title: run.name}, middle(run.name))),
         run.state === "ready" ? [h("td", {class: "text"}, `${clock(run, 0)} ${zone(run)}`), h("td", {"data-what": "long"}, duration(run.duration_s)), h("td", {"data-what": "tasks"}, count(run.tasks)),
           h("td", {"data-what": "attempts without success"}, run.attempts ? `${count(run.failed_attempts)}, ${percent(run.failed_attempts, run.attempts)}` : "0"), h("td", {class: "text long"}, run.headline, limits(run))]
