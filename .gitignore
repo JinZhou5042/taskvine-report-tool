@@ -163,6 +163,7 @@ Thumbs.db
 
 # Application specific
 logs/
+/data/
 *.log
 
 # Generated files
