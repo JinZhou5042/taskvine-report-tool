@@ -16,6 +16,7 @@ import {strip} from "./core/strip.js";
 import {load as loadStyle} from "./core/style.js";
 import {ofServer, trouble, whenBack} from "./core/trouble.js";
 import {isWhole, setRun, shown} from "./core/window.js";
+import {hide} from "./core/tooltip.js";
 import * as laststepsCards from "./views/laststeps.js";
 import * as overviewCards from "./views/overview.js";
 import {compare, others} from "./views/compare.js";
@@ -93,7 +94,7 @@ function doubts() {
   if (about.unknown_lines) out.push(`${count(about.unknown_lines)} of ${count(about.lines)} lines of the log are not known to this program.`);
   // Each manager in a log is a run of its own, and whoever has opened one of them should know about the others
   const [log] = run.id.split("."), here = all.runs.filter(r => r.id.split(".")[0] === log);
-  if (here.length > 1) out.push(`This log has ${count(here.length)} managers, one after the other.  This is only ${run.name}, and the others are in the list above.`);
+  if (here.length > 1) out.push(`This log has ${count(here.length)} managers, one after the other.  This is only ${run.name}, and the ${here.length === 2 ? "other is" : "others are"} in the list above.`);
   if (!there) out.push("The debug log is not there any more.  The pages show what was read before.");
   notes.replaceChildren(...out.map(text => h("p", {class: "alert"}, text)), wrong.length ? h("p", {class: "alert"}, to({page: "overview"}, {card: "checks"}, `${count(wrong.length)} of ${count(checks.length)} checks of the log ${wrong.length === 1 ? "does" : "do"} not hold`), ".") : "");
 }
@@ -134,10 +135,11 @@ async function facts() {
   if (late && pageNow() === "overview") show(); else if (pageNow() === "overview") menu();
 }
 
+const nameOf = id => all.runs.find(r => r.id === id)?.name;
 // Asks for a run, and says so while its log is being read.  With the signal the message ends too, so it never comes over another page
 function ask(id) {
-  const wait = new AbortController(), found = api.open(id, ({seconds, bytes}) => message(h("h2", {}, "The log is being read"),
-    h("p", {class: "quiet"}, `${bytes ? `${size(bytes)}, ` : ""}${duration(Math.round(seconds))} so far.  This is done once, later the run opens at once.`)), wait.signal);
+  const wait = new AbortController(), found = api.open(id, ({seconds, bytes, ahead}) => message(h("h2", {}, ahead ? "The log waits for another one" : "The log is being read"), nameOf(id) ? h("p", {}, nameOf(id)) : null,
+    h("p", {class: "quiet"}, ahead ? `${ahead === 1 ? "Another log is" : `${count(ahead)} other logs are`} read before it, ${duration(Math.round(seconds))} so far.` : `${bytes ? `${size(bytes)}, ` : ""}${duration(Math.round(seconds))} so far.  This is done once, later the run opens at once.`)), wait.signal);
   found.catch(() => {});
   return {wait, found};
 }
@@ -221,6 +223,7 @@ const windowed = () => {
 };
 
 listen((_, changed, back) => {
+  if (["run", "page", "card", "open", "find"].some(name => changed.has(name))) hide();          // what it was about is not under the pointer any more
   if (changed.has("clock")) timesBy(run?.run ?? null, state().clock);                  // before the cards draw, which listen after this
   if (["from", "to", "where"].some(name => changed.has(name))) windowed();
   if (changed.has("run")) { openRun(); return; }

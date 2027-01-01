@@ -53,8 +53,6 @@ def headline(facts, found):
     first = next((r for r in found if r["rule"] != "tasks_fail"), None)  # how many tasks failed is said already
     if first:
         says.append(first["title"])
-    elif not found and (tasks["result"] == "success").all():
-        says.append("No rule found anything")
     return " ".join(f"{text}." for text in says if text)
 
 

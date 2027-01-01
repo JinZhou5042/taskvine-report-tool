@@ -317,7 +317,7 @@ def copy_rows(results):
                 for n in ("back", "lost", "at the end")
             ],
             40,
-            "no file lost its last copy",
+            "no file that a task made lost its last copy",
             per_bucket=True,
         ),
     ]

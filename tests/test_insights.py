@@ -727,7 +727,7 @@ def test_a_whole_worker_is_no_request(tmp_path):
 def test_a_healthy_run_has_no_insight(case, tmp_path):
     out = insights(case, tmp_path)
     assert out["insights"]["title"].to_list() == []
-    assert out["outlook"]["headline"][0].endswith("tasks succeeded. No rule found anything.")
+    assert out["outlook"]["headline"][0].endswith("tasks succeeded.")
 
 
 @pytest.mark.parametrize("run", SMALL, ids=lambda p: p.name)

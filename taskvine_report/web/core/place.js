@@ -6,14 +6,23 @@ let going = null;
 // The height of what stays at the top, which is the whole header, or only the axis on a narrow page
 const bar = () => { const top = [".top", ".strip-plot"].map(name => document.querySelector(name)).find(node => node && getComputedStyle(node).position === "sticky"); return top?.getBoundingClientRect().height ?? 0; };
 
+// Words above the plot that the header would cut in half go behind it as a whole or come out as a whole, whichever is nearer
+function uncut(off) {
+  for (const words of document.querySelectorAll(".notes > .alert, main :is(.headline, .told):not([hidden])")) {
+    const {top, bottom} = words.getBoundingClientRect(), behind = bar() - (top - off), below = bottom - off - bar();
+    if (behind > 1 && below > 1) return off + (behind < below ? -behind : below);
+  }
+  return off;
+}
+
 // find gives the element, which can be a new one after a card was drawn again, and top is where its upper edge has to be
-function hold(find, top) {
+function hold(find, top, whole = off => off) {
   going?.();
   let calm = 0, timer = null;
   const until = performance.now() + MOST, events = ["wheel", "pointerdown", "keydown", "touchstart"];
   const stop = () => { clearTimeout(timer); for (const name of events) removeEventListener(name, stop, true); going = null; };
   const look = () => {
-    const node = find(), off = node ? node.getBoundingClientRect().top - (typeof top === "function" ? top() : top) : 0;
+    const node = find(), off = node ? whole(node.getBoundingClientRect().top - top) : 0;
     if (Math.abs(off) > 1) scrollBy({top: off, behavior: "instant"});
     calm = document.documentElement.dataset.busy === "0" ? calm + 1 : 0;
     if (calm > CALM || performance.now() > until) stop(); else timer = setTimeout(look, REST);
@@ -48,7 +57,7 @@ export function stay() {
   if (!part?.closest(".card[id]")) return;
   const {top, bottom} = part.getBoundingClientRect();
   if (bottom < 0 || top > innerHeight) return;
-  hold(again(part, PART), Math.max(top, Math.min(bar(), top + 1)));
+  hold(again(part, PART), Math.max(top, Math.min(bar(), top + 1)), uncut);
 }
 
 // Keeps a plot where it is on the screen while another window makes the words above it longer or shorter.  Called before the

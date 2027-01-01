@@ -25,6 +25,8 @@ export function percent(part, whole = 1) {
   const value = whole ? 100 * part / whole : 0;
   const rest = Math.min(value, 100 - value);
   // Two digits of what is there or missing, so that 1 in 64,000 and 1 in 2,400 differ
+  if (rest < 1e-9) return value < 50 ? "0%" : "100%";                            // what is left of adding up fractions
+  if (rest < 0.0001) return value < 50 ? "less than 0.0001%" : "more than 99.9999%";
   if (rest > 0 && rest < 0.1) return `${value.toFixed(Math.min(12, 1 - Math.floor(Math.log10(rest)))).replace(/\.?0+$/, "")}%`;
   return value < 10 || value > 99 ? `${fixed(value, 1)}%`.replace(".0%", "%") : `${fixed(value, 0)}%`;
 }
@@ -40,14 +42,11 @@ export function duration(seconds) {
   if (seconds * 1000 < 999.5) return `${fixed(seconds * 1000, 0)} ms`;       // what is written as 1000 ms is a second, and the same for the longer units
   if (Number(fixed(seconds, 1)) < 60) return `${fixed(seconds, 1)} s`.replace(".0 s", " s");
   seconds = even(seconds);
-  for (let n = 0; n < 3; n++) {
-    const [name, size] = UNITS[n], [small, part] = UNITS[n + 1];
-    const total = even(seconds / part) * part;
-    if (total >= size) {
-      const whole = Math.floor(total / size), rest = total % size;
-      return `${count(whole)} ${name}` + (rest ? ` ${rest / part} ${small}` : "");
-    }
-  }
+  const n = UNITS.findIndex(([, size]) => seconds >= size), [name, size] = UNITS[n], [small, part] = UNITS[n + 1];
+  const total = even(seconds / part) * part, [larger, limit] = UNITS[n - 1] ?? [];
+  if (total === limit) return `1 ${larger}`;                                  // 23 h 59 min 40 s is a day and not 24 h
+  const whole = Math.floor(total / size), rest = total % size;
+  return `${count(whole)} ${name}` + (rest ? ` ${rest / part} ${small}` : "");
 }
 
 export function size(n) {

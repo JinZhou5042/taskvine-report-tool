@@ -182,7 +182,7 @@ def test_pages_say_what_the_summary_says(log, tmp_path):
                 )
                 assert number == f"{formatting.level(low)} to {formatting.level(high)}"
                 continue
-            line = re.search(rf"^  {re.escape(name)}  +([\d.]+%)", text, re.M)
+            line = re.search(rf"^  {re.escape(name)}  +((?:less than |more than )?[\d.]+%)", text, re.M)
             assert number == (line[1] if line else "0%"), name
         failed = re.search(r"^  attempts +([\d,]+)  ([\d,]+) without success, (.+)$", text, re.M)
         assert rows["attempts"].get("without success", "0") == failed[2]
@@ -240,7 +240,7 @@ def the_rest_of_the_overview(facts, text, page):
     steps, block = page["last-steps"], text.partition("THE CHAIN OF STEPS BEFORE THE END\n")[2]
     assert sorted(
         [name.strip(), flat(f"{long}, {share}")]
-        for name, long, share in re.findall(r"^  (\S.*?)  +(\S.*?)  +([\d.]+%)$", block, re.M)
+        for name, long, share in re.findall(r"^  (\S.*?)  +(\S.*?)  +((?:less than |more than )?[\d.]+%)$", block, re.M)
     ) == sorted(steps["parts"])  # two parts can be equally long
     assert re.findall(r"^  at .*  task (\d+)  ", block, re.M) == [str(n) for n in steps["long"]]
 
@@ -347,7 +347,7 @@ def the_tasks_page(facts, text, page):
     causes = {row[0]: row[2] for row in page["waits"]["rows"] if len(row) == 4 and "core" not in row[3]}
     listed = dict(
         re.findall(
-            r"^  (\S.*?)  +([\d.]+%)$",
+            r"^  (\S.*?)  +((?:less than |more than )?[\d.]+%)$",
             text.partition("While tasks were waiting\n")[2].partition("\n\n")[0],
             re.M,
         )
@@ -515,10 +515,12 @@ def test_workers_and_data_say_what_the_summary_says(log, tmp_path):
 
 
 def test_every_line_has_a_name():
-    """Names in style.json belong to metrics, and their colours are there."""
+    """Names in style.json belong to metrics or to columns of the lists, and their colours are there."""
+    from taskvine_report.server.tables import OTHER_WORDS, WORDS
+
     style = json.loads((ROOT / "taskvine_report" / "style.json").read_text())
     for metric, names in style["names"].items():
-        assert metric in METRICS
+        assert metric in {*METRICS, *WORDS.values(), *OTHER_WORDS.values()}
         assert all(
             colour in style["colour"] and look in ([], ["hatched"], ["edged"]) for _, colour, *look in names.values()
         ), metric

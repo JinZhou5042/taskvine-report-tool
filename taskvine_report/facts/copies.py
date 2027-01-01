@@ -92,12 +92,12 @@ def asked_before(key, line, asked):
     return found["asked"].is_not_null().to_numpy()
 
 
-def copies_over_time(copies, length):
+def copies_over_time(copies, length, last=None):
     """How many copies each file has over the time of a run with this length.
 
     copies has a row for each copy with its file, the time and the line of its start and of its end, and whether it was
-    lost.  Gives for each file the number of its copies, the most at a time, how often the last one was lost, the time
-    with at least one, the start of the first one, and the end of the last one when none is left.
+    lost.  Gives for each file the number of its copies, the most at a time, how often the last one was lost before the
+    time last, the time with at least one, the start of the first one, and the end of the last one when none is left.
     """
     starts = copies.select("file", line="start_line", t="start", step=1, lost=pl.lit(False))
     ends = copies.select("file", "lost", line="end_line", t="end", step=-1).drop_nulls("line")
@@ -115,7 +115,9 @@ def copies_over_time(copies, length):
     return changes.group_by("file", maintain_order=True).agg(
         copies=came.sum().cast(pl.Int64),
         most_copies=pl.col("now").max().cast(pl.Int64),
-        times_lost=((pl.col("now") == 0) & pl.col("lost")).sum().cast(pl.Int64),
+        times_lost=((pl.col("now") == 0) & pl.col("lost") & (pl.col("t") < (length if last is None else last)))
+        .sum()
+        .cast(pl.Int64),
         kept_s=(pl.col("until") - pl.col("t")).clip(0).filter(there).sum(),
         first_copy=pl.col("t").filter(came).min(),
         last_gone=pl.when(pl.col("now").last() == 0).then(pl.col("t").filter(~came).max()),

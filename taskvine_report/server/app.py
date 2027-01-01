@@ -508,7 +508,7 @@ def create_app(path, host="127.0.0.1"):
 
     app.register_error_handler(Unknown, lambda e: problem(404, "unknown_run", "There is no such run"))
     app.register_error_handler(
-        Reading, lambda e: answer({"state": "reading", "seconds": e.seconds, "bytes": e.size}, 202)
+        Reading, lambda e: answer({"state": "reading", "seconds": e.seconds, "bytes": e.size, "ahead": e.ahead}, 202)
     )
     app.register_error_handler(
         Changed, lambda e: problem(409, "changed", "The log has changed since the page was opened")

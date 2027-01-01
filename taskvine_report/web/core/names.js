@@ -99,10 +99,10 @@ export function families(names) {
   return out;
 }
 
-// What a value of a column is called, the same in a list, in a choice of values and in the filter of the page
-const CALLED = {result: {success: "succeeded", failed: "without success", unfinished: "not finished", cancelled: "no result taken"}, task_result: {success: "succeeded", failed: "failed", unfinished: "not finished", cancelled: "no result taken"}, left_reason: {null: "still connected when the log ended"}, end_reason: {null: "still there", stopped: "ended after kill", ended: "ended at the worker", "given back": "given back by the worker", "worker left": "its worker was gone"},
-  how: {ok: "worked", "given up": "the manager gave the copy up", "worker left": "its worker was gone", "not there": "the worker did not have it", unfinished: "not finished"}};      // how a transfer ended
-export const called = (column, value) => column === "state" ? named("wait_states", value).label : column === "reason" ? named("attempts_ended", value).label : column === "left_reason" && value !== null ? named("joins_leaves", value).label : CALLED[column]?.[value] ?? value;
+// What a value of a column is called, the same in a list, in a choice of values and in the filter of the page.  The search of a list looks for these
+// words too, see WORDS in server/tables.py
+const WORDS = {reason: "attempts_ended", left_reason: "joins_leaves", state: "wait_states", result: "result", task_result: "task_result", end_reason: "end_reason", how: "how"};
+export const called = (column, value) => column in WORDS ? named(WORDS[column], value).label : value;
 
 // An error of a transfer as its end, which says what went wrong, and what stands before it.  "error transferring file" is in all of them
 export function errorOf(text) {

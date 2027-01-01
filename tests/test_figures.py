@@ -635,6 +635,8 @@ def test_lines_can_be_left_out(facts, sheets):
     _, notes = figures.make(facts, "what-happened", "png", hide=["cores.idle", "cores.nope"])
     assert "idle" not in [text.strip() for *_, text in sheets[-1].texts]
     assert any("cores.nope" in note for note in notes)
+    assert any("switched off, idle." in " ".join(text) for text in [[t for *_, t in sheets[-1].texts]])
+    assert figures.hidden_suffix(["cores.idle"]) == "-without-cores.idle" and figures.hidden_suffix([]) == ""
     if len(facts["sessions"]):
         group = figures.ask(facts, "lifetimes")[0].results["stays"].tables["groups"]["group"][0]
         _, notes = figures.make(facts, "lifetimes", "png", hide=[f"length.{group}", "length.nope"])

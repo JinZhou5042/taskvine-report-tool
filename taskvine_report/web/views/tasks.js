@@ -97,7 +97,7 @@ export const categories = {
     return grid({rows, sort: "categories.sort", columns: [
       {name: "Category", left: true, by: "category", cell: r => category(r.category)},
       {name: "Tasks", by: "tasks", cell: r => count(r.tasks)}, {name: "Attempts", by: "attempts", cell: r => count(r.attempts)},
-      {name: "Attempts without success", left: true, by: "failed_attempts", cell: r => r.failed_attempts ? `${count(r.failed_attempts)}, ${called("reason", r.main_reason)}` : "0"},
+      {name: "Attempts without success", left: true, by: "failed_attempts", cell: r => r.failed_attempts ? `${count(r.failed_attempts)}, ${r.main_reason_attempts < r.failed_attempts ? `of these ${count(r.main_reason_attempts)} ` : ""}${called("reason", r.main_reason)}` : "0"},
       {name: "Core time with success", colour: "success", about: "Core time of attempts that succeeded", left: true, by: "useful_core_s", cell: r => bar([{value: r.useful_core_s, colour: "success"}, {value: r.lost_core_s, colour: "failed"}], most, coreTime(r.useful_core_s))},
       {name: "without success", colour: "failed", about: "Core time of attempts that ended without success", by: "lost_core_s", cell: r => r.lost_core_s ? coreTime(r.lost_core_s) : "0"},
       {name: "Median", by: "p50_s", cell: r => r.p50_s === null ? "" : took(r.p50_s)}, {name: "99% within", by: "p99_s", cell: r => r.p99_s === null ? "" : took(r.p99_s)}, {name: "Recovery", about: "Recovery tasks", by: "recovery", cell: r => count(r.recovery)}, {name: "its core time", about: "Core time of recovery tasks", by: "recovery_core_s", cell: r => r.recovery_core_s ? coreTime(r.recovery_core_s) : ""}]});

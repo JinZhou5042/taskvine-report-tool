@@ -69,7 +69,7 @@ def add_options(p):
             metavar="LINE",
             help=(
                 "leave a line out of all figures that have it, by its word in the legend, as in idle.  With the "
-                "name of a figure before it only there, as in cores.idle.  It can be given more than once"
+                "name of a figure before it only there, as in cores.idle.  More than one have commas between them"
             ),
         ),
         p.add_argument(
@@ -243,7 +243,7 @@ class Job:
         except ValueError:
             self.width = 0
         places = {place for name, _ in self.figures for place in (name, *FIGURES[name].row_ids)}
-        for text in self.hide:
+        for text in split(",".join(self.hide)):
             if "." in text:
                 known_name(text.partition(".")[0], places, "figure or row of plots called")
         if not 2 <= self.width <= 20:
@@ -330,7 +330,8 @@ class Job:
             for kind in [*self.formats, *["csv"] * self.csv]:
                 try:
                     content, more, said = self.made(part, figure, kind, hidden.get(figure, ()))
-                    self.write(folder / f"{stem}.{kind}", content, more)
+                    without = "" if kind == "csv" else self.maker.hidden_suffix(hidden.get(figure, ()))
+                    self.write(folder / f"{stem}{without}.{kind}", content, more)
                     drawn.add(figure)
                     told = told or said
                 except self.maker.NothingToDraw as error:
@@ -367,16 +368,20 @@ class Job:
         """The lines that --hide leaves out of each figure, and notes on names that not all of the figures have."""
         if not self.hide or not self.formats:
             return {}
-        hidden, words = {figure: [] for figure in self.figures}, set()
-        having = {text: {} for text in self.hide}  # the names of the figures that have such a line, in their order
+        hidden, words, lines = {figure: [] for figure in self.figures}, set(), []
         for figure in self.figures:
             name, choice = figure
-            for key, label in self.maker.lines_there(part.facts, name, part.window, part.where, choice).items():
-                words |= names_of_line(name, key, label)
-                for text in self.hide:
-                    if spoken(text) in names_of_line(name, key, label):
-                        hidden[figure].append(key)
-                        having[text][name] = None
+            there = self.maker.lines_there(part.facts, name, part.window, part.where, choice)
+            lines += [(figure, key, names_of_line(name, key, label)) for key, label in there.items()]
+            words = words.union(*(names for *_, names in lines))
+        # Some words of the legend have a comma, and else it stands between two of them
+        texts = [one for text in self.hide for one in ([text] if spoken(text) in words else split(text))]
+        having = {text: {} for text in texts}  # the names of the figures that have such a line, in their order
+        for text in having:
+            for figure, key, names in lines:
+                if spoken(text) in names:
+                    hidden[figure].append(key)
+                    having[text][figure[0]] = None
         for text, names in having.items():
             if not names:
                 notes.append((f"--hide {text}", f"None of these figures has such a line{near(spoken(text), words)}"))

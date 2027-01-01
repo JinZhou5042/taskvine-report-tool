@@ -23,7 +23,7 @@ test("a number in the search says what it means, and what else has its digits", 
   await expect(page.locator(".ways").first()).toContainText(/ha(s|ve) 1 in a name or another word/);
   await page.getByRole("button", {name: "Show them"}).click();
   await quiet(page);
-  await expect(told(page)).toContainText("with 1.");
+  await expect(told(page)).toContainText("with \"1\".");
   await open(page, request, find({list: "workers", search: "009"}), "troubled");
   await expect(rows(page)).toHaveCount(1);
   await expect(page.locator(".explorer tbody")).toContainText("node009.example.test");
@@ -144,4 +144,40 @@ test("a link of a fact that leaves the chosen time says which time it leads to",
     else if (from === "100" && to === "200") expect(text).not.toMatch(/whole run| from .* to /);
     else expect(text).toMatch(/^Show only .* to /);
   }
+});
+
+test("without the server a list keeps its rows, asks no more by itself, and goes on from where it was", async ({page, request}) => {
+  const run = (await ids(request))["troubled"], real = await (await request.get(`/api/v2/runs/${run}/tables/tasks?size=1`)).json();
+  let asked = 0, down = true;
+  // The run is small, so its rows come many times
+  await page.route(/\/tables\/tasks\?/, async route => {
+    const start = Number(new URL(route.request().url()).searchParams.get("start") ?? 0);
+    if (start && down) { asked++; await route.abort(); return; }
+    await route.fulfill({json: {...real, rows: 200, matched: 600, total: 600, same: {}, data: Object.fromEntries(Object.entries(real.data).map(([name, [value]]) => [name, Array(200).fill(value)]))}});
+  });
+  await open(page, request, find({list: "tasks"}), "troubled");
+  await page.locator(".explorer .scroll").evaluate(box => { box.scrollTop = box.scrollHeight; });
+  await expect(page.locator(".trouble")).toBeVisible();
+  await page.waitForTimeout(400);
+  expect(asked).toBeLessThan(4);
+  await expect(rows(page)).toHaveCount(200);
+  down = false;
+  await page.getByRole("button", {name: "Try again"}).first().click();
+  await expect.poll(() => rows(page).count()).toBeGreaterThan(200);
+});
+
+test("Back brings the words of the search back, and the order keeps the heads where they are", async ({page, request}) => {
+  await open(page, request, find({list: "tasks"}));
+  const search = page.getByRole("searchbox", {name: "Search in this list"}), head = page.locator('.explorer [data-key="sort attempts"]');
+  const before = (await head.boundingBox()).x;
+  await head.click();
+  await quiet(page);
+  expect(Math.abs((await head.boundingBox()).x - before)).toBeLessThan(6);
+  await page.goBack();
+  await open(page, request, find({list: "tasks", search: "nothing like this"}));
+  await search.focus();
+  await page.getByRole("link", {name: "Attempts", exact: true}).first().click();
+  await search.focus();
+  await page.goBack();
+  await expect(search).toHaveValue("nothing like this");
 });

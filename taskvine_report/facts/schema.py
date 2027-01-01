@@ -228,7 +228,7 @@ TABLES = {
         "deleted": ("time", "when the program deleted it at the manager"),
         "copies": ("int", "copies made in the whole run"),
         "most_copies": ("int", "most copies at the same time"),
-        "times_lost": ("int", "times all copies were gone after workers left"),
+        "times_lost": ("int", "times all copies were gone after workers left, before the last attempt had ended"),
     }),
     "replicas": ("One row for each copy of a file at a worker.", {
         "file": ("int", "files.file"),

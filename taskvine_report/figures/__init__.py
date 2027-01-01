@@ -13,7 +13,7 @@ from collections import namedtuple
 
 import polars as pl
 
-from ..formatting import count, duration
+from ..formatting import count, duration, listed
 from ..metrics import METRICS, compute
 from .charts import FIGURES
 
@@ -84,6 +84,7 @@ def make(
     page.
     """
     from . import canvas, draw
+    from .lines import known_lines
 
     if kind not in canvas.KINDS:
         raise ValueError(f"There is no format {kind}, only {', '.join(canvas.KINDS)}")
@@ -102,7 +103,10 @@ def make(
             notes.append(
                 f"Some words do not fit into {width:g} inches.  One column has {COLUMN}, and two have {PAGE:g}."
             )
-        for text in [note for note in notes if note.startswith("Not shown")] + [about] * title:
+        # Whoever looks at the picture was not there when a line was switched off
+        away = [words for line, words in known_lines(answer, choice).items() if line in set(hide)]
+        off = [f"Not shown, since {'it is' if len(away) == 1 else 'they are'} switched off, {listed(away, len(away))}."]
+        for text in [note for note in notes if note.startswith("Not shown")] + off * bool(away) + [about] * title:
             draw.small_words(sheet, text)
         out = sheet.save(kind, answer.figure.title, about)
     return out, [*notes, *said]
@@ -139,6 +143,19 @@ def file_suffix(part):
         plain = re.sub(r"[^A-Za-z0-9_.]+", "-", text).strip("-.")[:24]
         words.append(f"{name}-{plain}" + (f"-{hashlib.sha1(text.encode()).hexdigest()[:6]}" if plain != text else ""))
     return "".join(f"-{word}" for word in words)
+
+
+def hidden_suffix(hide):
+    """The same for a figure without some of its lines, given as row.line."""
+    if not hide:
+        return ""
+    text = "-".join(sorted(set(hide)))
+    plain = re.sub(r"[^A-Za-z0-9.]+", "-", text).strip("-")
+    return (
+        f"-without-{plain}"
+        if len(plain) <= 60
+        else f"-without-{plain[:50]}-{hashlib.sha1(text.encode()).hexdigest()[:6]}"
+    )
 
 
 def which_part(facts, run, window, where):

@@ -276,7 +276,7 @@ One row for each file by its name in the caches of the workers.
 | `deleted` | time | s since the start | when the program deleted it at the manager |
 | `copies` | int |  | copies made in the whole run |
 | `most_copies` | int |  | most copies at the same time |
-| `times_lost` | int |  | times all copies were gone after workers left |
+| `times_lost` | int |  | times all copies were gone after workers left, before the last attempt had ended |
 
 ### replicas
 
@@ -672,6 +672,7 @@ Table `main`
 | `attempts` | attempts | ended |
 | `failed_attempts` | attempts | failed |
 | `main_reason` |  | most frequent reason in the log of a failure |
+| `main_reason_attempts` | attempts | failed for this reason |
 | `p50_s` | s | median time at the worker, attempts that succeeded |
 | `p99_s` | s | 99th percentile of the same |
 | `useful_core_s` | core s | attempts that succeeded |

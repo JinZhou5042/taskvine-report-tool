@@ -18,6 +18,6 @@ export function list({path, runs}) {
     h("div", {class: "scroll whole"}, h("table", {}, h("thead", {}, h("tr", {}, [["Run", "text"], ["Started", "text"], ["Length"], ["Tasks"], ["Attempts without success"], ["How it went", "text"]].map(([name, kind]) => h("th", {scope: "col", class: kind}, name)))),
       h("tbody", {}, runs.map(run => h("tr", {}, h("td", {class: "text run-name"}, to({...FRESH, run: run.id}, {title: run.name}, middle(run.name))),
         run.state === "ready" ? [h("td", {class: "text"}, `${clock(run, 0)} ${zone(run)}`), h("td", {"data-what": "long"}, duration(run.duration_s)), h("td", {"data-what": "tasks"}, count(run.tasks)),
-          h("td", {"data-what": "attempts without success"}, run.attempts ? `${count(run.failed_attempts)}, ${percent(run.failed_attempts, run.attempts)}` : "0"), h("td", {class: "text long"}, run.headline, limits(run))]
+          h("td", {"data-what": "attempts without success"}, run.failed_attempts ? `${count(run.failed_attempts)}, ${percent(run.failed_attempts, run.attempts)}` : "0"), h("td", {class: "text long"}, run.headline, limits(run))]
           : h("td", {class: "text long quiet", colspan: 5}, run.error || state[run.state])))))));
 }

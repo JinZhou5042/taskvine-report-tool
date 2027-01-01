@@ -209,7 +209,8 @@ def over_time(sheet, answer, facts, where, choice, hide):
                         halo=True,
                     )
         if not any(np.nan_to_num(line.value).any() for line in shown):
-            sheet.text((x.start + x.end) / 2, y + height / 2 + 2, row.nothing, "middle", colour="quiet")
+            words = row.nothing if shown or not every else "all lines are switched off"
+            sheet.text((x.start + x.end) / 2, y + height / 2 + 2, words, "middle", colour="quiet")
         y += height + (GAP if n < len(plots) - 1 or part else 0)
     if part:
         y = part.draw(x, y, times)

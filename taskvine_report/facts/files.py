@@ -135,11 +135,11 @@ def with_source(inputs, transfers):
 # --------------------------------------------------------------------------------------- one row for each file
 
 
-def copies_of_files(log, replicas):
-    """How many copies each file has over time, see copies.py."""
+def copies_of_files(log, replicas, raw_attempts):
+    """How many copies each file has over time, see copies.py.  After the last attempt no loss counts."""
     lost = pl.col("end_reason").is_in(["worker left", "worker lost its state"])
     copies = replicas.select("file", "start", "start_line", "end", "end_line", lost=lost)
-    return copies_over_time(copies, log.length)
+    return copies_over_time(copies, log.length, raw_attempts["end"].max())
 
 
 def readers(task_files):

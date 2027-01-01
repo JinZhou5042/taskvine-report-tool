@@ -215,7 +215,10 @@ def test_a_window_and_a_filter(run, capsys):
     ]
     assert exported([str(run), *call]) == 0
     made = {path.name.partition("-0-to-")[0] + path.suffix: path for path in (run / "figures").iterdir()}
-    assert all(path.stem.endswith("s-result-failed") for path in made.values())
+    assert all(
+        path.stem.endswith("s-result-failed" + "-without-cores.idle" * (name == "timeline.svg"))
+        for name, path in made.items()
+    )
     expected, _ = figures.data(facts, "attempts-ended", (0, length * 0.9), {"result": ["failed"]})
     assert pl.read_csv(made["attempts-ended.csv"]).drop("of_run", "of_range", "of_filter").shape == expected.shape
     svg, _ = figures.make(
@@ -373,7 +376,21 @@ def test_a_line_has_one_name_for_all_figures(run, capsys):
         assert exported([str(run), "-f", "what-happened", "-t", "svg", "--hide", name]) == 0
         assert "Notes" not in capsys.readouterr().out
         hidden, _ = figures.make(facts, "what-happened", "svg", hide=["cores.idle"], run="run")
-        assert (run / "figures" / "what-happened.svg").read_bytes() == hidden
+        assert (run / "figures" / "what-happened-without-cores.idle.svg").read_bytes() == hidden
+    exported(
+        [
+            str(run),
+            "-f",
+            "what-happened",
+            "-t",
+            "svg",
+            "--hide",
+            "finished, waiting for the manager",
+            "--hide",
+            "idle,lost",
+        ]
+    )
+    assert "None of these" not in capsys.readouterr().out.partition("--hide lost")[0]  # a comma in the word of a line
     exported([str(run), "-f", "what-happened,tries,timeline", "--hide", "cores.idle", "--hide", "cores.idl"])
     said = capsys.readouterr().out
     assert "--hide cores.idle.  These figures have it, what-happened and timeline" in said

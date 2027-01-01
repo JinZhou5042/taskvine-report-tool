@@ -532,6 +532,8 @@ a.name:hover { text-decoration: underline; }
 .explorer .scroll tbody tr:not(.under):not(:has(> td:first-child a)):hover, .explorer tbody tr:not(.under):not(:has(> td:first-child a)):hover .at-end { background: var(--card); }
 tbody tr:not(.under):has(> td:first-child a) { cursor: pointer; }
 tbody tr:not(.under):has(> td:first-child a):hover, .scroll tbody tr:not(.under):has(> td:first-child a):hover > td:first-child { background: var(--hover); }
+/* The row of what stands beside the page */
+tbody tr.open-row, .scroll tbody tr.open-row > td:first-child, .explorer tbody tr.open-row .at-end { background: var(--hover) !important; }
 /* What the keys reach comes out from under the columns that stay */
 .explorer .scroll { scroll-padding: 44px 112px 0 72px; }
 
@@ -539,6 +541,7 @@ tbody tr:not(.under):has(> td:first-child a):hover, .scroll tbody tr:not(.under)
 .paper-only { display: none; }
 @media print {
   .paper-only { display: block; margin-top: 4px; }
+  .explorer tfoot { display: none; }
   .ways { display: none; }
   .scroll thead { display: table-header-group; }
   .scroll :is(thead, th, td), .at-end { position: static !important; }
@@ -546,6 +549,9 @@ tbody tr:not(.under):has(> td:first-child a):hover, .scroll tbody tr:not(.under)
   .swatch.dash { height: 0; background: none; border-top: 2px dashed var(--ink); }
 }
 .on-paper .scroll :is(thead, th, td) { position: static !important; }
+
+/* Two lines for each run, so that the rows stay where they are while logs are read */
+@media (min-width: 721px) { .runs tbody tr { height: 58px; } }
 
 /* With a finger and on a small screen */
 @media (max-width: 720px) {
@@ -597,6 +603,10 @@ tbody tr:not(.under):has(> td:first-child a):hover, .scroll tbody tr:not(.under)
   .popup { position: static; }
   .card > header { position: relative; }
   .popup > .info + div, .popup > button + div { left: 0; right: 0; width: auto; max-width: none; }
+  .popup > .export:not([hidden]) { width: auto; }
+  /* Joined buttons that need two lines would look like broken pieces */
+  .choice { column-gap: 4px; }
+  .choice button:nth-of-type(n) { margin-left: 0; border-radius: 6px; }
 }
 .swatch + .sort { display: inline; }
 .with-window svg.time, svg.time.enlarged { cursor: grab; }

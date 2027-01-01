@@ -9,6 +9,7 @@ import re
 import polars as pl
 
 from ..facts.schema import TABLES
+from ..formatting import LABELS
 
 MOST_ROWS = 1000
 MOST_ORDERS = 6  # orders of a list that are kept for each run
@@ -75,6 +76,15 @@ LENGTHS = {
 }
 # Texts of another table that belong to a row without being shown, as its number -> (table, column)
 UNSEEN = {"workers": {"worker": ("sessions", "address")}}
+# Columns whose values the pages say in words of style.json, which the search knows too
+WORDS = {
+    "reason": "attempts_ended",
+    "left_reason": "joins_leaves",
+    "state": "wait_states",
+    "end_reason": "end_reason",
+    "result": "result",
+}
+OTHER_WORDS = {("tasks", "result"): "task_result", ("transfers", "result"): "how"}
 # A number as the pages write it, 2593, #2593, 2,593 or 2 593.  One that begins with 0 is a part of a name
 NUMBER = r"#?(0|[1-9]\d*|[1-9]\d{0,2}(?:[ ,]\d{3})+)"
 
@@ -254,6 +264,13 @@ def rows_of(facts, table, kind, number):
     return pl.any_horizontal(c.fill_null(False) for c in ways) if ways else None
 
 
+def called(table, column):
+    """The words of the pages for the values of a column."""
+    words = LABELS[OTHER_WORDS.get((table, column)) or WORDS[column]] if column in WORDS else {}
+    found = pl.col(column).replace({value: word for value, (word, *_) in words.items()})
+    return found.fill_null(words["null"][0]) if "null" in words else found
+
+
 def with_words(facts, table, words):
     """The condition that one text of a row has all of these words, in any case."""
 
@@ -280,8 +297,12 @@ def with_words(facts, table, words):
                 holds.append(pl.col(number).is_in(looked[other, name].implode()))
         elif (few := few_texts(facts, table, column)) is None:
             holds.append(has(pl.col(column)))
-        elif len(few := few.filter(few.to_frame().select(has(pl.col(column))).to_series())):
-            holds.append(pl.col(column).is_in(few.implode()))
+        elif len(
+            few := few.filter(few.to_frame().select(has(pl.col(column)) | has(called(table, column))).to_series())
+        ):
+            holds.append(pl.col(column).is_in(few.drop_nulls().implode()))
+            if few.null_count():
+                holds.append(pl.col(column).is_null())
     for number, (other, name) in UNSEEN.get(table, {}).items():
         holds.append(pl.col(number).is_in(facts[other].filter(has(pl.col(name)))[number].unique().implode()))
     return pl.any_horizontal(c.fill_null(False) for c in holds) if holds else pl.lit(False)

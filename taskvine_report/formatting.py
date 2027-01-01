@@ -27,6 +27,10 @@ def count(n):
 def percent(part, whole):
     value = 100 * part / whole if whole else 0.0
     rest = min(value, 100 - value)
+    if rest < 1e-9:  # what is left of adding up fractions
+        return "0%" if value < 50 else "100%"
+    if rest < 0.0001:
+        return "less than 0.0001%" if value < 50 else "more than 99.9999%"
     if 0 < rest < 0.1:  # two digits of what is there or missing, so that 1 in 64,000 and 1 in 2,400 differ
         text = f"{value:.{min(12, 1 - math.floor(math.log10(rest)))}f}".rstrip("0").rstrip(".")
         return f"{text}%"
@@ -45,11 +49,13 @@ def duration(seconds):
         return f"{seconds:.1f} s".replace(".0 s", " s")
     units = (("d", 86400), ("h", 3600), ("min", 60), ("s", 1))
     seconds = round(seconds)
-    for (name, size), (small, part) in zip(units, units[1:]):
-        total = round(seconds / part) * part
-        if total >= size:
-            whole, rest = divmod(total, size)
-            return f"{count(whole)} {name}" + (f" {rest // part} {small}" if rest else "")
+    n = next(n for n, (_, size) in enumerate(units) if seconds >= size)
+    (name, size), (small, part) = units[n : n + 2]
+    total = round(seconds / part) * part
+    if n and total == units[n - 1][1]:
+        return f"1 {units[n - 1][0]}"  # 23 h 59 min 40 s is a day and not 24 h
+    whole, rest = divmod(total, size)
+    return f"{count(whole)} {name}" + (f" {rest // part} {small}" if rest else "")
 
 
 def size(n):

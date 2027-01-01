@@ -59,6 +59,9 @@ test("the Explorer keeps the result and the status also when all rows have the s
   const columns = [["Task", "task"], ["Category", "category"], ["Result", "result"], ["Status", "exit_code"], ["In the log", null]], seen = (same, sorted = "task") => shownColumns(columns, same, sorted).map(([title]) => title);
   assert.deepEqual(seen({category: "a", result: "failed", exit_code: 1}), ["Task", "Result", "Status", "In the log"]);
   assert.deepEqual(seen({category: "a"}, "category"), ["Task", "Category", "Result", "Status", "In the log"]);
+  // The cell of From names the worker too, so the column goes only when this is the same in every row
+  const from = same => shownColumns([["File", "file"], ["From", "source_host"]], same, "file").length;
+  assert.deepEqual([from({source_host: "a", route: "peer"}), from({source_host: "a", route: "peer", source_worker: 1})], [2, 1]);
 });
 
 test("the page knows the cards of every file with cards, so that each link has a title", () => {
@@ -75,7 +78,7 @@ test("the Explorer says what it counted and what the search was taken for", () =
   assert.equal(told("attempts", {...rows, recovery: 4}, {...whole, whole: false}), "4 of 10 rows, only those that touch the time range, all of them attempts of recovery tasks.");
   assert.equal(told("transfers", {...rows, search: {by: "number", kind: "file", number: 7}}, {...whole, words: "7"}), "4 of 10 rows, those of file 7.");
   assert.equal(told("transfers", {...rows, search: {by: "number", kind: "task", number: 7}}, {...whole, words: "task 7"}), "4 of 10 rows, those of the files of task 7.");
-  assert.equal(told("workers", {...rows, search: {by: "parts", text: "qa-06"}}, {...whole, words: "qa-06"}), "4 of 10 rows, with all parts of qa-06 in one name.");
+  assert.equal(told("workers", {...rows, search: {by: "parts", text: "qa-06"}}, {...whole, words: "qa-06"}), "4 of 10 rows, with all parts of \"qa-06\" in one name.");
   assert.deepEqual(otherWays("workers", {matched: 1, search: {by: "number", kind: "worker", number: 128, in_text: 2, text: '"128"'}}, "128"), [["2 rows have 128 in a name or another word.", "Show them", '"128"']]);
   assert.deepEqual(otherWays("workers", {matched: 1, search: {by: "text", text: "77"}}, "77"), [["No worker here has the number 77."]]);
   assert.deepEqual(otherWays("transfers", {matched: 0, search: null}, "77"), [["A number is a file here.", "Look for task 77", "task 77"]]);

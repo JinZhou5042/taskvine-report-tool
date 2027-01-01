@@ -4,7 +4,7 @@ import test from "node:test";
 
 const web = "../../taskvine_report/web/";
 globalThis.d3 = createRequire(import.meta.url)(`${web}vendor/d3.min.js`);
-const {clock, clockMark, mark, moment, level} = await import(`${web}core/format.js`);
+const {clock, clockMark, duration, mark, moment, level} = await import(`${web}core/format.js`);
 const {change, fromSearch, toSearch} = await import(`${web}core/state.js`);
 const {readTime} = await import(`${web}core/readtime.js`);
 const {arrange, hit, NOTHING, order, paint, shownAs, STATES} = await import(`${web}marks/timeline.js`);
@@ -31,6 +31,10 @@ test("what is open beside the page", () => {
   assert.deepEqual([opened("task-12"), opened("moment-0.25"), opened("moment-1e-3"), opened("attempt-0")], [{kind: "task", number: 12}, {kind: "moment", number: 0.25}, {kind: "moment", number: 0.001}, {kind: "attempt", number: 0}]);
   for (const bad of [null, "", "task", "task-", "task-x", "nothing-3", "toString-1"]) assert.equal(opened(bad), null, bad);
   for (const bad of ["?find=3", "?find={}", "?find={\"list\":\"tasks\",\"pick\":{\"a\":1}}", "?find=["]) assert.equal(fromSearch(bad).find, null, bad);
+});
+
+test("a length takes the larger unit only when it reaches it", () => {
+  assert.deepEqual([3573, 3599.6, 3600, 59.97, 86399, 86300, 5400].map(duration), ["59 min 33 s", "1 h", "1 h", "1 min", "1 d", "23 h 58 min", "1 h 30 min"]);
 });
 
 test("moments that differ look different", () => {

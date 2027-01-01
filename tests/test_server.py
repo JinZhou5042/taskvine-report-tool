@@ -273,6 +273,8 @@ def test_search_sort_and_pages(client, run):
         assert ask(sort=order, size=3, start=2)["data"]["dispatched"] == whole[2:5]
     failed = facts["attempts"].filter(pl.col("result") == "failed")
     assert ask(where=json.dumps({"result": ["failed"]}))["matched"] == len(failed)
+    given_back = facts["attempts"].filter(pl.col("reason") == "forsaken")
+    assert ask(search="given back by the worker")["matched"] >= len(given_back)  # the words that the list shows
     assert ask(search="no such text")["matched"] == 0 and ask(search=".*")["matched"] == 0
 
 
@@ -723,6 +725,11 @@ def test_lists_find_and_sort_like_a_plain_look_at_every_row(folder):
     facts = store.open_log(folder / "run").runs[0]
     places = dict(facts["sessions"].group_by("worker").agg("address").iter_rows())
     for table in tables.LISTS:
+
+        def said(column, value, table=table):
+            kind = tables.OTHER_WORDS.get((table, column)) or tables.WORDS.get(column)
+            return tables.LABELS[kind].get(value or "null", [value])[0] if kind else value
+
         frame = tables.with_names(facts, table, facts[table]).with_row_index("row_")
         words = [c for c, kind in frame.schema.items() if kind == pl.String]
         looks = {
@@ -739,7 +746,11 @@ def test_lists_find_and_sort_like_a_plain_look_at_every_row(folder):
             plain = [
                 row["row_"]
                 for row in frame.iter_rows(named=True)
-                if any(row[c] is not None and look.strip().lower() in row[c].lower() for c in words)
+                if any(
+                    look.strip().lower() in text.lower()
+                    for c in words
+                    for text in (row[c] or "", said(c, row[c]) or "")
+                )
                 or (table == "workers" and any(look.strip().lower() in a for a in places.get(row["worker"], [])))
             ]
             found = tables.chosen(facts, table, None, None, f'"{look}"')

@@ -53,11 +53,12 @@ class Unknown(Exception):
 
 
 class Reading(Exception):
-    """The log is being read, with the seconds since the start and the size of the log."""
+    """The log is being read, with the seconds since it was asked for, the size of the log, and how many others
+    are read before it."""
 
-    def __init__(self, seconds, size):
+    def __init__(self, seconds, size, ahead=0):
         super().__init__("The log is being read")
-        self.seconds, self.size = seconds, size
+        self.seconds, self.size, self.ahead = seconds, size, ahead
 
 
 class Changed(Exception):
@@ -215,7 +216,8 @@ class Runs:
             size = os.path.getsize(path if os.path.isfile(path) else os.path.join(path, "vine-logs", "debug"))
         except OSError:
             size = None
-        return Reading(time.monotonic() - self.jobs[path], size)
+        started = self.jobs[path]
+        return Reading(time.monotonic() - started, size, sum(other < started for other in self.jobs.values()))
 
     def parse(self):
         while True:

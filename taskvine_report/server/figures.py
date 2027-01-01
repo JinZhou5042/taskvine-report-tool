@@ -16,7 +16,7 @@ import threading
 import time
 from collections import OrderedDict
 
-from ..figures import COLUMN, FIGURES, PAGE, file_suffix, part_shown
+from ..figures import COLUMN, FIGURES, PAGE, file_suffix, hidden_suffix, part_shown
 
 KINDS = {"pdf": "application/pdf", "svg": "image/svg+xml", "png": "image/png", "csv": "text/csv"}
 WIDTHS = {"one": COLUMN, "two": PAGE}
@@ -72,10 +72,10 @@ def file_name(run, asked, facts):
     """The name for the browser, in letters that every system and every header can have."""
     figure = FIGURES[asked["name"]]
     words = [run, figure.id, figure.chosen(asked["choice"])[0] if asked["choice"] and figure.every else ""]
-    return (
-        "-".join(filter(None, (re.sub(r"[^A-Za-z0-9_.]+", "-", word).strip("-.") for word in words)))
-        + f"{file_suffix(part_shown(asked['name'], facts, run, asked['window'], asked['where']))}.{asked['kind']}"
-    )
+    name = "-".join(filter(None, (re.sub(r"[^A-Za-z0-9_.]+", "-", word).strip("-.") for word in words)))
+    without = "" if asked["kind"] == "csv" else hidden_suffix(asked["hide"])  # the numbers are those of all lines
+    part = part_shown(asked["name"], facts, run, asked["window"], asked["where"])
+    return f"{name}{file_suffix(part)}{without}.{asked['kind']}"
 
 
 class Drawer:

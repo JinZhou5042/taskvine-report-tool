@@ -58,7 +58,7 @@ function receivers(hosts) {
   const part = n => rows.slice(0, n).reduce((all, r) => all + r.received_bytes, 0) / got, n = [1, 2, 3].find(n => n < rows.length && part(n) >= 0.5) ?? 1, end = domain(hosts.tables.main.data.host);
   if (rows.length < 2) return [];
   const names = rows.slice(0, n).map((r, k) => [k === 0 ? "" : k === n - 1 ? " and " : ", ", machineLink(r.host, shorten(r.host, end))]);
-  return [`Of ${some(rows.length, "machine")} that received files from workers, `, ...names.flat(), ` got ${n === 1 ? "the most, " : ""}${percent(part(n))} of the bytes.  `];
+  return [`Of ${some(rows.length, "machine")} that received files from workers, `, ...names.flat(), ` got ${n === 1 ? "the most, " : ""}${percent(part(n))} of what workers sent to each other.  `];
 }
 
 export const ways = {
@@ -110,7 +110,7 @@ export const failures = {
   about: ["The words after the error are those of the log.  Two workers with the same address are told apart from two with different ones here, since a machine can have several names.  On all other cards a machine is a name.  A transfer that had no end when the receiving worker left counts apart."],
   ask: {peers: {metric: "peer_transfers"}},
   tell: ({peers}) => {
-    const by = Object.fromEntries(rowsOf(peers.tables.places).map(r => [String(r.same_machine), r])), near = by.true, far = by.false, say = r => `${r.failed === r.transfers ? "all" : r.failed ? count(r.failed) : "none"} of ${count(r.transfers)}`;
+    const by = Object.fromEntries(rowsOf(peers.tables.places).map(r => [String(r.same_machine), r])), near = by.true, far = by.false, say = r => `${r.failed === r.transfers ? "all" : count(r.failed)} of ${count(r.transfers)}`;
     if (!rowsOf(peers.tables.errors).length) return `No transfer between workers failed ${here()}.`;
     return far && near ? `Between different addresses ${say(far)} failed, and between workers with the same address ${say(near)}.` : far ? `Between different addresses ${say(far)} failed, and no file went between workers with the same address.` : `Between workers with the same address ${say(near)} failed, and no file went between different addresses.`;
   },
@@ -194,7 +194,7 @@ export const hits = {
   question: "Which inputs needed no new transfer, and from where did the others come?",
   about: ["An input needed no new transfer when the worker had it or when it was already on its way there.  This is counted from the requests in the log at the time when the attempt was sent."],
   ask: {hits: {metric: "cache_hits"}},
-  tell: ({hits}) => { const rows = rowsOf(hits.tables.main), there = rows.filter(r => r.source === "cached").reduce((n, r) => n + r.inputs, 0); return hits.counted ? `${there ? percent(there, hits.counted) : "None"} of ${some(hits.counted, "input")} needed no new transfer.` : `No attempt with an input was sent ${here()}.`; },
+  tell: ({hits}) => { const rows = rowsOf(hits.tables.main), there = rows.filter(r => r.source === "cached").reduce((n, r) => n + r.inputs, 0); return hits.counted ? `${there ? `${percent(there, hits.counted)} of ${some(hits.counted, "input")} needed no new transfer` : `${some(hits.counted, "input")}, and each of them needed a new transfer`}.` : `No attempt with an input was sent ${here()}.`; },
   draw: ({hits}) => { const rows = rowsOf(hits.tables.main); return [...new Set(rows.map(r => r.kind))].map(kind => h("figure", {}, h("figcaption", {}, h("h3", {}, kindOf(kind))),
     bars(rows.filter(r => r.kind === kind).map(r => ({label: `${named("cache_hits", r.source ?? "unknown").label}, ${size(r.bytes)}`, value: r.share, colour: named("cache_hits", r.source ?? "unknown").colour, text: percent(r.share, 1), more: count(r.inputs)})), 1))); },
 };
@@ -230,10 +230,10 @@ export const copies = {
   title: "Copies of temporary files",
   question: "How many copies did the files have that tasks made, and when were the last ones lost?",
   ask: {copies: {metric: "copies"}, lost: {metric: "files_lost"}},
-  tell: ({copies, lost}) => { const [w] = rowsOf(lost.tables.whole); return !copies.total ? "The run made no temporary file." : w.files ? `Files that tasks made lost their last copy ${often(w.files)} while tasks still ran.  ${w.back ? `A copy came back ${often(w.back)}, ${w.back === 1 ? "" : "half of the time "}${within(duration(w.back_p50_s))}.` : "No copy came back."}` : "No file lost its last copy while tasks still ran."; },
+  tell: ({copies, lost}) => { const [w] = rowsOf(lost.tables.whole); return !copies.total ? "The run made no temporary file." : w.files ? `Files that tasks made lost their last copy ${often(w.files)} while tasks still ran.  ${w.back ? `A copy came back ${often(w.back)}, ${w.back === 1 ? "" : "half of the time "}${within(duration(w.back_p50_s))}.` : "No copy came back."}` : "No file that a task made lost its last copy while tasks still ran."; },
   rows: ({copies}) => !copies.total ? [] : [
     {id: "copies", label: "Temporary files by their number of copies", height: 190, nothing: "there was no temporary file", lines: ["0 copies", "1 copy", "2 copies", "3 or more copies"].map(series => ({ask: "copies", series, mark: "stack", number: ({copies}) => `mean ${level(wholeOf(copies, series, "mean"))}`}))},
-    {id: "lost", label: "Last copies lost, and files that came back", perBucket: true, height: 96, nothing: "no file lost its last copy", lines: ["back", "lost", "at the end"].map(series => ({ask: "lost", series, mark: "bars", side: series === "back" ? 1 : -1, optional: series === "at the end", number: total("lost", series)}))},
+    {id: "lost", label: "Last copies lost, and files that came back", perBucket: true, height: 96, nothing: "no file that a task made lost its last copy", lines: ["back", "lost", "at the end"].map(series => ({ask: "lost", series, mark: "bars", side: series === "back" ? 1 : -1, optional: series === "at the end", number: total("lost", series)}))},
   ],
 };
 
@@ -243,7 +243,7 @@ export const losses = {
   question: "On which machines were the last copies, and were the files made again?",
   about: ["That a file lost its last copy is worked out from all copies and from the ends of the connections.  No line of the log says it."],
   ask: {lost: {metric: "files_lost"}},
-  tell: ({lost}) => { const [w] = rowsOf(lost.tables.whole); return !w.files && !w.at_end ? `No file lost its last copy ${here(lost)}.` : `${w.files ? `${size(w.bytes)} lost their last copy while tasks still ran.${w.back || w.back_later ? `  ${list([w.back ? `${count(w.back)} of these files had a copy again ${here(lost)}` : null, w.back_later ? `${count(w.back_later)}${w.back ? "" : " of these files"} only later` : null].filter(Boolean))}.` : ""}` : ""}${w.at_end ? `${w.files ? "  " : ""}${some(w.at_end, "file")} lost their last copy after the last attempt.` : ""}`; },
+  tell: ({lost}) => { const [w] = rowsOf(lost.tables.whole); return !w.files && !w.at_end ? `No file that a task made lost its last copy ${here(lost)}.` : `${w.files ? `${size(w.bytes)} lost their last copy while tasks still ran.${w.back || w.back_later ? `  ${list([w.back ? `${count(w.back)} of these files had a copy again ${here(lost)}` : null, w.back_later ? `${count(w.back_later)}${w.back ? "" : " of these files"} only later` : null].filter(Boolean))}.` : ""}` : ""}${w.at_end ? `${w.files ? "  " : ""}${some(w.at_end, "file")} lost their last copy after the last attempt.` : ""}`; },
   draw: ({lost}, {run}) => {
     const rows = rowsOf(lost.tables.events).filter(r => !r.at_end), end = domain(rows.map(r => r.host ?? "")), most = Math.max(...rows.map(r => r.files), 1);
     return rows.length ? grid({rows, sort: "losses.sort", columns: [{name: "Machine", left: true, by: "host", cell: r => machineLink(r.host, shorten(r.host ?? "", end))}, {name: "Time", left: true, by: "time", cell: r => link("moment", r.time, stamp(r.time))},
@@ -273,12 +273,12 @@ export const sizes = {
   ask: {sizes: {metric: "distribution", params: () => ({what: picked("file-sizes.what", WHAT())})}},
   again: ["pick"],
   draw: ({sizes}, {width}) => {
-    const {what} = sizes.params, write = {retention: duration, "transfer speed": speedOf}[what] ?? size, groups = rowsOf(sizes.tables.summary), all = groups[0], parts = rowsOf(sizes.tables.main), zero = parts.filter(b => b.low === null), rest = parts.filter(b => b.low !== null);
+    const {what} = sizes.params, write = {retention: duration, "transfer speed": speedOf}[what] ?? size, every = rowsOf(sizes.tables.summary), groups = every.length === 2 && every[1].n === every[0].n ? [every[0]] : every, all = groups[0], parts = rowsOf(sizes.tables.main), zero = parts.filter(b => b.low === null), rest = parts.filter(b => b.low !== null);
     if (!groups.some(r => r.n)) return [buttons("Show", "file-sizes.what", WHAT()), h("p", {class: "quiet"}, `nothing ${here()}`)];
     const columns = [{name: "Values", cell: r => count(r.n)}, ...[["Median", "p50"], ["90% within", "p90"], ["99% within", "p99"], ["Largest", "max"], ...(what.endsWith("size") ? [["Together", "sum"]] : [])].map(([name, column]) => ({name, cell: r => r.n ? write(r[column]) : ""}))];
     return [buttons("Show", "file-sizes.what", WHAT()), same(rest) ? h("p", {class: "lead"}, one(all.n - (zero[0]?.count ?? 0), write, all)) : rest.length ? h("figure", {}, histogram({bars: rest, log: true, width, text: write, unit: what === "transfer speed" ? "transfers" : "files", colour: named("distribution", what).colour, label: WHAT()[what], ...(what === "retention" ? {} : {places: SIZES}),
       marks: [{value: all.p50, text: `median ${write(all.p50)}`}, {value: all.p99, text: `99% ${within(write(all.p99))}`}], title: b => `${write(b.low)} to ${write(b.high)}`})) : h("p", {class: "quiet"}, `nothing ${here()}`),
-    zero.length ? h("p", {class: "quiet"}, `${count(zero[0].count)} more ${what.endsWith("size") ? "are empty" : "have the value 0"}.`) : null,
+    zero.length ? h("p", {class: "quiet"}, `${count(zero[0].count)} more ${what.endsWith("size") ? zero[0].count === 1 ? "is empty" : "are empty" : zero[0].count === 1 ? "has the value 0" : "have the value 0"}.`) : null,
     grid({rows: groups, columns: [{name: "Group", left: true, cell: r => r.group === "all" ? "all" : words(what === "input size" ? kindOf(r.group) : r.group, 40)}, ...columns]})];
   },
   table: ({sizes}) => { const write = {retention: duration, "transfer speed": speedOf}[sizes.params.what] ?? size; return [{rows: rowsOf(sizes.tables.main), columns: [{name: "from", cell: r => r.low === null ? "" : write(r.low)}, {name: "to", cell: r => write(r.high)}, {name: "count", cell: r => count(r.count)}]}]; },

@@ -237,6 +237,7 @@ def phase_times(facts, a, b, where):
             "attempts": ("attempts", "ended"),
             "failed_attempts": ("attempts", "failed"),
             "main_reason": ("", "most frequent reason in the log of a failure"),
+            "main_reason_attempts": ("attempts", "failed for this reason"),
             "p50_s": ("s", "median time at the worker, attempts that succeeded"),
             "p99_s": ("s", "99th percentile of the same"),
             "useful_core_s": ("core s", "attempts that succeeded"),
@@ -262,6 +263,7 @@ def categories(result, facts, a, b):
         attempts=pl.len(),
         failed_attempts=(pl.col("result") == "failed").sum(),
         main_reason=pl.col("reason").drop_nulls().mode().sort().first(),
+        main_reason_attempts=pl.col("reason").drop_nulls().unique_counts().max().cast(pl.Int64),
         p50_s=ran.quantile(0.5, "linear"),
         p99_s=ran.quantile(0.99, "linear"),
     )

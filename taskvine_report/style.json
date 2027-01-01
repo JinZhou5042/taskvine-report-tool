@@ -66,6 +66,10 @@
     "phases": {
       "waiting": ["waiting in the queue", "neutral"], "sent": ["sent, not begun", "success", "hatched"], "execution": ["running", "success"], "retrieval": ["finished, waiting for the manager", "waiting"]
     },
+    "result": {"success": ["succeeded", "success"], "failed": ["without success", "failed"], "unfinished": ["not finished", "neutral"], "cancelled": ["no result taken", "cancelled"]},
+    "task_result": {"success": ["succeeded", "success"], "failed": ["failed", "failed"], "unfinished": ["not finished", "neutral"], "cancelled": ["no result taken", "cancelled"]},
+    "end_reason": {"null": ["still there", "neutral"], "stopped": ["ended after kill", "neutral"], "ended": ["ended at the worker", "neutral"], "given back": ["given back by the worker", "neutral"], "worker left": ["its worker was gone", "failed"]},
+    "how": {"ok": ["worked", "transfer"], "given up": ["the manager gave the copy up", "failed"], "worker left": ["its worker was gone", "failed"], "not there": ["the worker did not have it", "neutral"], "unfinished": ["not finished", "neutral"]},
     "queue_ends": {"failed": ["failed", "failed"], "cancelled": ["no result taken", "cancelled"]},
     "numbers": {
       "tasks for each second": ["tasks that succeeded for each second", "success"], "data for each task": ["data moved to workers for each task", "transfer"], "time without workers": ["time with no worker connected", "neutral"],
@@ -75,6 +79,7 @@
       "tasks without an end": ["tasks not finished", "neutral"], "unfinished": ["in attempts not finished", "neutral"], "last tenth": ["the last tenth of the tasks", "neutral"]
     },
     "joins_leaves": {
+      "null": ["still connected when the log ended", "neutral"],
       "joined": ["connected", "neutral"], "unknown": ["reason not known", "neutral", "hatched"], "lost": ["lost", "failed"], "kicked": ["closed after failed transfers", "failed-2"], "too slow": ["closed for the run time of a task", "failed-3"], "keeps failing": ["closed for giving tasks back", "failed-3"], "bad message": ["message that the manager could not read", "failed-3"], "no heartbeat": ["closed without a sign of life", "failed-3"], "evicted": ["closed by the manager on purpose", "failed-3"], "rejected": ["turned away at the beginning", "failed-3"],
       "disk full": ["worker used more disk than it offered", "failed-3"], "memory full": ["worker used more memory than it offered", "failed-3"], "disk error": ["disk smaller than the worker offered", "failed-3"], "wall time": ["worker at the end of its time", "failed-3"], "vacated": ["worker stopped by a signal", "failed-3"],
       "send failed": ["lost while a task was sent to it", "failed-3"], "idle exit": ["asked to leave when idle", "harmless"], "released": ["told to disconnect", "harmless", "hatched"], "turned away": ["turned away, max-workers reached", "harmless"]

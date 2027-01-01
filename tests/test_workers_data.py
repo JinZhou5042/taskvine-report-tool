@@ -404,6 +404,8 @@ def test_lost_files(facts):
     if len(lost):
         last = facts["attempts"]["end"].max()
         assert whole["files"] == lost.filter(pl.col("time") < last).height
+        made = facts["files"].filter(pl.col("file").is_in(lost["file"].unique().implode()))
+        assert made["times_lost"].sum() == whole["files"]  # the panel of a file counts as the page does
 
 
 def test_cached_lines_are_right(facts):

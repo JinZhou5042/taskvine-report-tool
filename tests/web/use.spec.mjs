@@ -298,7 +298,7 @@ test("the panel leaves a fact the room for its sentences", async ({page, request
 
 test("the head of a list stays, and the next rows come while it is scrolled", async ({page, request}) => {
   await page.setViewportSize({width: 390, height: 700});
-  const ALL = 120, asked = [];
+  const ALL = 480, asked = [];
   await page.route("**/tables/tasks?**", async route => {
     const query = new URL(route.request().url()).searchParams, size = Number(query.get("size")), start = Number(query.get("start") ?? 0), n = Math.min(size, ALL - start);
     asked.push(start);
@@ -313,7 +313,7 @@ test("the head of a list stays, and the next rows come while it is scrolled", as
   expect(await rows.count()).toBeLessThan(ALL);
   await expect(async () => { await box.evaluate(e => e.scrollTo(0, e.scrollHeight)); expect(await rows.count()).toBe(ALL); }).toPass({timeout: 10000});
   expect(await rows.locator("td:first-child").allInnerTexts()).toEqual(Array.from({length: ALL}, (_, n) => String(1000 + n)));
-  expect(asked).toEqual([0, 50, 100]);
+  expect(asked).toEqual([0, 200, 400]);
   await rows.last().scrollIntoViewIfNeeded();
   await expect(rows.last()).toBeInViewport();
   const [top, head] = await page.evaluate(() => [".explorer .scroll", ".explorer thead"].map(s => document.querySelector(s).getBoundingClientRect().top));

@@ -458,7 +458,7 @@ test("a card gives its figure and its numbers as files, for what the page shows"
   await panel.getByRole("button", {name: "Below the figure"}).click();
   for (const [name, start] of [["PDF", "%PDF"], ["CSV", "start_s"]]) {
     const [file] = await Promise.all([page.waitForEvent("download"), panel.getByRole("button", {name, exact: true}).click()]);
-    expect(file.suggestedFilename()).toBe(`${(await ids(request))["恢复 one"]}-timeline.${name.toLowerCase()}`);
+    expect(file.suggestedFilename()).toBe(`${(await ids(request))["恢复 one"]}-timeline${name === "PDF" ? "-without-cores.idle" : ""}.${name.toLowerCase()}`);
     expect(readFileSync(await file.path(), "latin1").slice(0, start.length)).toBe(start);
     await expect(panel.getByRole("status")).toContainText("is saved");
   }
