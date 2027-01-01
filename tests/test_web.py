@@ -255,9 +255,8 @@ def the_rest_of_the_overview(facts, text, page):
     )
     attempts, failed = re.match(r"([\d,]+)(?:  ([\d,]+) without success)?", line("attempts")[1]).groups()
     assert (f"{failed or 0} of {attempts}" if attempts != "0" else "no attempt") in tiles
-    assert (
-        numbers["Workers"] == line("workers")[1].split()[0]
-        and numbers["Length"] == formatting.duration(facts["run"]["duration_s"][0])
+    assert numbers["Workers"] == line("workers")[1].split()[0] and numbers["Length"] == formatting.duration(
+        facts["run"]["duration_s"][0]
     )
 
 

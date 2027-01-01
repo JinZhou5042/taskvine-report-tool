@@ -70,7 +70,7 @@ test("a double click in the timeline goes back to the whole run and opens nothin
 });
 
 test("the tooltip goes with the window that a drag has left", async ({page, request}) => {
-  await open(page, request, PICTURE);
+  await open(page, request, `${PICTURE}&from=2&to=9`);
   const [x, y] = await middle(plot(page));
   await page.mouse.move(x - 200, y);
   await expect(tip(page)).toBeVisible();
@@ -80,17 +80,19 @@ test("the tooltip goes with the window that a drag has left", async ({page, requ
   await expect(tip(page)).toBeHidden();
 });
 
-test("Escape stops a drag, and only the next one closes the panel", async ({page, request}) => {
-  await open(page, request, `${PICTURE}&open=task-1`);
+for (const key of [null, "Shift"]) test(`Escape stops a drag${key ? " that chooses a range" : ""}, and only the next one closes the panel`, async ({page, request}) => {
+  await open(page, request, `${PICTURE}&from=2&to=9&open=task-1`);
+  if (key) await page.keyboard.down(key);
   const [x, y] = await middle(plot(page));
   await page.mouse.move(x - 100, y);
   await page.mouse.down();
   await page.mouse.move(x, y, {steps: 4});
   await page.keyboard.press("Escape");
   await page.mouse.up();
+  if (key) await page.keyboard.up(key);
   await page.waitForTimeout(400);
   const {from, open: opened} = await state(page);
-  expect([from, opened]).toEqual([undefined, "task-1"]);
+  expect([from, opened]).toEqual(["2", "task-1"]);
   await page.keyboard.press("Escape");
   await expect(side(page)).toBeHidden();
 });
@@ -305,9 +307,11 @@ test("a server that does not answer is one message with one button", async ({pag
   await page.evaluate(() => scrollTo(0, 0));
   const [x, y] = await middle(plot(page));
   await page.mouse.move(x - 200, y);
+  await page.keyboard.down("Shift");
   await page.mouse.down();
   await page.mouse.move(x, y, {steps: 4});
   await page.mouse.up();
+  await page.keyboard.up("Shift");
   await quiet(page);
   await expect(page.getByRole("alert").filter({visible: true})).toHaveText(/The report server does not answer/);
   await expect(page.getByRole("button", {name: "Try again"})).toHaveCount(1);

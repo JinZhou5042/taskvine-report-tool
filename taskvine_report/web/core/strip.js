@@ -64,13 +64,14 @@ function controls(about) {
     words.replaceChildren(h("b", {}, every ? `Whole run, ${duration(b)}` : `${start} to ${end}`),
       h("span", {class: "quiet"}, !every ? `${duration(b - a)} of ${duration(length())}` : byClock ? `${start} to ${end}, ${zone(run)}` : ""));
     words.title = `${day}.  Click to type a start and an end`;
-    all.disabled = out.disabled = every;
+    out.disabled = every;
+    all.disabled = every && !state().lanes;
     into.disabled = b - a <= FINEST;
     fields.close();
     marks.show();
   }
   say();
-  const stop = listen((_, changed) => { if (["from", "to", "clock"].some(name => changed.has(name))) say(); });
+  const stop = listen((_, changed) => { if (["from", "to", "clock", "lanes"].some(name => changed.has(name))) say(); });
   return {node, note: results => limits(note, results), stop: () => { stop(); chosen.stop(); }};
 }
 

@@ -1,7 +1,7 @@
 // Holds all attempts of a run and paints the timeline beside the page, so that the page never waits for it.
 //
 //   open    {address}                                              gets the bytes from the server
-//   paint   {window, rows, where, width, ratio, height, colours, reasons}   gives a bitmap and what the rows are
+//   paint   {window, lanes, rows, where, width, ratio, height, colours, reasons}   gives a bitmap and what the rows are
 //   hit     {x, y, near}                                           gives what is at a place of the last picture
 //   attempt {attempt}                                              gives the words and numbers of one attempt
 
@@ -24,27 +24,27 @@ const colour = text => (255 << 24 | parseInt(text.slice(5, 7), 16) << 16 | parse
 
 const work = {
   open: message => opening = open(message),
-  paint({window, rows: how, where, width, ratio, height, colours, reasons}) {
+  paint({window, lanes, rows: how, where, width, ratio, height, colours, reasons}) {
     const ticks = window.map(t => t / data.tick);
     filter = known(filter, JSON.stringify([where, reasons]), () => { const keep = chosen(data, where); return {sessions: keep.sessions, states: shownAs(data, keep.attempts, reasons)}; });
-    last = known(last, JSON.stringify([window, how, where, width, ratio, height, reasons]), () => {
-      const rows = arrange(data, orders[how] ||= order(data, how), ticks, filter.sessions, height, ratio);
+    last = known(last, JSON.stringify([window, lanes, how, where, width, ratio, height, reasons]), () => {
+      const rows = arrange(data, orders[how] ||= order(data, how), ticks, filter.sessions, height, ratio, lanes);
       return {ticks, rows, states: filter.states, picture: paint(data, rows, ticks, width, ratio, filter.states)};
     });
-    const {rows, picture} = last, about = {level: rows.level, each: rows.each, rows: rows.rows, tops: Array.from(rows.tops, y => y / ratio), cores: rows.weights.reduce((p, q) => p + q, 0), starts: rows.starts};
+    const {rows, picture} = last, about = {level: rows.level, each: rows.each, rows: rows.rows, all: rows.all, places: rows.places, tops: Array.from(rows.tops, y => (y - rows.skip) / ratio), cores: rows.weights.reduce((p, q) => p + q, 0), starts: rows.starts};
     if (!picture.height) return {rows: about, bitmap: null};
-    const canvas = new OffscreenCanvas(picture.width, picture.height), context = canvas.getContext("2d"), image = context.createImageData(picture.width, picture.height);
+    const {skip} = rows, high = lanes ? Math.round(height * ratio) : picture.height, canvas = new OffscreenCanvas(picture.width, high), context = canvas.getContext("2d"), image = context.createImageData(picture.width, high);
     const inks = new Uint32Array(256), out = new Uint32Array(image.data.buffer), {pixels} = picture;
     STATES.forEach((name, n) => { if (colours[name]) inks[n] = colour(colours[name]); });
     inks[BORDER] = colour(colours.border);
     inks[NOTHING] = 0;
-    for (let n = 0; n < pixels.length; n++) out[n] = inks[pixels[n]];
+    for (let n = 0, at = skip * picture.width; n < out.length && at < pixels.length; n++, at++) out[n] = inks[pixels[at]];
     context.putImageData(image, 0, 0);
     return {rows: about, bitmap: canvas.transferToImageBitmap()};
   },
   hit({x, y, near}) {
     if (!last) return null;
-    const {ticks: [from, to], picture, rows, states} = last, found = hit(data, rows, picture, [from, to], states, x, y, near * (to - from) / picture.width);
+    const {ticks: [from, to], picture, rows, states} = last, found = hit(data, rows, picture, [from, to], states, x, y + rows.skip, near * (to - from) / picture.width);
     if (!found) return null;
     const session = found.sessions[0];
     return {...found, state: STATES[found.state] ?? null, at: STATES[found.at] ?? null, time: found.time * data.tick, attempt: found.attempt === null ? null : describe(data, found.attempt), others: found.others.slice(0, 200), more: found.others.length,

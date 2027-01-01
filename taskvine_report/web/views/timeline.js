@@ -98,6 +98,30 @@ export function attempts(run, chart) {
   const layers = h("div", {class: "layers"}, canvas, svg), node = h("figure", {class: "timeline"}, h("figcaption", {}, order.node, colours, more), says, names, wrong, layers);
   let x = null, axis = null, height = 0, rows = null, drawn = null, flying = false, again = false, asking = false, at = null, ended = false, byWorker = false;
 
+  // The enlarged part of the rows, as places in the cores of all rows.  Each of them has a place, so the first step begins where the pointer is
+  const HIGHEST = 48;             // pixels, how high a core can get
+  const settle = (low, span) => {
+    const {all} = rows, [a, b] = [Math.max(0, Math.min(all - span, low)), span], digits = 2, lanes = [a, a + b].map(v => Number(v.toFixed(digits)));
+    return span >= all - 1e-6 ? {lanes: null} : {lanes};
+  };
+  const enlarge = {
+    lift() {
+      const {lanes} = state();
+      if (!lanes || !rows) return null;
+      const [low, high] = lanes, each = (high - low) / height;
+      return pixels => { const next = settle(low + pixels * each, high - low); return String(next.lanes) === String(state().lanes) ? undefined : next; };
+    },
+    zoom(factor, y) {
+      if (!rows?.rows) return undefined;
+      const {lanes} = state(), least = Math.min(rows.all, tall() / HIGHEST);
+      if (!lanes && factor >= 1) return undefined;
+      const r = Math.max(0, Math.min(rows.rows - 1, rows.tops.findLastIndex(top => top <= y))), part = Math.max(0, Math.min(1, (y - rows.tops[r]) / (rows.tops[r + 1] - rows.tops[r])));
+      const span = lanes ? lanes[1] - lanes[0] : rows.cores, at = lanes ? lanes[0] + span * y / height : rows.places[r][0] + rows.places[r][1] * part, next = Math.max(least, span * factor);
+      if (!lanes && next >= span) return undefined;
+      return settle(at - next * y / height, next);
+    },
+  };
+
   // As high as the screen below the axis at the top allows
   const tall = () => Math.max(300, Math.round(innerHeight - layers.getBoundingClientRect().top - scrollY - AXIS - 40));
 
@@ -110,10 +134,19 @@ export function attempts(run, chart) {
     const context = canvas.getContext("2d");
     context.clearRect(0, 0, ...size);
     if (!drawn) return;
+    const now = state().lanes, [d0, d1] = now && drawn.lanes || [0, 1], [n0, n1] = now && drawn.lanes ? now : [0, 1], top = (d0 - n0) / (n1 - n0) * size[1], high = (d1 - d0) / (n1 - n0) * size[1];
     const l = (x(drawn.window[0]) - x0) * ratio, r = (x(drawn.window[1]) - x0) * ratio;
     context.imageSmoothingEnabled = false;
-    if (Math.abs(l) < 0.01 && Math.abs(r - size[0]) < 0.01 && drawn.bitmap.width === size[0]) context.drawImage(drawn.bitmap, 0, 0);
-    else context.drawImage(drawn.bitmap, l, 0, r - l, size[1]);
+    if (Math.abs(l) < 0.01 && Math.abs(r - size[0]) < 0.01 && drawn.bitmap.width === size[0] && !top && high === size[1]) context.drawImage(drawn.bitmap, 0, 0);
+    else context.drawImage(drawn.bitmap, l, top, r - l, high);
+  }
+
+  // Where the top of a row is now, also when the rows have moved since they were asked for
+  function topOf(row) {
+    const {lanes} = state(), y = rows.tops[row];
+    if (!lanes || !rows.lanes) return y;
+    const [a, b] = rows.lanes, [low, high] = lanes;
+    return Math.max(0, Math.min(height, (a + y / height * (b - a) - low) / (high - low) * height));
   }
 
   function frame() {
@@ -122,11 +155,11 @@ export function attempts(run, chart) {
     svg.setAttribute("height", height + AXIS);
     for (const line of [cursor, now]) line.setAttribute("y2", height);
     if (rows?.rows) {
-      const {tops, starts, cores} = rows, room = x0 > 50;
+      const {tops, starts, cores} = rows, room = x0 > 50, {lanes} = state(), [low, high] = lanes ?? [0, cores];
       byWorker = false;
       // The numbers of the workers when each of them has room, else how many cores there are
-      if (starts.length && starts.every(([row, n, worker]) => worker !== null && tops[row + n] - tops[row] >= 14)) { byWorker = true; starts.forEach(([row, n, worker]) => { places.push([tops[row], (tops[row] + tops[row + n]) / 2, room ? `worker ${worker}` : id(worker)]); }); }
-      else for (const n of d3.ticks(0, cores, Math.max(2, height / 70))) if (n && Number.isInteger(n)) places.push([null, Math.min(height * n / cores, height - 4), count(n)]);      // the lowest one stays above the times
+      if (starts.length && starts.every(([row, n, worker]) => worker !== null && tops[row + n] - tops[row] >= 14)) { byWorker = true; starts.forEach(([row, n, worker]) => { const [top, end] = [topOf(row), topOf(row + n)]; if (end - top >= 12) places.push([top, (top + end) / 2, room ? `worker ${worker}` : id(worker)]); }); }
+      else for (const n of d3.ticks(low, high, Math.max(2, height / 70))) if (n && Number.isInteger(n)) places.push([null, Math.max(4, Math.min(height * (n - low) / (high - low), height - 4)), count(n)]);      // the lowest one stays above the times
     }
     axes.replaceChildren(
       s("g", {class: "grid"}, s("line", {class: "zero", x1: x0, x2: x1, y1: height, y2: height}), places.flatMap(([top]) => top ? [s("line", {x1: x0 - 6, x2: x1, y1: top - 0.5, y2: top - 0.5})] : [])),
@@ -166,16 +199,19 @@ export function attempts(run, chart) {
     try {
       do {
         again = false;
-        const window = shown(), [x0, x1] = x.range(), hidden = name => isHidden(`${chart}.cores.${name}`);
+        const window = shown(), {lanes} = state(), [x0, x1] = x.range(), hidden = name => isHidden(`${chart}.cores.${name}`);
         const reasons = byReason(), look = (name, word = name) => [name, hidden(word) ? name === "idle" ? null : colourOf("other") : colourOf(named("core_states", word).colour)];
         const inks = {...Object.fromEntries([...STATES, ...REASONS].map(name => look(name, reasons && name === "failed" ? "worker lost" : name))), border: colourOf("limit")};
-        const found = await engineOf(run).ask("paint", {window, rows: state().rows, where: state().where, width: Math.round((x1 - x0) * devicePixelRatio), ratio: devicePixelRatio, height: tall(), colours: inks, reasons});
+        const found = await engineOf(run).ask("paint", {window, lanes, rows: state().rows, where: state().where, width: Math.round((x1 - x0) * devicePixelRatio), ratio: devicePixelRatio, height: tall(), colours: inks, reasons});
         if (ended) return;
-        if (again) continue;
-        rows = found.rows;
-        height = rows.rows ? rows.tops.at(-1) : 96;
+        // While a drag goes on there is always a newer place, and each picture is shown where it belongs now
+        loaded();
+        node.classList.remove("waiting");
+        rows = {...found.rows, lanes};
+        height = lanes ? tall() : rows.rows ? rows.tops.at(-1) : 96;
+        svg.classList.toggle("enlarged", !!lanes);
         drawn?.bitmap.close();
-        drawn = found.bitmap && {bitmap: found.bitmap, window};
+        drawn = found.bitmap && {bitmap: found.bitmap, window, lanes};
         fail(wrong, null);
         frame();
         stretch();
@@ -200,9 +236,12 @@ export function attempts(run, chart) {
   // A line around an attempt, which has at least the size least
   function outline(rect, found, row, least = 3) {
     const [x0, x1] = x.range(), l = Math.max(x0, x(found.sent)), r = Math.min(x1, x(found.ended));
-    if (row < 0 || r < x0 || l > x1) { conceal(rect); return; }
-    const top = rows.tops[row], high = rows.tops[row + 1] - top, width = Math.max(least, r - l), height = Math.max(least === 3 ? 0 : least, high);
-    for (const [k, v] of Object.entries({x: (width > r - l && least > 3 ? (l + r - width) / 2 : l) - 1, y: top + (high - height) / 2 - 1, width: width + 2, height: height + 2, visibility: "visible"})) rect.setAttribute(k, v);
+    // While the picture changes the answer can be about one that is not drawn yet
+    if (row < 0 || row >= rows.rows || r < x0 || l > x1) { conceal(rect); return; }
+    const top = topOf(row), high = topOf(row + 1) - top;
+    if (high <= 0) { conceal(rect); return; }
+    const width = Math.max(least, r - l), tallest = Math.max(least === 3 ? 0 : least, high);
+    for (const [k, v] of Object.entries({x: (width > r - l && least > 3 ? (l + r - width) / 2 : l) - 1, y: top + (high - tallest) / 2 - 1, width: width + 2, height: tallest + 2, visibility: "visible"})) rect.setAttribute(k, v);
   }
 
   // The line around the attempt that is open beside the page
@@ -264,6 +303,7 @@ export function attempts(run, chart) {
   svg.addEventListener("keydown", event => {
     if (!x) return;
     const [a, b] = shown(), box = svg.getBoundingClientRect(), [x0, x1] = x.range(), now = at || {x: box.left + (x0 + x1) / 2, y: box.top + 1, time: (a + b) / 2};
+    if (event.shiftKey && ["ArrowUp", "ArrowDown"].includes(event.key)) { const next = enlarge.lift()?.(height / (event.key === "ArrowUp" ? -4 : 4)); event.preventDefault(); if (next) change(next); return; }
     if (keyed(event, now.time)) return;
     if (event.key === "Enter") { event.preventDefault(); if (at) pick(now)?.(); return; }
     const [dx, dy] = {ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1]}[event.key] || [];
@@ -273,10 +313,11 @@ export function attempts(run, chart) {
     point({time: x.invert(px), x: box.left + px, y: box.top + py, source: svg});
   });
 
-  follow(svg, layer, () => x, () => height, pick);
+  follow(svg, layer, () => x, () => height, pick, enlarge);
   const stops = [onTheme(request), listen((_, changed) => {
     if (changed.has("open")) mark();
     if (changed.has("rows") || changed.has("where")) request();
+    else if (changed.has("lanes") && x && !changed.has("from") && !changed.has("to")) { frame(); stretch(); request(); }
   })];
   return {
     node, svg, cursor, now, pointed,

@@ -585,6 +585,9 @@ tbody tr:not(.under):has(> td:first-child a):hover, .scroll tbody tr:not(.under)
   .popup > .info + div, .popup > button + div { left: 0; right: 0; width: auto; max-width: none; }
 }
 .swatch + .sort { display: inline; }
+.with-window svg.time, svg.time.enlarged { cursor: grab; }
+svg.time.by-mouse { outline: none; }
+.carrying, .carrying svg.time { cursor: grabbing; user-select: none; }
 /* The choices of the timeline stand beside its title where there is room, so the picture has the height */
 @media (min-width: 1400px) { body:not(.with-side) .timeline > figcaption { position: absolute; top: 0; left: 190px; margin: 0; } }
 @media (max-width: 720px) {

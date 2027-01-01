@@ -243,6 +243,8 @@ ended and why a worker left, with their colours, so that all lists say the same.
 `metrics/timeline.py` packs every attempt of the run into bytes, once. `marks/timeline_worker.js` holds them beside the page
 and paints, and `marks/timeline.js` has the steps as functions without a document, which the tests call too.
 
+* `follow` of `core/window.js` has the gestures of every chart over time. A drag always moves what is shown, and never chooses a range, which is a drag on the axis at the top or a drag with Shift. Ctrl and the wheel zoom around the pointer. A plain wheel belongs to the page, or to the rows when they are enlarged.
+* `lanes` in the state is the enlarged part of the rows, as two places in the cores of all rows. Then the rows are those of the whole run and keep their places while the time moves, and a core can get 48 pixels high. Another order or filter ends it, since its places mean other rows there. A figure always has all rows.
 * Every pixel stands for the same core time. A pixel column of a row is divided among the states by the core time that they have there, and what does not come out even goes along to the next column. So the coloured area is the core time, and neither the order of the attempts nor a smallest width decides what is seen.
 * A row is a core as long as each core has 3 pixels. Else it is a worker, else a machine, else several of them. The text above the picture says what it is.
 * `rows` in the state is the order. In `compact` a new worker takes the first free row, so the shape on the right side is the number of connected cores. In the two others a row stays with its worker or its machine.

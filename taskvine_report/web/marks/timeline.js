@@ -123,15 +123,55 @@ export function order(data, how) {
 // The rows for a window, only those that have a worker in it.  A row is a core when that leaves 3 pixels for each of
 // them, else a worker, else a machine, else several of them.
 //   keep     for each session 1 when the filter leaves it in, or null
+//   view     the enlarged part, as two places in the cores of all rows, or null.  Then the rows are those of the whole run, so that they stay
+//            where they are while the time moves
 //   height   pixels of the page that the plot should have, and ratio is how many pixels of the screen one of them has
-export function arrange(data, ranks, [from, to], keep, height, ratio = 1) {
+// places of the answer has the place and the cores of each row among the cores of all rows, all is their number, and skip is what the
+// picture has above the part that was asked for, in pixels of the screen
+export function arrange(data, ranks, window, keep, height, ratio = 1, view = null) {
+  const {sessions, session_start: start, session_end: end} = data, {unit, wide} = ranks, ever = new Uint8Array(wide.length), base = new Float64Array(wide.length);
+  for (let s = 0; s < sessions; s++) if ((!keep || keep[s]) && end[s] > start[s]) ever[unit[s]] = 1;
+  let all = 0;
+  const units = [];
+  for (let u = 0; u < wide.length; u++) { base[u] = all; if (ever[u]) { all += wide[u]; units.push(u); } }
+  if (view) return {...enlarged(data, ranks, window, keep, height * ratio, ratio, view, units, base), all};
+  const out = fitted(data, ranks, window, keep, height, ratio), places = Array.from({length: out.rows}, () => [Infinity, 0]);
+  for (const [u, r] of out.place) {
+    if (out.level === "core") for (let l = 0; l < wide[u]; l++) places[r + l] = [base[u] + l, 1];
+    else places[r] = [Math.min(places[r][0], base[u]), places[r][1] + wide[u]];
+  }
+  return {...out, all, places, skip: 0};
+}
+
+// The rows of the enlarged part, cores when they have 3 pixels each, else workers, else several of them
+function enlarged(data, {how, unit, wide, worker}, [from, to], keep, height, ratio, [low, high], units, base) {
+  const {sessions, session_start: start, session_end: end} = data, scale = height / (high - low), core = scale >= LEAST * ratio - 1e-9;
+  const middle = units.map(u => wide[u]).sort((p, q) => p - q)[units.length >> 1], each = core ? 1 : Math.max(1, Math.ceil(LEAST * ratio / (middle * scale) - 1e-9));
+  const groups = [];
+  for (let n = 0; n < units.length; n += each) {
+    const mine = units.slice(n, n + each), cores = mine.reduce((sum, u) => sum + wide[u], 0);
+    if (base[mine[0]] + cores > low && base[mine[0]] < high) groups.push({mine, cores});
+  }
+  const first = groups.length ? base[groups[0].mine[0]] : 0, place = new Map(), places = [], row = new Int32Array(sessions).fill(-1), inside = [];
+  for (const {mine, cores} of groups) {
+    for (const u of mine) place.set(u, places.length);
+    if (core) for (let l = 0; l < cores; l++) places.push([base[mine[0]] + l, 1]); else places.push([base[mine[0]], cores]);
+  }
+  for (let s = 0; s < sessions; s++) if ((!keep || keep[s]) && place.has(unit[s]) && start[s] < to && end[s] > from && end[s] > start[s]) { row[s] = place.get(unit[s]); inside.push(s); }
+  const tops = new Float64Array(places.length + 1);
+  places.forEach(([at, cores], r) => { tops[r + 1] = Math.round((at + cores - first) * scale); });
+  return {how, units: groups.length * each, inside, row, place, level: core ? "core" : "worker", each, rows: places.length, tops, weights: Float64Array.from(places, ([, cores]) => cores), places, skip: Math.round((low - first) * scale),
+    starts: core ? groups.map(({mine: [u]}) => [place.get(u), wide[u], worker?.[u] ?? null]) : []};
+}
+
+function fitted(data, ranks, [from, to], keep, height, ratio) {
   const {sessions, session_start: start, session_end: end, session_cores: size} = data, {unit, wide, group} = ranks, most = height * 1.05;
   const seen = new Uint8Array(wide.length), row = new Int32Array(sessions).fill(-1), inside = [];
   for (let s = 0; s < sessions; s++) if ((!keep || keep[s]) && start[s] < to && end[s] > from && end[s] > start[s]) { seen[unit[s]] = 1; inside.push(s); }
   const units = [], place = new Map();
   for (let u = 0; u < wide.length; u++) if (seen[u]) units.push(u);
   const cores = units.reduce((sum, u) => sum + wide[u], 0), sum = list => list.reduce((p, q) => p + q, 0);
-  const about = {how: ranks.how, units: units.length, inside, row};
+  const about = {how: ranks.how, units: units.length, inside, row, place};
   if (cores * LEAST <= most) {
     let at = 0;
     for (const u of units) { place.set(u, at); at += wide[u]; }
@@ -308,7 +348,10 @@ export function hit(data, rows, picture, [from, to], states, x, y, near) {
     const away = t < a[n] ? a[n] - t : t >= d[n] ? t - d[n] : 0;
     found.push({n, away, state: away ? states[n] : stateAt(data, states, n, t)});
   };
-  if (core) { for (let p = 0; p < data.pieces; p++) if (a[data.piece[p]] <= t + near && rows.row[session[data.piece[p]]] + data.lane[p] === r) see(data.piece[p]); }
+  if (core) for (let p = 0; p < data.pieces; p++) {
+    const n = data.piece[p], first = rows.row[session[n]];           // -1 for a worker that has no row here
+    if (first >= 0 && a[n] <= t + near && first + data.lane[p] === r) see(n);
+  }
   else for (let n = 0; n < data.attempts && a[n] <= t + near; n++) see(n);
   const now = found.filter(f => !f.away), state = pixels[Math.floor(y) * width + Math.floor(x)];
   // The attempts of the colour under the pointer, by their place in it

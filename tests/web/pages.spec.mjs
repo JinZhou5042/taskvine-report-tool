@@ -50,13 +50,16 @@ const toPage = (page, name) => page.locator("nav.pages-of").getByRole("link", {n
 const button = (card, name) => card.locator(".actions").getByRole("button", {name, exact: true});
 const PICTURE = "&card=what-happened";
 const plot = page => page.locator("#what-happened svg.time").first();
-const drag = async (page, target, from, to) => {
+// A drag on the axis or on a plot, with a key that is held
+const drag = async (page, target, from, to, key = null) => {
+  if (key) await page.keyboard.down(key);
   const box = await target.boundingBox(), y = box.y + box.height / 2;
   await page.mouse.move(box.x + box.width * from, y);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * (from + to) / 2, y);
   await page.mouse.move(box.x + box.width * to, y);
   await page.mouse.up();
+  await page.keyboard.up("Shift");
   await quiet(page);
 };
 
@@ -106,7 +109,7 @@ test("the window is chosen by dragging, and everything follows it", async ({page
   await open(page, request, "恢复 one", PICTURE);
   const first = await page.locator("figcaption").first().innerText();
   await expect(page.getByRole("button", {name: "Whole run", exact: true})).toBeDisabled();
-  await drag(page, plot(page), 0.3, 0.6);
+  await drag(page, plot(page), 0.3, 0.6, "Shift");
   const [a, b] = await window(page);
   expect(b - a).toBeGreaterThan(0);
   expect(await page.locator("figcaption").first().innerText()).not.toBe(first);
@@ -149,6 +152,50 @@ test("while the window is dragged the server is not asked at every step, and in 
   expect(asked.size).toBeLessThan(10);
   expect(Math.abs(last[0] - a) + Math.abs(last[1] - b)).toBeLessThan(0.01 * (b - a));
   await expect(page.locator(".card.old")).toHaveCount(0);
+});
+
+test("a drag moves what a chart shows by as much as the pointer, and is one step back", async ({page, request}) => {
+  await open(page, request, "恢复 one", PICTURE);
+  await drag(page, plot(page), 0.4, 0.6);
+  expect(await window(page)).toEqual([null, null]);               // the whole run has no place to go
+  await drag(page, plot(page), 0.3, 0.6, "Shift");
+  const [a, b] = await window(page), inner = await plot(page).evaluate(svg => svg.querySelector("clipPath rect").getBoundingClientRect().width || Number(svg.querySelector("clipPath rect").getAttribute("width"))), box = await plot(page).boundingBox();
+  await drag(page, plot(page), 0.5, 0.6);
+  const [c, d] = await window(page);
+  expect(Math.abs((a - c) / (b - a) - 0.1 * box.width / inner)).toBeLessThan(0.01);
+  expect(Math.abs((d - c) - (b - a))).toBeLessThan(0.01 * (b - a));
+  expect(new URL(page.url()).searchParams.get("open")).toBeNull();
+  await page.goBack();
+  await quiet(page);
+  expect(await window(page)).toEqual([a, b]);
+});
+
+test("the timeline grows in time and rows around the pointer, moves with a drag, and goes back with a double click", async ({page, request}) => {
+  await open(page, request, "troubled");
+  const lanes = () => new URL(page.url()).searchParams.get("lanes")?.split(",").map(Number) ?? null, canvas = page.locator(".timeline canvas"), wheel = async (x, y, by, key = "Control") => { await page.mouse.move(x, y); if (key) await page.keyboard.down(key); await page.mouse.wheel(0, by); if (key) await page.keyboard.up(key); await quiet(page); };
+  const box = await canvas.boundingBox(), [x, y] = [box.x + box.width * 0.4, box.y + box.height * 0.4];
+  for (let n = 0; n < 12 && !lanes(); n++) await wheel(x, y, -100);
+  const [l, h] = lanes(), [a, b] = await window(page), now = await canvas.boundingBox();
+  expect(a).toBeGreaterThan(0);
+  await page.mouse.move(x, now.y + now.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + 60, now.y + now.height / 2 - 30, {steps: 5});
+  await page.mouse.up();
+  await quiet(page);
+  const [c, d] = await window(page), moved = lanes(), up = Math.min(30 / now.height * (h - l), moved[0] - l + 1e9);
+  expect(Math.abs((a - c) / (b - a) - 60 / now.width)).toBeLessThan(0.01);
+  expect(Math.abs((d - c) - (b - a))).toBeLessThan(0.01 * (b - a));
+  expect(moved[1] - moved[0]).toBeCloseTo(h - l, 1);
+  expect(moved[0]).toBeGreaterThanOrEqual(l);
+  expect(moved[0] - l).toBeLessThan(up + 0.02);
+  await wheel(box.x - 20, now.y + now.height / 2, -100);             // over the numbers at the left only the rows
+  expect(await window(page)).toEqual([c, d]);
+  await page.reload();
+  await quiet(page);
+  expect(lanes()).not.toBeNull();
+  await page.mouse.dblclick(x, now.y + now.height / 2);
+  await quiet(page);
+  expect([lanes(), ...await window(page)]).toEqual([null, null, null]);
 });
 
 test("wheel, double click and keys", async ({page, request}) => {
@@ -265,7 +312,7 @@ test("a newer version of the log is opened by itself", async ({page, request}) =
     once = false;
     return route.fulfill({status: 409, contentType: "application/json", body: JSON.stringify({error: {code: "changed", message: "changed"}})});
   });
-  await drag(page, plot(page), 0.4, 0.8);
+  await drag(page, plot(page), 0.4, 0.8, "Shift");
   await quiet(page);
   await expect(plot(page)).toBeVisible();
   await expect(page.locator(".wrong:visible")).toHaveCount(0);

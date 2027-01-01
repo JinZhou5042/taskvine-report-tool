@@ -7,7 +7,7 @@ globalThis.d3 = createRequire(import.meta.url)(`${web}vendor/d3.min.js`);
 const {clock, clockMark, mark, moment, level} = await import(`${web}core/format.js`);
 const {change, fromSearch, toSearch} = await import(`${web}core/state.js`);
 const {readTime} = await import(`${web}core/readtime.js`);
-const {paint, shownAs, STATES} = await import(`${web}marks/timeline.js`);
+const {arrange, hit, NOTHING, order, paint, shownAs, STATES} = await import(`${web}marks/timeline.js`);
 const {timeScale, timeTicks, valueScale, margins} = await import(`${web}core/scales.js`);
 const {opened} = await import(`${web}core/open.js`);
 const {filtered} = await import(`${web}core/api.js`);
@@ -15,7 +15,7 @@ const {apart, columnsOf} = await import(`${web}marks/graph.js`);
 const {bucketAt, cutSigns, draw, farAbove, isShort, pile, reach, read} = await import(`${web}marks/timeplot.js`);
 
 test("the address holds the whole state", () => {
-  const state = {run: "分析-1f&2", page: "tasks", from: 0, to: 12.5, where: {category: ["a=b&c", null]}, hide: ["load.running.a", "x.y.z"], rows: "machine", what: "waiting", open: "moment-12.5", around: 60, find: {list: "transfers", pick: {error: [null, "x&y"]}, search: "a b", sort: "-bytes"}, other: "ö-2", pick: {"map.order": "lost", machine: "a:b&c"}, card: "times", clock: true};
+  const state = {run: "分析-1f&2", page: "tasks", from: 0, to: 12.5, lanes: [3.25, 40], where: {category: ["a=b&c", null]}, hide: ["load.running.a", "x.y.z"], rows: "machine", what: "waiting", open: "moment-12.5", around: 60, find: {list: "transfers", pick: {error: [null, "x&y"]}, search: "a b", sort: "-bytes"}, other: "ö-2", pick: {"map.order": "lost", machine: "a:b&c"}, card: "times", clock: true};
   assert.deepEqual(fromSearch(toSearch(state)), state);
   assert.equal(toSearch(fromSearch("")), "");
   assert.deepEqual([fromSearch("?rows=toString").rows, fromSearch("?attempt=7").open], ["compact", "attempt-7"]);
@@ -207,6 +207,29 @@ test("a rare state is spread over the timeline as it is in the log, and not wher
   const right = 0.003 * width * height;
   assert.ok(Math.abs(parts.reduce((p, q) => p + q) - right) < 0.1 * right, `${parts} of ${right}`);
   assert.ok(parts.every(n => Math.abs(n - right / 4) < 0.25 * right / 4), `${parts} of ${right}`);
+});
+
+test("an enlarged part of the timeline has each core and each moment at its place", () => {
+  // 40 workers of 4 cores.  Each core runs attempts of 50 ticks one after the other, which succeed or fail in turn, and every third worker leaves at 500
+  const sessions = 40, attempts = [];
+  for (let s = 0; s < sessions; s++) for (let l = 0; l < 4; l++) for (let k = 0; k < (s % 3 ? 20 : 10); k++) attempts.push({s, l, a: k * 50, d: k * 50 + 50, bad: (s + l + k) % 2});
+  const of = make => Float64Array.from(attempts, make), a = of(t => t.a), d = of(t => t.d), ones = of(() => 1), four = new Uint32Array(sessions).fill(4);
+  const data = {attempts: attempts.length, sessions, session: of(t => t.s), a, b: a, c: d, d, cores: ones, kind: ones.map(() => 0), result: of(t => t.bad), idle_session: [], idle_start: [], idle_end: [], idle_cores: [],
+    pieces: attempts.length, piece: Uint32Array.from(attempts, (_, n) => n), lane: of(t => t.l), part: ones, lanes: four, session_cores: four, session_host: new Uint32Array(sessions), words: {host: ["a"]},
+    session_start: new Float64Array(sessions), session_end: Float64Array.from({length: sessions}, (_, s) => s % 3 ? 1000 : 500), session_worker: Uint32Array.from({length: sessions}, (_, s) => s)};
+  const states = shownAs(data, null), ranks = order(data, "join"), names = [STATES.indexOf("success"), STATES.indexOf("failed")];
+  for (const view of [[10, 50], [33.25, 46.5], [150, 160], [0, 160]]) for (const window of [[0, 1000], [600, 800]]) {
+    const rows = arrange(data, ranks, window, null, 600, 1, view), {pixels, width} = paint(data, rows, window, 500, 1, states), scale = 600 / (view[1] - view[0]);
+    assert.deepEqual([rows.level, rows.all], ["core", 160]);
+    for (let core = Math.ceil(view[0]); core + 1 <= view[1]; core++) for (const t of [625, 675, 725, 775]) {
+      const y = Math.floor((core + 0.4 - view[0]) * scale) + rows.skip, x = Math.floor((t - window[0]) / (window[1] - window[0]) * width), s = Math.floor(core / 4);
+      assert.equal(pixels[y * width + x], s % 3 ? names[(s + core % 4 + Math.floor(t / 50)) % 2] : NOTHING, `core ${core} at ${t} in ${view}`);
+      const found = hit(data, rows, {width, pixels}, window, states, x, y, 0);
+      if (s % 3) assert.deepEqual([attempts[found.attempt].s, attempts[found.attempt].l], [s, core % 4]); else assert.equal(found.attempt, null);
+    }
+  }
+  const whole = arrange(data, ranks, [600, 800], null, 600, 1);
+  assert.deepEqual(whole.places.slice(0, 5).map(([at]) => at), [4, 5, 6, 7, 8]);           // the first worker is gone by then
 });
 
 test("a question that was called off never gets an answer", async () => {
