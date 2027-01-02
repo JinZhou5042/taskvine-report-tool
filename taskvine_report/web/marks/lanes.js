@@ -5,7 +5,7 @@ import {draw, pile} from "./timeplot.js";
 
 const GAP = 3, EDGE = 1, LEAST = 3;             // pixels, where LEAST is the height of the smallest mark of an event
 // The names have a short form for a narrow page.  The cores have more height, since they are an area and not only marks
-export const LANES = [{id: "cores", name: "Cores", height: 26}, {id: "queue", name: "Waiting tasks", short: "waiting", height: 13}, {id: "failed", name: "No success", short: "no success", height: 13}, {id: "ends", name: "Unplanned ends", short: "unplanned", height: 13}];
+export const LANES = [{id: "cores", name: "Cores", height: 26}, {id: "queue", name: "Waiting tasks", short: "waiting", height: 13}, {id: "failed", name: "Failed attempts", short: "failed", height: 13}, {id: "ends", name: "Dropped workers", short: "dropped", height: 13}];
 const tops = LANES.map((_, n) => EDGE + LANES.slice(0, n).reduce((sum, lane) => sum + lane.height + GAP, 0));
 export const HEIGHT = tops.at(-1) + LANES.at(-1).height + EDGE;
 
