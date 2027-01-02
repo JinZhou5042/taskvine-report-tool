@@ -5,14 +5,14 @@ import {draw, pile} from "./timeplot.js";
 
 const GAP = 3, EDGE = 1, LEAST = 3;             // pixels, where LEAST is the height of the smallest mark of an event
 // The names have a short form for a narrow page.  The cores have more height, since they are an area and not only marks
-export const LANES = [{id: "cores", name: "Cores", height: 26}, {id: "queue", name: "Queued tasks", short: "queued", height: 13}, {id: "failed", name: "Failed attempts", short: "failed", height: 13}, {id: "ends", name: "Disconnects", short: "disconnects", height: 13}];
+export const LANES = [{id: "cores", name: "Cores", height: 26}, {id: "queue", name: "Queued tasks", short: "Queued", height: 13}, {id: "failed", name: "Failed attempts", short: "Failed", height: 13}, {id: "ends", name: "Disconnects", short: "Disconnects", height: 13}];
 const tops = LANES.map((_, n) => EDGE + LANES.slice(0, n).reduce((sum, lane) => sum + lane.height + GAP, 0));
 export const HEIGHT = tops.at(-1) + LANES.at(-1).height + EDGE;
 
 // The names in front of the lanes, which begin where the page does, before the plots, and their ground
 export function grounds(x, narrow) {
   const [x0, x1] = x.range();
-  return LANES.map(({name, short = name, height}, n) => [s("text", {class: narrow ? "lane-name narrow-name" : "lane-name", x: narrow ? -11 : -24, y: tops[n] + height / 2, dy: "0.33em"}, narrow ? short : name), s("rect", {class: "ground", x: x0, y: tops[n], width: x1 - x0, height})]);
+  return LANES.map(({name, short = name, height}, n) => [s("text", {class: narrow ? "lane-name narrow-name" : "lane-name", x: 0, y: tops[n] + height / 2, dy: "0.33em"}, narrow ? short : name), s("rect", {class: "ground", x: x0, y: tops[n], width: x1 - x0, height})]);
 }
 
 // What a lane shows, each on a scale of its own, since only the course of it can be read in so little height.  A single event beside

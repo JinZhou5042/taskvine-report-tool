@@ -1,6 +1,6 @@
 # Changelog
 
-## 2027.1.1 - 2027-01-01
+## 2027.1.2 - 2027-01-02
 
 The tool was written again from the start. It has new pages, one command and a new parser.
 
@@ -9,7 +9,7 @@ The tool was written again from the start. It has new pages, one command and a n
 - The report says in words what stands out, how much core time each finding touches, and which lines of the log show it. `vine_report --debug-logs RUN --summary` prints this in the terminal.
 - The logs are given behind `--debug-logs`, any number of them, as files or as folders with runs.
 - Everything comes from the debug log, but for the card Manager Time. Every line of the log is known or is counted as unknown, and the numbers are checked against each other.
-- The pages Overview, Tasks, Workers, Files and Compare Runs. Where the core time went stands beside the drawing of what every core did, and the list of runs has a small picture of each run. A window of time and a filter hold for all of them, and the address of a page has everything that was chosen.
+- The pages Overview, Tasks, Workers, Files and Compare Runs. Where the core time went stands above the drawing of what every core did, and the list of runs has a small picture of each run. A window of time and a filter hold for all of them, and the address of a page has everything that was chosen.
 - Manager Time shows from the log `performance`, when it lies beside the debug log, which part of each moment the manager chose workers, sent, received, answered, polled or left to the application, and how many tasks it can keep running. The parts are shares of the real time, and what no counter has is shown as not recorded.
 - Every task, attempt, worker, connection, library, file and transfer stands in a table on the page of its subject, which can be searched and sorted.
 - Small logs are read ahead by several processes when the server starts, so the list of runs has its pictures soon.

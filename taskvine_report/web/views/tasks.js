@@ -36,7 +36,7 @@ const GOOD = ["success", "cancelled"];
 export const ended = {
   ...chart("attempts-ended", {queue: {metric: "queue_ends", where: {kind: ["workflow"]}, what: "Tasks that ended in the queue"}}),
   about: ["The reason is what the log has about the end of an attempt.  For an attempt whose worker had disconnected the list of attempts also says how that connection ended.  Result not retrieved means that the manager moved a task to its end after it had sent kill, or without the line that follows on a result."],
-  leads: [["attempts", FAILED, "failed attempts", true], ["attempts", {result: ["failed"], kind: ["recovery"]}, "failed attempts of recovery tasks", true]],
+  leads: [["attempts", FAILED, "failed attempts", true, ({ended}) => Object.entries(totals(ended)).some(([name, n]) => n && !GOOD.includes(name))], ["attempts", {result: ["failed"], kind: ["recovery"]}, "failed attempts of recovery tasks", true, ({again}) => totals(again).failed > 0]],
   tell: ({ended, again, queue}) => {
     if (!ended.counted && !again.counted) return queue.counted ? `${inQueue(queue)}.  No attempt at a worker ended ${here()}.` : `No attempt ended ${here()}.`;
     const reasons = Object.entries(totals(ended)).filter(([name, n]) => n && !GOOD.includes(name)), failed = reasons.reduce((sum, [, n]) => sum + n, 0), lost = totals(again).failed || 0;
@@ -220,7 +220,7 @@ const asked = task => h("p", {class: "choice"}, h("label", {}, h("span", {class:
 export const groups = {
   id: "groups", room: 900,
   title: "Connected Task Groups",
-  question: "Which tasks hang together by their files, and which ones stand around one task?",
+  question: "Which tasks are connected by files, and which ones are next to one task?",
   about: ["Two tasks are in one group when files lead from one to the other, over as many tasks as it takes.  Files of the program make no group."],
   whole: true,
   ask: {links: {metric: "task_links", whole: true}, near: {metric: "task_graph", whole: true, params: () => middle() ? {task: middle()} : {}}},

@@ -6,7 +6,7 @@ import {clockMark, moment} from "./format.js";
 import {state} from "./state.js";
 
 // The same margins everywhere, so that one moment stands at the same place in all charts of a page
-export const margins = width => width < 560 ? {left: 56, right: 10} : {left: 78, right: 16};
+export const margins = width => width < 560 ? {left: 74, right: 10} : {left: 100, right: 16};
 
 export function timeScale([a, b], width) {
   const {left, right} = margins(width);

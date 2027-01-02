@@ -11,7 +11,7 @@ const read = path => readFileSync(new URL(`${web}${path}`, import.meta.url), "ut
 globalThis.fetch = async url => ({json: async () => JSON.parse(readFileSync(new URL(`../../taskvine_report/${String(url).split("/").at(-1)}`, import.meta.url)))});
 const style = await import(`${web}core/style.js`);
 await style.load("");
-const {howEnded, unplanned, taskBecame, became} = await import(`${web}views/words.js`);
+const {detailOf, howEnded, unplanned, taskBecame, became} = await import(`${web}views/words.js`);
 const {one} = await import(`${web}marks/histogram.js`);
 const {shownColumns, LISTS} = await import(`${web}views/explorer.js`);
 const {told, otherWays} = await import(`${web}views/found.js`);
@@ -114,4 +114,9 @@ test("names that no cut of this length tells apart stay whole", () => {
 test("a cut name keeps its beginning and its end", () => {
   assert.equal(brief("subgraph_callable-848aaaaaaaaaaaaaaaaaaaaa157d9a4bb1", 28), "subgraph_callable-…57d9a4bb1");
   assert.equal(brief("short", 28), "short");
+});
+
+test("a limit in the detail of an attempt is written in words, and any other detail stays as it is", () => {
+  assert.equal(detailOf('{"memory":[100,"MB"]}'), "memory limit 100 MB");
+  for (const text of [null, "no such file", "{not json"]) assert.equal(detailOf(text), text);
 });

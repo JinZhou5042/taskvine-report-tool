@@ -12,10 +12,9 @@ from .rules import RULES
 @metric(
     "Key Findings in this run, and how much core time does it touch?",
     (
-        "One row for each rule that found something, failed tasks and a run that failed first, "
-        "and then the largest share, where one about "
-        "no "
-        f"core time has the share of its own kind and stands behind the others when that is less than half.  "
+        "One row for each rule that found something.  Failed tasks come first, and the others follow by their share "
+        "of the core time.  A fact without core time has a share of something else, such as the transfers, and it "
+        "comes after the others when that share is less than half.  "
         f"The same core time can count in several of them, and the shares do not add up.  The rows are facts "
         f"of the log, and where the log does not say why, neither does this list.  {WHOLE}"
     ),

@@ -383,9 +383,9 @@ test("the rows of the timeline have three orders, and the keys reach every attem
   await expect(page.locator(".tooltip")).toBeVisible();
 });
 
-test("a state that is switched off in the bill is empty in the timeline, and a click on another one shows only that", async ({page, request}) => {
+test("a state that is switched off by its name is empty in the timeline, and a click on another one shows only that", async ({page, request}) => {
   await timeline(page, request);
-  const part = name => page.locator(`.part[data-part="${name}"] > button`), many = async () => Promise.all(["failed", "success"].map(async name => (await places(page, name)).length)), [failed, good] = await many();
+  const part = name => page.locator(`.timeline .legend [data-key="timeline.cores.${name}"]`), many = async () => Promise.all(["failed", "success"].map(async name => (await places(page, name)).length)), [failed, good] = await many();
   await part("failed").click({modifiers: ["Control"]});
   await quiet(page);
   await expect.poll(many).toEqual([0, good]);
@@ -395,17 +395,18 @@ test("a state that is switched off in the bill is empty in the timeline, and a c
   await expect.poll(many).toEqual([failed, 0]);
   await part("failed").click();
   await expect.poll(many).toEqual([failed, good]);
-  // With the colours of the reasons the part of the failed attempts is all of them
+  // With the colours of the reasons the part of the failed attempts in the bar is all of them
+  const bar = name => page.locator(`.timeline .core-time [data-part="${name}"]`), lost = part("worker lost");
   await page.getByRole("button", {name: "By reason"}).click();
   const hidden = () => page.evaluate(() => new URL(location.href).searchParams.getAll("hide").join());
   await part("success").click();
   await expect.poll(hidden).toContain("timeline.cores.worker lost");
-  await expect(part("failed")).toHaveAttribute("aria-pressed", "false");
+  await expect(lost).toHaveAttribute("aria-pressed", "false");
   await part("success").click();
   await expect.poll(hidden).toBe("");
-  await page.locator('.bill .legend button').first().click();
+  await bar("failed").click();
   await expect(part("success")).toHaveAttribute("aria-pressed", "false");
-  await expect(part("failed")).toHaveAttribute("aria-pressed", "true");
+  await expect(lost).toHaveAttribute("aria-pressed", "true");
 });
 
 test("the filter is chosen on the page, stays in the address, and everything follows it", async ({page, request}) => {
@@ -662,7 +663,11 @@ test("the rules that found nothing have a view of their own, each with what it l
     const lines = page.locator("#checks tbody tr");
     await expect(lines).toHaveCount(rows);
     expect((await lines.locator("td:first-child").allInnerTexts()).sort()).toEqual([...data.about].sort());
-    for (const text of await lines.locator("td:last-child").allInnerTexts()) expect(text).toMatch(/^(nothing$|below the limit, .|nothing to look at, .)/);
+    for (const line of await lines.all()) {
+      const [, found, limit] = await line.locator("td").allInnerTexts();
+      expect(found).not.toBe("");
+      expect(limit !== "", found).toBe(!/^nothing( to look at, .+)?$/.test(found));           // a rule that counted something says from where on it stands out
+    }
   }
 });
 

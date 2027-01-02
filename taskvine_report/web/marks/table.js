@@ -26,10 +26,11 @@ function sorted(rows, columns, by) {
 //            about explains a column at the pointer, and colour is the meaning of its part in the bars
 //   sort     the name of the order in the address, so that a link keeps it, and first the order at the beginning, as "-failed"
 //   narrow   with less room between the columns, for a panel
+//   group    the name that stands above the rows that have it in common, for a table without an order of its own
 //   whole    without a limit of its height, which a short table never has
 // A column of bars is two columns of the table, one with the bars and one with what stands behind them.  So all bars have the same length
 // and all texts begin or end at the same place.  More rows are made as soon as somebody comes near to the last one
-export function grid({title, columns, rows, nothing = "nothing in this time range", whole, narrow, sort, first = ""}) {
+export function grid({title, columns, rows, nothing = "nothing in this time range", whole, narrow, sort, first = "", group}) {
   const heading = title ? h("h3", {}, title) : null;
   if (!rows.length) return h("div", {class: "grid-of"}, heading, h("p", {class: "quiet"}, nothing));
   const made = list => list.map(row => columns.map(c => c.cell(row)));
@@ -38,7 +39,7 @@ export function grid({title, columns, rows, nothing = "nothing in this time rang
     const all = begin.map(cells => cells[n]).filter(cell => cell !== ""), bars = all.filter(isBar), side = [c.left ? "text" : "", c.long ? "long" : ""].join(" ").trim() || null;
     // Numbers stand at the right, unless the column has other texts too
     const numbers = all.length === bars.length && bars.every(cell => isNumber(cell.textContent));
-    return {bars: bars.length > 0, side, behind: numbers ? null : "text"};
+    return {bars: bars.length > 0, side, behind: numbers ? null : c.long ? "text long" : "text"};
   });
   const cells = (cell, {bars, side, behind}) => {
     if (!isBar(cell) || !bars) return h("td", {class: side, colspan: bars ? 2 : null}, cell);
@@ -64,7 +65,10 @@ export function grid({title, columns, rows, nothing = "nothing in this time rang
     }));
   }
   function more(ready = made(order.slice(done, done + CHUNK))) {
-    body.append(...ready.map(row => h("tr", {}, row.map((cell, n) => cells(cell, looks[n])))));
+    body.append(...ready.flatMap((row, k) => {
+      const at = done + k, name = group?.(order[at]), line = h("tr", {}, row.map((cell, n) => cells(cell, looks[n])));
+      return name && (at === 0 || name !== group(order[at - 1])) ? [h("tr", {class: "group-of"}, h("th", {scope: "rowgroup", colspan: looks.reduce((sum, look) => sum + (look.bars ? 2 : 1), 0)}, name)), line] : [line];
+    }));
     done += ready.length;
     tellApart(table);
   }

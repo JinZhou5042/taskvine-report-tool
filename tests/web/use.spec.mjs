@@ -484,7 +484,7 @@ test("numbers of the whole run say so beside their title, and nothing moves when
   await open(page, request, "&card=main-numbers&from=1&to=9");
   await expect(mark).toHaveText("Whole run");
   await expect(mark).toBeVisible();
-  expect(await top()).toBe(before);
+  expect(Math.abs(await top() - before)).toBeLessThan(1);            // the browser rounds where it scrolled to
 });
 
 // ------------------------------------------------------------------------------------------------------- the address
@@ -626,4 +626,23 @@ test("the values of a chart go with its focus, and a row is one stop for the key
   }
   await page.keyboard.press("ArrowDown");
   expect(await page.evaluate(() => document.activeElement.closest("tr").rowIndex)).toBe(2);
+});
+
+test("the page is where it was after it was loaded again", async ({page, request}) => {
+  await open(page, request, "&page=tasks");
+  await quiet(page);
+  const before = await page.evaluate(() => { scrollTo(0, 1200); return scrollY; });
+  expect(before).toBe(1200);
+  await quiet(page);
+  await page.reload();
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(before);
+});
+
+test("several clicks on the button to zoom in are one step back", async ({page, request}) => {
+  await open(page, request);
+  const into = page.getByRole("button", {name: "Zoom in", exact: true}), whole = page.url();
+  for (let n = 0; n < 3; n++) await into.click();
+  await quiet(page);
+  await page.goBack();
+  await expect(page).toHaveURL(whole);
 });

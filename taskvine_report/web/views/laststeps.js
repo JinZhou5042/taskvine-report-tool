@@ -44,7 +44,7 @@ const SPENT = {lost: "in failed attempts", cancelled: "in attempts whose result 
 
 export const spec = {
   id: "last-steps", title: "Critical Path", question: "Which step came before which one, from the last end of a task back to the start of the run?", whole: "Whole run, with the time range in the picture", ask: {steps: {metric: "last_steps"}},
-  about: ["The steps are one chain from the start to the end of the run.  It goes back from the last end of a task that had been sent.  Tasks that ended in the queue are not in it.  Before an attempt stands the attempt of the same task before it.  Before a first attempt stands the attempt that made the input whose copy came last, and without such an input the task that ended last before this one was submitted.", "The order is that of the lines in the log.  No line names the chain, and it does not say that a step had to wait for the one before it."],
+  about: ["The steps are one chain from the start to the end of the run.  It goes back from the last end of a task that had been sent.  Tasks that ended in the queue are not in it.  The step before a retry is the failed attempt of the same task.  The step before a first attempt is the task that made the input whose copy came last.  If there is no such input, it is the last task that ended before the submission.", "The order is that of the lines in the log.  No line names the chain, and it does not say that a step had to wait for the one before it."],
   tell: ({steps}) => {
     const [first] = rowsOf(steps.tables.tasks), [{unfinished, length}] = rowsOf(steps.tables.whole);
     if (!first) return "No task ended in this log.";

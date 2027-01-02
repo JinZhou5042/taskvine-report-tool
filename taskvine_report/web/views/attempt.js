@@ -8,6 +8,7 @@ import {called} from "../core/names.js";
 import {link, machineLink, to} from "../core/open.js";
 import {change, state} from "../core/state.js";
 import {ink, named} from "../core/style.js";
+import {detailOf} from "./words.js";
 
 const MOST = 400;                       // tries that are listed
 const colour = a => named("core_states", a.result === "success" ? a.kind === "recovery" ? "recovery" : "success" : ["unfinished", "cancelled"].includes(a.result) ? a.result : "failed").colour;
@@ -34,7 +35,7 @@ export async function attempt(run, n, signal) {
   const facts = [
     ["Category", a.category === null ? "unknown" : only("category", a.category, a.category)], ["Machine", machineLink(a.host)], ["Worker", [link("worker", worker), " ", only("worker", String(worker), "show only this worker")]], ["Cores", level(a.cores)],
     ["Sent", at(a.dispatched)], ["Began", at(a.exec_start)], ["Ended at the worker", a.exec_end == null ? "not in the log" : [at(a.exec_end), a.ran_s == null ? null : h("span", {class: "quiet"}, `, after ${duration(a.ran_s)}`)]],
-    [a.result === "success" ? "Result at the manager" : "Given up", a.end == null ? "not in the log" : at(a.end)], ...(a.detail ? [["Detail", a.detail]] : []), ...(a.exit_code != null ? [["Status", String(a.exit_code)]] : [])];
+    [a.result === "success" ? "Result at the manager" : "Given up", a.end == null ? "not in the log" : at(a.end)], ...(a.detail ? [["Detail", detailOf(a.detail)]] : []), ...(a.exit_code != null ? [["Exit code or signal", String(a.exit_code)]] : [])];
   return {title: [link("task", a.task, `Task ${id(a.task)}`), `, attempt ${count(a.try)} of ${count(tries.matched)}`], node: [
     h("p", {class: "lead"}, h("i", {class: "swatch", style: {"--ink": ink(colour(a))}}), ` ${words(a)[0].toUpperCase()}${words(a).slice(1)}.`),
     a.kind === "recovery" ? h("p", {class: "quiet"}, "A recovery task, which makes a lost file again.") : null,

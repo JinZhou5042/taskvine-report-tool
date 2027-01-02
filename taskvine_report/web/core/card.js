@@ -64,7 +64,7 @@ function explain(all, metrics, results) {
   return [...new Set(used.map(({counts}) => counts))].map(text => h("p", {}, text)).concat(
     steps.length ? h("p", {}, `Each step of the charts is ${steps.join(" or ")} long.  A line or an area shows the mean of a step, and a bar counts what happened in it.`) : [],
     columns.length ? [h("p", {}, `Made from ${some(columns.length, "column")} of the performance log, which lies beside the debug log.`), h("p", {}, h("code", {}, columns.join(" ")))] : [],
-    sources.length ? [h("p", {}, `Made from ${some(sources.length, "message")} of the debug log.`), h("ul", {}, sources.map(source => h("li", {}, h("code", {}, source))))] : []);
+    sources.length ? [h("p", {}, `Read from ${some(sources.length, "kind")} of lines in the debug log.  A word in braces stands for what changes from line to line.`), h("ul", {}, sources.map(source => h("li", {}, h("code", {}, source))))] : []);
 }
 
 // The words of TaskVine that the card shows, with what they mean

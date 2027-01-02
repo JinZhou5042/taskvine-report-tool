@@ -17,7 +17,7 @@ import {STATES} from "./timeline.js";
 export const shares = r => r.unit === "share";
 const SMALL = 0.1;                       // below it the points alone hide that one share is many times the other
 // How far two numbers are from each other, as points for shares, with the ratio of small ones, and as a ratio for all others
-export const apart = r => { const [p, q] = [r.a.value, r.b.value]; return p === null || q === null ? "not known in both" : p === q ? "the same" : shares(r) ? `${percent(Math.abs(p - q), 1).replace("%", "")} points${Math.max(p, q) < SMALL && r.times >= 1.05 ? `, ${level(r.times)}×` : ""}` : r.times == null ? "" : r.times < 1.05 ? "nearly the same" : `${level(r.times)}×`; };
+export const apart = r => { const [p, q] = [r.a.value, r.b.value]; return p === null || q === null ? "not known in both" : p === q ? "the same" : shares(r) ? `${percent(Math.abs(p - q), 1).replace("%", "")} percentage points${Math.max(p, q) < SMALL && r.times >= 1.05 ? `, ${level(r.times)}×` : ""}` : r.times == null ? "" : r.times < 1.05 ? "nearly the same" : `${level(r.times)}×`; };
 
 function numberTable(found, title, rows, runs) {
   const cell = side => r => { const v = {...r, ...r[side]}, more = v.whole ? `${inUnit(r, v.part)} of ${inUnit(r, v.whole)}` : null; return shares(r) && v.value !== null ? bar([{value: v.value, colour: "neutral"}], 1, h("span", {title: more}, value(v))) : value(v); };
@@ -33,7 +33,9 @@ function ends(found, runs) {
 }
 
 // The other runs as entries of the menu.  While none is chosen the page itself has them with their pictures
-export const others = (run, runs) => !state().other ? [] : [{head: `${run.name} against`}, ...runs.map(r => ({id: r.id, title: r.state === "failed" ? `${r.name}, cannot be read` : r.id === run.id ? `${r.name}, the same run` : r.name, patch: {other: r.id}, now: r.id === state().other}))];
+// Names with a folder stand below it
+const folder = name => name.includes("/") ? name.slice(0, name.lastIndexOf("/")) : null;
+export const others = (run, runs) => !state().other ? [] : runs.flatMap((r, n) => [folder(r.name) !== (n ? folder(runs[n - 1].name) : undefined) ? {head: folder(r.name) ? `Compare with ${folder(r.name)}` : "Compare with"} : null, {id: r.id, title: `${r.name.slice((folder(r.name)?.length ?? -1) + 1)}${r.state === "failed" ? ", cannot be read" : r.id === run.id ? ", the same run" : ""}`, patch: {other: r.id}, now: r.id === state().other}].filter(Boolean));
 
 export function compare(run) {
   const about = h("p", {class: "quiet"}), told = h("div", {}), body = h("div", {}), swap = h("button", {type: "button", onclick: () => change({...FRESH, page: "compare", run: state().other, other: run.id})}, "Swap");
@@ -73,16 +75,16 @@ export function compare(run) {
   function show(found, runs, uses) {
     const name = [found.a.name, found.b.name === found.a.name ? `${found.b.name}, again` : found.b.name], doubt = ["a", "b"].flatMap((side, n) => found[side].doubts.map(text => h("p", {class: "alert"}, h("b", {}, name[n]), `  ${text}`)));
     const card = (id, title, ...children) => h("section", {class: "card two-runs", id, "aria-labelledby": `${id}-title`}, h("header", {}, h("h2", {id: `${id}-title`}, title)), children);
-    const facts = found.findings, known = found.rows.filter(r => r.difference), equal = found.rows.filter(r => r.difference === 0), missing = found.rows.filter(r => r.difference === null), cost = (p, side) => p[side] === null ? h("span", {class: "quiet"}, p.why[side] === null ? "none" : p.state[side] === "nothing to look at" ? `nothing to look at, ${p.why[side]}` : p.why[side].split(". ")[0]) : p[side].share > 0 ? bar([{value: p[side].share, colour: "neutral"}], 1, `${percent(p[side].share, 1)} of the ${p[side].share_of}`) : "found";
+    const facts = found.findings, known = found.rows.filter(r => r.difference), equal = found.rows.filter(r => r.difference === 0), missing = found.rows.filter(r => r.difference === null), cost = (p, side) => p[side] === null ? h("span", {class: "quiet"}, p.why[side] === null ? "none" : p.state[side] === "nothing to look at" ? `nothing to look at, ${p.why[side]}` : p.why[side].split(". ")[0]) : p[side].share > 0 ? bar([{value: p[side].share, colour: "neutral"}], 1, [p[side].title, p[side].title.includes(p[side].share_of) ? null : h("span", {class: "quiet"}, `, ${percent(p[side].share, 1)} of the ${p[side].share_of}`)]) : p[side].title;
     const silent = ["a", "b"].flatMap((side, n) => found[side].silent ? [`In ${name[n]}, ${count(found[side].silent)} of ${count(found.rules)} rules had nothing to look at.`] : []);
     const plots = h("div", {});
     drawn = uses.map((use, n) => ({run: runs[n], name: name[n], lines: read(use)}));
     put(told, found.same ? h("p", {class: "headline"}, found.sentence) : ends(found, name));
     put(body, doubt.length ? h("div", {class: "notes doubts"}, doubt) : null,
-      card("compare-cores", "How the cores were used", plots),
-      card("compare-problems", "Key Findings", facts.length ? grid({whole: true, rows: facts, columns: [{name: "What the rule looks for", left: true, long: true, cell: p => [h("b", {}, p.title), ["a", "b"].map((side, n) => p[side] ? [h("br", {}), h("span", {class: "quiet"}, `${name[n]}, ${p[side].title.replace(/^./, c => c.toLowerCase())}`)] : null)]}, {name: name[0], left: true, cell: p => cost(p, "a")}, {name: name[1], left: true, cell: p => cost(p, "b")}]}) : h("p", {class: "told"}, "No rule found anything in either of them."), silent.map(text => h("p", {class: "quiet"}, text))),
-      card("compare-numbers", "What differs", known.length ? numberTable(found, null, known, name) : null, equal.length ? h("p", {class: "quiet"}, `The same in both runs are ${list(equal.map(r => named("numbers", r.name).label), equal.length)}.`) : null, missing.length ? h("p", {class: "quiet"}, `Not known in at least one of the runs are ${list(missing.map(r => named("numbers", r.name).label))}.`) : null),
-      card("compare-size", "The size of the runs", numberTable(found, null, found.size, name)));
+      card("compare-cores", "Core Use over Time", plots),
+      card("compare-problems", "Key Findings", facts.length ? grid({whole: true, rows: facts, columns: [{name: "Looked for", left: true, long: true, cell: p => p.title}, {name: name[0], left: true, long: true, cell: p => cost(p, "a")}, {name: name[1], left: true, long: true, cell: p => cost(p, "b")}]}) : h("p", {class: "told"}, "No rule found anything in either of them."), silent.map(text => h("p", {class: "quiet"}, text))),
+      card("compare-numbers", "Numbers that Differ", known.length ? numberTable(found, null, known, name) : null, equal.length ? h("p", {class: "quiet"}, `These numbers are the same in both runs.  ${list(equal.map(r => named("numbers", r.name).label), equal.length)}.`) : null, missing.length ? h("p", {class: "quiet"}, `These numbers are not known in at least one of the runs.  ${list(missing.map(r => named("numbers", r.name).label))}.`) : null),
+      card("compare-size", "Run Size", numberTable(found, null, found.size, name)));
     paint(plots);
   }
 

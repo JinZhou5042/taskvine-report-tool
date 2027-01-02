@@ -75,9 +75,9 @@ test("all of a card begins at one edge, and no table is narrow in it or goes ove
   for (const which of PAGES) await whole(page, request, which, async view => {
     const wrong = await page.evaluate(() => [...document.querySelectorAll("main .card")].filter(c => c.checkVisibility() && c.querySelector("h2")).flatMap(card => {
       const style = getComputedStyle(card), left = card.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right = card.getBoundingClientRect().right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-      const first = [...card.querySelectorAll(":scope > header h2, :scope > .told, h3, .legend:first-of-type .swatch, .scroll tr > :first-child")].filter(e => e.checkVisibility() && !e.closest(".two, .halves, .split, .spread.beside, .side"));
+      const first = [...card.querySelectorAll(":scope > header h2, :scope > .told, h3, .legend:first-of-type .swatch, .scroll tr > :first-child")].filter(e => e.checkVisibility() && !e.closest(".two, .halves, .split, .spread.beside, .side, .fact"));
       const begins = e => { const range = document.createRange(); range.selectNodeContents(e); return e.matches(".swatch") ? e.getBoundingClientRect().left : e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft); };
-      // Halves that stand beside each other have an edge of their own each
+      // Halves that stand beside each other have an edge of their own each, and a fact begins where the plots do
       const edges = first.filter(e => e.matches(".swatch") ? begins(e) < left - 1 : Math.abs(begins(e) - left) > 1).map(e => `${card.id} ${e.className} ${e.textContent.slice(0, 20)} begins ${begins(e) - left}`);
       const tables = [...card.querySelectorAll(".scroll")].filter(e => e.checkVisibility()).filter(e => e.querySelector("table") && e.querySelector("table").getBoundingClientRect().width < Math.min(760, e.getBoundingClientRect().width) - 2).map(() => `${card.id} has a narrow table`);
       const over = [...card.querySelectorAll(".scroll")].filter(e => e.checkVisibility() && e.getBoundingClientRect().right > right + 1).map(() => `${card.id} has a table over its edge`);
@@ -101,7 +101,7 @@ test("three sizes, two weights, and one height and one border for the controls o
     expect.soft(seen.heights, view).toEqual([30]);
     expect.soft(seen.borders, view).toHaveLength(1);
   });
-  expect([...sizes].sort()).toEqual(["13px", "15px", "22px"]);
+  expect([...sizes].sort()).toEqual(["13px", "15px", "20px"]);
   expect([...weights].sort()).toEqual(["400", "600"]);
 });
 

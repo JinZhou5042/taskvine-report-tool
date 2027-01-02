@@ -38,10 +38,14 @@ export const headline = text => rich(text, [], new Set(TERMS.map(([word]) => wor
 
 const plain = text => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+// A number stays on the line of its unit
+const together = text => text.replace(/(\d) (?=(?:h|min|s|ms|core|[KMGTP]?i?B)\b)/g, "$1\u00a0");
+
 // A sentence whose machines and tasks are links, and whose words of TaskVine have their meaning at the pointer.  told holds the words that
 // have been explained before in the same place, and without links only the words are marked, for a text inside of a button
 export function rich(text, hosts = [], told = new Set(), links = true) {
   if (typeof text !== "string") return text;
+  text = together(text);
   const parts = [hosts.length ? `(?<![\\w.-])(?:${[...hosts].sort((p, q) => q.length - p.length).map(plain).join("|")})(?![\\w-]|\\.\\w)` : null, "\\btask \\d+\\b", ...TERMS.map(([, there]) => there.source)].filter(Boolean);
   const out = [], all = new RegExp(parts.join("|"), "gi");
   let last = 0;

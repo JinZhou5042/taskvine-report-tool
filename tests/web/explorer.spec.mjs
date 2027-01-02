@@ -76,7 +76,7 @@ test("the longest run is two clicks away, and is named where the times are", asy
   await quiet(page);
   const [longest] = await column(page, "Longest run"), [task] = await column(page, "Task");
   await open(page, request, find({list: "attempts", sort: "-ran_s"}));
-  expect((await column(page, "Ran"))[0]).toBe(longest);
+  expect((await column(page, "Running time"))[0]).toBe(longest);
   expect((await column(page, "Task"))[0]).toBe(task);
   await open(page, request, "&page=tasks&card=times");
   const sentence = page.locator("#times [data-what=execution] .longest");

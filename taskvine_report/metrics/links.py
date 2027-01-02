@@ -65,7 +65,7 @@ DIRECTIONS = {
 
 
 @metric(
-    "How many other tasks does each task depend on, how many depend on it, and which ones hang together?",
+    "How many other tasks does each task depend on, how many depend on it, and which ones are connected by files?",
     (
         "Workflow tasks of the whole run, where each other task counts once however many files it gives.  Two tasks "
         "are in one group when files lead from one to the other, over as many tasks as it takes.  The time range has "

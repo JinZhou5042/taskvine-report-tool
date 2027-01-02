@@ -33,7 +33,7 @@ export function show(a, b, how = "push", more = {}) {
   else change({from: Math.max(0, round(a)), to: Math.min(end, Math.max(round(b), round(a) + least)), ...more}, how);
 }
 
-export const whole = () => change({from: null, to: null, lanes: null});
+export const whole = how => change({from: null, to: null, lanes: null}, how);
 export const zoom = (factor, at, how, more) => { const [a, b] = shown(); show(at - (at - a) * factor, at + (b - at) * factor, how, more); };
 export const move = (part, how) => { const [a, b] = shown(), d = (b - a) * part; show(a + d, b + d, how); };
 
@@ -66,7 +66,7 @@ export function movement() {
 }
 
 // Twice the time around a moment, and the whole run with all of its rows as soon as it reaches that
-export const further = at => { const [a, b] = shown(); if ((b - a) * 2 >= length()) whole(); else zoom(2, at); };
+export const further = (at, how) => { const [a, b] = shown(); if ((b - a) * 2 >= length()) whole(how); else zoom(2, at, how); };
 
 function rest() { hold(); clearTimeout(resting); resting = setTimeout(release, 60); }
 

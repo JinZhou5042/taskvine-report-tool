@@ -340,7 +340,7 @@ ENDED_WORDS = {
 
 @rule
 def workers_reconnect(s):
-    """Worker Reconnections and again."""
+    """Workers that connected again and again."""
     least, ratio = 20, 5
     known = s.facts["sessions"].join(s.facts["workers"].filter(pl.col("name").is_not_null()).select("worker"), "worker")
     workers = known["worker"].n_unique()
