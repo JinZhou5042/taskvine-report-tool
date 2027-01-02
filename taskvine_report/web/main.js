@@ -172,7 +172,9 @@ function spy() {
   short.value = reading;
 }
 let looking = 0;
-addEventListener("scroll", () => { looking ||= requestAnimationFrame(() => { looking = 0; spy(); }); }, {passive: true});
+const look = () => { looking ||= requestAnimationFrame(() => { looking = 0; spy(); }); };
+addEventListener("scroll", look, {passive: true});
+new ResizeObserver(look).observe(page);                     // cards that get their numbers move the others without a scroll
 
 // Key Findings comes after the page
 async function facts() {

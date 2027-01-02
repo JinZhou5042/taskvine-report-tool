@@ -216,7 +216,7 @@ export const links = {
 const middle = () => state().pick["groups.task"];
 const showAround = task => pick("groups.task", String(task));
 // The field for the task in the middle, which Enter or leaving it takes
-const asked = task => h("p", {class: "choice"}, h("label", {}, h("span", {class: "quiet"}, "Around the task "), h("input", {type: "text", inputmode: "numeric", size: 9, value: task ?? "", onchange: event => { const number = event.target.value.replace(/\D/g, ""); if (number) showAround(Number(number)); }})));
+const asked = task => h("p", {class: "choice"}, h("label", {}, h("span", {class: "quiet"}, "Around the task "), h("input", {type: "text", inputmode: "numeric", size: 9, value: task ?? "", onchange: event => { const text = event.target.value.trim().replace(/^#/, ""), number = /^\d+$|^\d{1,3}(,\d{3})+$/.test(text) ? Number(text.replaceAll(",", "")) : NaN; event.target.setCustomValidity(text && !Number.isSafeInteger(number) ? "Write the number of one task, such as 46" : ""); if (!event.target.reportValidity()) return; if (text) showAround(number); }})));
 export const groups = {
   id: "groups", room: 900,
   title: "Connected Task Groups",

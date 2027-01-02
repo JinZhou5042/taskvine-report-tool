@@ -299,6 +299,23 @@ def test_a_worker_that_lost_its_state(tmp_path):
     assert facts["sessions"]["left"].to_list() == [None] and bad(facts) == set()
 
 
+def test_an_attempt_at_a_worker_that_lost_its_state(tmp_path):
+    """The worker did not disconnect then, and its end much later says nothing about the attempt."""
+    log = Log()
+    w = log.join(1)
+    log.send(2, 1, w)
+    log.say(3, f"Losing the state of worker {w} on request", sub="notice")
+    told = len(log.lines)
+    log.say(3, f"task 1 lost worker {w}: 1 of 5 tries used", "Task 1 state change: RUNNING (2) to READY (1)")
+    log.send(4, 1, w)
+    log.leave(9, w, "lost")
+    log.say(9, "Task 1 state change: RUNNING (2) to READY (1)")
+    facts = read(log, tmp_path)
+    found = rows(facts, "attempts", "try", "result", "reason", "detail", "reason_line")
+    assert found[0] == (1, "failed", "worker lost its state", None, told)
+    assert found[1][:4] == (2, "failed", "worker lost", "lost")
+
+
 # The clock
 
 

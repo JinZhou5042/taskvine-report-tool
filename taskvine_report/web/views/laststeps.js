@@ -49,7 +49,7 @@ export const spec = {
     const [first] = rowsOf(steps.tables.tasks), [{unfinished, length}] = rowsOf(steps.tables.whole);
     if (!first) return "No task ended in this log.";
     const made = rowsOf(steps.tables.parts).filter(p => p.share >= 0.01).slice(0, 3).map((p, n) => `${percent(p.share)} ${n ? "" : `of ${isWhole() ? "the run" : "this time range"} passed `}${SPENT[p.what]}`);
-    const longest = first.seconds < LONG * length ? null : `The steps of task ${id(first.task)} are ${duration(first.seconds)} of it${first.failed ? `, with ${some(first.failed, "failed attempt")}` : ""}.`;
+    const longest = first.seconds < LONG * length ? null : `The steps of task ${id(first.task)} are ${duration(first.seconds)} of ${isWhole() ? "it" : "the whole run"}${first.failed ? `, with ${some(first.failed, "failed attempt")}` : ""}.`;
     return [made.length ? `${upper(list(made))}.` : null, longest, unfinished ? `The log has no end of ${some(unfinished, "task")}.` : null].filter(Boolean).join("  ");
   },
   parts: ({steps}) => rowsOf(steps.tables.parts).map(p => ({...step(p), mark: "bars", text: `${duration(p.seconds)}, ${percent(p.share, 1)}`})),

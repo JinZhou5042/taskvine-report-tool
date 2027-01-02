@@ -103,7 +103,7 @@ def endings():
         # It ended while it waited, since the program took it back
         (unsent, pl.lit("cancelled"), None, None),
         # Its last try was lost with a worker, and it got no other one
-        (reason == "worker lost", last, pl.lit("retries used up"), line),
+        (reason.is_in(["worker lost", "worker lost its state"]), last, pl.lit("retries used up"), line),
         # It ended as its last attempt did
         (pl.lit(True), last, reason, line),
     ]

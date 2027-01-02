@@ -45,8 +45,8 @@ def test_the_main_numbers_are_those_of_the_terminal(name):
     n = {r["name"]: r for r in compute(facts, "numbers").tables["main"].iter_rows(named=True)}
     line = lambda what: re.search(rf"^  {re.escape(what)}  +(.*)$", text, re.M)[1]
     assert line("attempts").startswith(
-        f"{formatting.count(n['attempts']['value'])}  {formatting.count(n['failed attempts']['part'])} without "
-        f"success, {formatting.percent(n['failed attempts']['value'], 1)}"
+        f"{formatting.count(n['attempts']['value'])}  {formatting.count(n['failed attempts']['part'])} failed, "
+        f"{formatting.percent(n['failed attempts']['value'], 1)}"
     )
     for state, said in (("success", "succeeded"), ("failed", "failed"), ("idle", "idle")):
         part = compute(facts, "core_states").tables["time"].row(by_predicate=pl.col("state") == state, named=True)

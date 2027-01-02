@@ -6,4 +6,4 @@ import os
 # next stage asks for as much
 os.environ.setdefault("_RJEM_MALLOC_CONF", "dirty_decay_ms:60000,muzzy_decay_ms:-1")
 
-__version__ = "2027.1.2"  # the only place with the version, pyproject.toml and the conda recipe read it here
+__version__ = "2027.1.4"  # the only place with the version, pyproject.toml and the conda recipe read it here

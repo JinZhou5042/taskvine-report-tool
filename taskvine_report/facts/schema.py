@@ -387,6 +387,7 @@ TABLES = {
 # Reasons of failed attempts and tasks, and what they mean
 REASONS = {
     "worker lost": "its worker had disconnected before the task ended",
+    "worker lost its state": "the program made the manager forget what its worker had, and the worker stayed connected",
     "forsaken": "the worker gave the task back without a result",
     "send failed": "the manager could not send the task to the worker",
     "output not fetched": "it finished, but its worker had disconnected before the manager had the result",
