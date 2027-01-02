@@ -10,13 +10,15 @@ import threading
 import time
 from collections import OrderedDict, deque
 
+from .. import lists
 from ..grammar import log_files
 from ..metrics import compute
-from ..store import LogError, common_folder, each_once, find_logs, open_log, peek, run_folder
-from . import tables
+from ..store import LogError, common_folder, each_once, find_logs, open_log, peek, peek_version, run_folder, signature
 
 MOST_OPEN = 3  # parsed logs that stay in memory
 LOOK_AGAIN = 10.0  # seconds until the folder is searched again
+FRESH = 5.0  # seconds that a reading is given to whoever asks, although the manager has written on since
+PATIENCE = 120.0  # seconds that it waits for the first one, since a browser lets a hidden page ask only once a minute
 # seconds that the first screen of a run has for itself.  A large run has its answers in a file, first_answers.py
 PAUSE = 0.3
 # What is made then, in this order, so that the next window and the other pages have it.  The metrics keep something
@@ -62,7 +64,7 @@ class Reading(Exception):
 
 
 class Changed(Exception):
-    """The log or the parser has changed since the page was opened."""
+    """The result that a page was opened with is not there any more, or the program has changed."""
 
 
 class Runs:
@@ -71,17 +73,21 @@ class Runs:
     A run is known by an id of plain letters, made of its name and a hash of its path, so that a name in any language
     works in a URL and in a header.  A log that was not parsed yet is parsed by one thread that is there from the start,
     so opening a run never needs a new thread, and a second request does not parse it again.
+
+    The manager of a log can still write to it.  Whoever asked for the run gets the log as it was when it was read, and
+    the next one who opens it later gets a newer reading.
     """
 
     def __init__(self, paths):
         self.paths = [os.path.abspath(path) for path in paths]
         self.root = common_folder(self.paths)
-        self.lock = threading.RLock()
+        self.lock, self.searching = threading.RLock(), threading.Lock()
         self.logs, self.looked = {}, 0.0  # id -> path of the log
         self.without = {}  # id -> path of a run that has no debug log
-        self.open = OrderedDict()  # path -> Parsed, the last one used at the end
+        self.open = OrderedDict()  # (path, version) -> Parsed, the last one used at the end
         self.jobs = {}  # path -> when it was asked for
-        self.errors = {}  # path -> LogError that the store does not keep
+        self.read_now = {}  # path -> (Parsed, until when it is given), of logs that were just read
+        self.errors = {}  # path -> (LogError, the files as they were, until when it is told)
         self.work = queue.SimpleQueue()  # paths of logs to read
         self.opened = deque(maxlen=MOST_OPEN)  # runs that were opened a moment ago
         self.worker = threading.Thread(target=self.parse, name="parser", daemon=True)
@@ -108,15 +114,15 @@ class Runs:
         return f"{word}-{hashlib.blake2b(path, digest_size=3).hexdigest()}"
 
     def look(self, again=False):
-        with self.lock:
-            if again or time.monotonic() - self.looked > LOOK_AGAIN or not self.logs:
-                without = []
-                self.logs = {
-                    self.short(log): log
-                    for log in each_once([log for path in self.paths for log in find_logs(path, without)])
-                }
+        """The logs at the paths.  A search can take seconds, and only those wait for it who need a new list."""
+        asked = time.monotonic()
+        with self.searching:
+            # A search that began after the question is an answer to it
+            if (again and self.looked < asked) or asked - self.looked > LOOK_AGAIN or not self.logs:
+                began, without = time.monotonic(), []
+                found = each_once([log for path in self.paths for log in find_logs(path, without)])
                 self.without = {self.short(run): run for run in without}
-                self.looked = time.monotonic()
+                self.logs, self.looked = {self.short(log): log for log in found}, began
             return self.logs
 
     def find(self, run):
@@ -125,7 +131,7 @@ class Runs:
         The second manager in a log has the id of the log with .2 at its end.
         """
         log, _, number = run.partition(".")
-        path = self.look().get(log) or self.look(again=True).get(log)
+        path = self.logs.get(log) or self.look(again=True).get(log)
         if path is None and log in self.without:
             raise LogError(NO_LOG)
         if path is None or (number and not number.isdigit()):
@@ -136,7 +142,7 @@ class Runs:
         """All runs for the menu.  Logs that were not parsed yet are in it, and so are those that cannot be parsed."""
         out = []
         for log, path in self.look().items():
-            known = self.errors.get(path) or peek(path)
+            known = self.error_of(path) or peek(path)
             if known is None or isinstance(known, LogError):
                 out.append(
                     {
@@ -165,9 +171,10 @@ class Runs:
         with self.lock:
             if path in self.jobs:
                 raise self.reading(path)
-            if error := self.errors.pop(path, None):
+            if error := self.error_of(path):
+                del self.errors[path]  # the next question tries it again
                 raise error
-            known = peek(path)
+            known = self.just_read(path) or peek(path)
             if isinstance(known, LogError):
                 raise known
             if known is None:
@@ -181,20 +188,36 @@ class Runs:
         return self.keep(path, known, number), self.checked(run, known, number)
 
     def version(self, run, version):
-        """The parsed log that a page was opened with.  Raises Changed when there is a newer one."""
+        """The parsed log that a page was opened with.  Raises Changed when it is not there any more."""
         path, number = self.find(run)
         with self.lock:
-            parsed = self.open.get(path)
-            if parsed is None or parsed.version != version:
-                parsed = peek(path)
-                if parsed is None or isinstance(parsed, LogError) or parsed.version != version:
-                    raise Changed()
+            parsed = self.open.get((path, version)) or peek_version(path, version)
+            if parsed is None:
+                raise Changed()
             return self.keep(path, parsed, number), self.checked(run, parsed, number)
+
+    def just_read(self, path):
+        """The reading that somebody waits for, also when the log has grown since, or None."""
+        now = time.monotonic()
+        self.read_now = {path: found for path, found in self.read_now.items() if now <= found[1]}
+        if path not in self.read_now:
+            return None
+        parsed, until = self.read_now[path]
+        self.read_now[path] = parsed, min(until, now + FRESH)
+        return parsed
+
+    def error_of(self, path):
+        """Why the log could not be read, as long as it is the same log or somebody waits for it."""
+        error, seen, until = self.errors.get(path, (None, None, 0))
+        return error if error and (time.monotonic() < until or seen == seen_files(path)) else None
 
     def forget(self, run):
         """The files of a parsed log are gone, because another process has parsed it again."""
         with self.lock:
-            self.open.pop(self.find(run)[0], None)
+            path, _ = self.find(run)
+            self.read_now.pop(path, None)
+            for key in [key for key in self.open if key[0] == path]:
+                del self.open[key]
 
     def checked(self, run, parsed, number):
         if not 0 <= number < len(parsed.runs):
@@ -204,13 +227,14 @@ class Runs:
     def keep(self, path, parsed, number):
         """The same object for the same result, so that its tables are read only once."""
         with self.lock:
-            old = self.open.pop(path, None)
-            if old is not None and old.version == parsed.version and old.meta["files"] == parsed.meta["files"]:
+            key = path, parsed.version
+            old = self.open.pop(key, None)
+            if old is not None:
                 old.files, parsed = parsed.files, old  # the log itself can be gone by now
             else:
                 self.opened.append((parsed, number))
                 self.work.put(None)  # wakes the thread
-            self.open[path] = parsed
+            self.open[key] = parsed
             while len(self.open) > MOST_OPEN:
                 self.open.popitem(last=False)
             return parsed
@@ -237,7 +261,7 @@ class Runs:
         facts = parsed.runs[number]
         metric = lambda name, params: lambda: compute(facts, name, **params)
         steps = [[metric(*((m, {}) if isinstance(m, str) else m)) for m in some] for some in (SOON, LATER)]
-        steps.insert(1, [functools.partial(tables.prepare_list, facts, name) for name in LISTS])
+        steps.insert(1, [functools.partial(lists.prepare_list, facts, name) for name in LISTS])
         for step in itertools.chain(*steps):
             if not self.work.empty() or not any(parsed is p for p in list(self.open.values())):
                 return
@@ -247,15 +271,28 @@ class Runs:
                 return
 
     def read(self, path):
+        seen = seen_files(path)
         try:
-            open_log(path)
+            parsed = open_log(path)
+            with self.lock:
+                self.just_read(path)  # lets go of those that nobody waits for any more
+                self.read_now[path] = parsed, time.monotonic() + PATIENCE
+            self.errors.pop(path, None)
         except LogError as error:
-            self.errors[path] = error
+            self.errors[path] = error, seen, time.monotonic() + FRESH
         except BaseException as error:  # also a panic of Polars.  The thread has to live on, and the page has to say it
-            self.errors[path] = LogError(f"The log could not be parsed, {type(error).__name__} {error}")
+            told = LogError(f"The log could not be parsed, {type(error).__name__} {error}")
+            self.errors[path] = told, seen, time.monotonic() + FRESH
         finally:
             with self.lock:
                 self.jobs.pop(path, None)
+
+
+def seen_files(path):
+    try:
+        return signature(log_files(path))
+    except OSError:
+        return None
 
 
 def size_of(path):

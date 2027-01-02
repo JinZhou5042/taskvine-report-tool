@@ -206,6 +206,8 @@ def worker(path, name):
 def file(path, name):
     """Its copies with their times, and its transfers between workers."""
     copies, there, transfers, moving, hosts = [], {}, [], {}, {}
+    # The workers that were asked for it, and those that were told to delete it before they answered
+    waits, deleted = set(), set()
     for t, n, text in lines(path):
         if text.startswith("vine: rx from ") and ": taskvine " in text:
             hosts[PLACE.search(text)[1]] = text.split("): taskvine ", 1)[1].split()[1]
@@ -215,15 +217,26 @@ def file(path, name):
             if words[:1] in (["puturl"], ["puturl_now"]):
                 moving[words[-1]] = {"asked": t, "line": n, "to": hosts[address[1]], "ended": None, "good": None}
                 transfers.append(moving[words[-1]])
+                waits.add(address[1])
             elif words[:1] == ["cache-update"]:
-                there[address[1]] = {"host": hosts[address[1]], "start": t, "line": n, "end": None}
-                copies.append(there[address[1]])
+                waits.discard(address[1])
+                if address[1] in deleted:
+                    deleted.discard(address[1])  # the answer to a request that no longer holds
+                else:
+                    there[address[1]] = {"host": hosts[address[1]], "start": t, "line": n, "end": None}
+                    copies.append(there[address[1]])
                 if words[-1] in moving:
                     moving.pop(words[-1]).update(ended=t, good=True)
-            elif words[:1] == ["cache-invalid"] and words[-1] in moving:
-                moving.pop(words[-1]).update(ended=t, good=False)
-            elif words[:1] == ["unlink"] and address[1] in there:
-                there.pop(address[1])["end"] = t
+            elif words[:1] == ["cache-invalid"]:
+                waits.discard(address[1])
+                deleted.discard(address[1])
+                if words[-1] in moving:
+                    moving.pop(words[-1]).update(ended=t, good=False)
+            elif words[:1] == ["unlink"]:
+                if address[1] in there:
+                    there.pop(address[1])["end"] = t
+                if address[1] in waits:
+                    deleted.add(address[1])
         elif text.startswith("vine: worker ") and text.endswith(" removed") and PLACE.search(text)[1] in there:
             there.pop(PLACE.search(text)[1])["end"] = t
     return {"copies": copies, "transfers": transfers}

@@ -682,3 +682,14 @@ def test_what_the_log_says_about_a_file_that_nobody_moves(tmp_path):
     assert "temp-rnd-b" in said["text"][0] and "temp-rnd-c" in said["text"][2]
     # The worker says why.  The reason of a failed transfer is its error already, and is no notice
     assert said["text"][1].endswith("invalidated temp-rnd-b with error: wrong")
+
+
+@pytest.mark.parametrize("last", ["cores 2.000", ": complete 0 0 "])
+def test_a_log_that_ends_between_two_lines_of_one_event_is_sound(tmp_path, last):
+    """A running manager has written the first line and not the next one, so nothing is missing."""
+    lines = (PUBLIC / "fork-lose-worker" / "vine-logs" / "debug").read_text().splitlines(keepends=True)
+    after = max(n for n, line in enumerate(lines) if last in line)
+    (tmp_path / "vine-logs").mkdir()
+    (tmp_path / "vine-logs" / "debug").write_text("".join(lines[: after + (last[0] == ":")]))
+    (facts,) = read_facts(tmp_path)
+    assert bad(facts) == set()

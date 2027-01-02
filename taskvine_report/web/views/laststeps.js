@@ -1,4 +1,4 @@
-// What the length of the run was made of, which is one chain of steps from the start to the end, on the time axis of the page.
+// Critical Path, which is one critical path from the start to the end, on the time axis of the page.
 
 import {rowsOf} from "../core/api.js";
 import {asking} from "../core/asking.js";
@@ -39,17 +39,17 @@ export function divided(steps, [a, b], [x0, x1], kindOf) {
 }
 
 // What the time of each kind of step passed with, for the sentence of the card
-const SPENT = {lost: "in attempts without success", cancelled: "in attempts with no result taken", running: "while a task was running", waiting: "while a task waited in the queue", sent: "before a task that was sent began",
+const SPENT = {lost: "in failed attempts", cancelled: "in attempts whose result was not retrieved", running: "while a task was running", waiting: "while a task waited in the queue", sent: "before a task that was sent began",
   retrieving: "while a finished task waited for the manager", "not submitted yet": "before the next task was submitted", "after the last task": "after the last end of a task that had been sent", "no task ended": "without the end of a task"};
 
 export const spec = {
-  id: "last-steps", title: "What the length of the run was made of", question: "Which step came before which one, from the last end of a task back to the start of the run?", whole: "Whole run, with the time range in the picture", ask: {steps: {metric: "last_steps"}},
+  id: "last-steps", title: "Critical Path", question: "Which step came before which one, from the last end of a task back to the start of the run?", whole: "Whole run, with the time range in the picture", ask: {steps: {metric: "last_steps"}},
   about: ["The steps are one chain from the start to the end of the run.  It goes back from the last end of a task that had been sent.  Tasks that ended in the queue are not in it.  Before an attempt stands the attempt of the same task before it.  Before a first attempt stands the attempt that made the input whose copy came last, and without such an input the task that ended last before this one was submitted.", "The order is that of the lines in the log.  No line names the chain, and it does not say that a step had to wait for the one before it."],
   tell: ({steps}) => {
     const [first] = rowsOf(steps.tables.tasks), [{unfinished, length}] = rowsOf(steps.tables.whole);
     if (!first) return "No task ended in this log.";
     const made = rowsOf(steps.tables.parts).filter(p => p.share >= 0.01).slice(0, 3).map((p, n) => `${percent(p.share)} ${n ? "" : `of ${isWhole() ? "the run" : "this time range"} passed `}${SPENT[p.what]}`);
-    const longest = first.seconds < LONG * length ? null : `The steps of task ${id(first.task)} are ${duration(first.seconds)} of it${first.failed ? `, with ${some(first.failed, "attempt")} without success` : ""}.`;
+    const longest = first.seconds < LONG * length ? null : `The steps of task ${id(first.task)} are ${duration(first.seconds)} of it${first.failed ? `, with ${some(first.failed, "failed attempt")}` : ""}.`;
     return [made.length ? `${upper(list(made))}.` : null, longest, unfinished ? `The log has no end of ${some(unfinished, "task")}.` : null].filter(Boolean).join("  ");
   },
   parts: ({steps}) => rowsOf(steps.tables.parts).map(p => ({...step(p), mark: "bars", text: `${duration(p.seconds)}, ${percent(p.share, 1)}`})),

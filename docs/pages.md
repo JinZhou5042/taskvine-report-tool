@@ -16,7 +16,7 @@ So these rules hold.
 
 * A page never adds, divides or rounds numbers to make a new one. When a number is missing, add a table or a column to the metric, write its meaning beside it, and run `python scripts/write_contract.py`. The sum of the shown lines, as in a pile, the share that `percent` writes, and the length between two times of one attempt that both stand on the page are fine.
 * Everything comes from the debug log. No page reads another file.
-* Attempts of recovery tasks are never added to those of the workflow without a word. The main number is the one of the workflow, as in the terminal, and recovery has its own line. `bothKinds` in `web/views/parts.js` asks for the two.
+* Attempts of recovery tasks are never added to those of the workflow without a word. The main number is the one of the workflow, as in the terminal, and recovery has its own line. `attempts-ended` in `charts.json` asks for the two.
 * The buckets come from the length of the window. The width of the browser never changes a number.
 * A value that the log does not say is null and is written as unknown. It is never 0.
 * Text from a log goes through `h` and `s` of `web/core/dom.js`, which only make text. A test looks for `innerHTML` and the like.
@@ -24,38 +24,54 @@ So these rules hold.
 
 ## A chart over time
 
-Write an object in a file of `web/views` and give it to `timeCard`. `views/overview.js` and `views/tasks.js` are the two examples.
+Its words, its questions and its lines stand in `taskvine_report/charts.json`, which the page and the figure for papers
+both read, so each of them is written once.
+
+```json
+"attempts-over-time": {
+  "title": "Attempts over Time",
+  "question": "How many attempts were at the workers?",
+  "ask": {"load": {"metric": "load"}},
+  "rows": {
+    "running": {
+      "label": "Attempts at the workers",
+      "nothing": "no attempt was running",
+      "lines": [
+        {"ask": "load", "mark": "stack", "series": ["runs and succeeds", "runs and fails"], "number": "mean"},
+        {"ask": "load", "mark": "line", "series": ["connected cores"], "dash": true, "number": "mean"}
+      ]
+    }
+  }
+}
+```
+
+The key is the id, which is part of the address, so it stays the same. `ask` has the metrics, each with a short name, its
+`params` and its `where`. A row says with `per_bucket` that it counts events in each bucket, and with `unit` that its values
+are `bytes`, `bytes/s`, a `share` or `seconds`. `number` is what stands in the legend, `total`, `mean`, `high` or `share`,
+and `before` are words in front of it. `others` in the place of `series` means all series of the answer but these.
+
+The page adds what only it has, which is the sentence, the heights and what an answer decides. `views/overview.js` and
+`views/tasks.js` are the two examples.
 
 ```js
 export const load = {
-  id: "attempts-over-time",             // part of the address, so it stays the same
-  title: "Attempts over time",
-  question: "How many attempts were at the workers?",      // what a reader learns from it, as a question
-  ask: {                                // the metrics, each with a short name
-    load: {metric: "load"},
-    ended: {metric: "attempts_ended", params: {by: "result"}, where: {kind: ["workflow"]}},
-  },
-  tell: ({ended}) => "one sentence with the main numbers",      // can be left out
-  rows: [{                              // plots below each other with the same time axis
-    id: "running", label: "Attempts at the workers", height: 240, nothing: "no attempt was running",
-    perBucket: false,                   // true writes the length of a bucket behind the label, for counts
-    lines: [                            // or a function of the answers that gives this list
-      {ask: "load", series: "runs and fails", mark: "stack", number: ({load}) => "the number in the legend"},
-      {ask: "load", series: "connected cores", mark: "line", dash: true},
-    ],
-  }],
+  ...chart("attempts-over-time", {ended: {metric: "attempts_ended"}}),      // what only the page asks for
+  tell: ({ended}) => "one sentence with the main numbers",                  // can be left out
+  rows: [row("attempts-over-time", "running", 240)],                        // or a function of the answers that gives this list
 };
 ```
+
+`row` takes `number` for a number that no word of `charts.json` gives, and `lines` for lines that the answers decide.
 
 `series` is a word in the column `series` of the table `main`. A line has these marks.
 
 | mark | for | extras |
 |---|---|---|
 | `stack` | parts of a whole that change over time, on top of each other | |
-| `bars` | events in each bucket | `side: -1` lets them grow down, which is for failures and losses, and a word that is `hatched` in `style.json` has stripes |
-| `line` | one level | `dash: true` for a limit, `band: true` also for the lowest and the highest value in each step |
-| `range` | the lowest and the highest value of the sum of a stack in each step | `range()` in `views/parts.js` makes it |
-| `words` | the same two values without drawing them | `words()` in `views/parts.js` makes it |
+| `bars` | events in each bucket | `below` lets them grow down, which is for failures and losses, and a word that is `hatched` in `style.json` has stripes |
+| `line` | one level | `dash` for a limit, `band` also for the lowest and the highest value in each step |
+| `range` | the lowest and the highest value of the sum of a stack in each step | |
+| `words` | the same two values without drawing them | |
 
 An area shows the mean of each step, and a mean hides what happens within it. So a stack of levels also says the lowest and
 the highest value. In transfers under way a line with the mark `range` draws them as a veil above the mean, one shape over the
@@ -67,7 +83,8 @@ When one single step of bars is at least 2.5 times as high as the second highest
 one. The bar is then cut, with a gap across it and its number beside it. A step that is shorter than the others, which is
 mostly the last one, is paler, and the tooltip says how long it is. `marks/timeplot.js` does both.
 
-`optional: true` leaves a line out when it is 0 everywhere, for things that most runs do not have. `fallback` is the
+`optional` leaves a line out when it is 0 everywhere, for things that most runs do not have. Like `dash` and `below` it
+is true for all series of an entry, or a list of some of them. `fallback` is the
 colour of a word that `style.json` does not know. `word` is the entry in `style.json` when it is not the series itself, for
 two lines that have the same series from two answers.
 
@@ -86,15 +103,14 @@ Write an object and give it to `dataCard`. `views/tasks.js` has eight of them.
 
 ```js
 export const waits = {
-  id: "waits", title: "Waiting tasks and idle cores", question: "What was the state of the run while tasks waited?",
+  ...chart("waits"),                                               // from charts.json, since a paper has it too
   about: ["one more sentence for the explanation"],                // for what no line of the log says
-  ask: {waits: {metric: "wait_states"}},        // params can be a function, and again names the state after which it is asked again
   tell: ({waits}) => "one sentence",
   draw: ({waits}, {run, width}) => "an element or a list of them",
 };
 ```
 
-This is a whole card with nothing but a table, for the metric that `docs/develop.md` makes. It goes into `views/workers.js`.
+This is a whole card with nothing but a table, which no paper has, so its words stand in the card. It is for the metric that `docs/develop.md` makes. It goes into `views/workers.js`.
 
 ```js
 export const temperatures = {
@@ -138,8 +154,8 @@ The button Export gives the figure that `vine_report --export` makes. A card and
 one question, and the id is what a person types after `vine_report --debug-logs RUN --export -f`. So give a new card a short id that says what it
 shows, such as `host-use`. The button is there when `FIGURES` in `figures/charts.py` has an entry with the id of the card.
 
-1. Add a `Figure` with the same id, title and question, metrics of the card in `ask`, and the same rows with the same series, marks and numbers. `rows` can be a function of the answers, as on the page, and then `lines` names the rows that there can be. A chart without a time axis names a function of `figures/draw.py` in `draw`, and the table for the csv file in `data`.
-2. Give the small choices of the card in `choices`, each with the name that it has in the address, and give the card the same `choices` as objects of value and title. The first value is the one that is chosen at the start. `vine_report --debug-logs RUN --export -f host-use:lost:name` takes them in this order.
+1. Put its words and its questions into `charts.json` and add a `figure` with its id, and a `row` with a height for each of its rows. `rows` can be a function of the answers, as on the page, and then `row_ids` names the rows that there can be. A chart without a time axis names a function of `figures/draw.py` in `draw`, and the table for the csv file in `data`.
+2. Give the small choices of the card in `choices`, each with the name that it has in the address, as objects of value and title in `charts.json`. The first value is the one that is chosen at the start. `vine_report --debug-logs RUN --export -f host-use:lost:name` takes them in this order.
 3. Take names and colours from `style.json`. When two colours of one plot are nearly the same in a grey print, give one of them a texture in `print` there. The red of failures is a bit darker in print, for the same reason.
 4. Name in `replaces` the chart of the old export, if there was one. The button, the command, its list and the tests find the rest by themselves. `tests/test_figures.py` compares ids, titles, questions, choices, words, colours and numbers of all cards with those of the figures. A card that has no figure stands in `NO_FIGURE` there.
 5. Look at it with `vine_report --debug-logs RUN --export -f ID -w one -t png` and with `-w two`, on a run that went well and on one that did not.
@@ -188,11 +204,11 @@ that calls `change({where: ...})`.
 `core/open.js` makes them. They are for every place that names a task, a worker, a machine or a file, on every page.
 
 * `link(kind, number, text)` gives a link that opens a `task`, a `worker` or a `file` by its number in the tables, or a `moment` in seconds. Without a text it writes the number, and without a number it gives the text alone. `fileLink(file, name)` cuts a long name. A machine has no number, so `machineLink(host, text)` takes its name.
-* `rows(list, where, text, window)` gives a link to the rows of a list in Lists, for example `rows("transfers", {result: ["failed"]}, "5,666 failed")`. `list` is a name in `LISTS` of `server/tables.py` and `where` names its columns, where `{from, to}` in the place of the values takes a range of numbers. A list can also be sorted by the lengths in `LENGTHS`, and `found_rows` there says what a number in the search means in each list. A link has to open exactly the rows that its number counts, and a browser test clicks all of them to see that. A number that counts what ended in the window gives `ended`, since the list has what touches the window without it.
+* `rows(list, where, text, window)` gives a link to the rows of a list in Log Records, for example `rows("transfers", {result: ["failed"]}, "5,666 failed")`. `list` is a name in `LISTS` of `lists.py` and `where` names its columns, where `{from, to}` in the place of the values takes a range of numbers. A list can also be sorted by the lengths in `LENGTHS`, and `found_rows` there says what a number in the search means in each list. A link has to open exactly the rows that its number counts, and a browser test clicks all of them to see that. A number that counts what ended in the window gives `ended`, since the list has what touches the window without it.
 * A link that shows the whole run says so while a time range is chosen, and `core/open.js` adds these words.
 * `cardLink` gives a link to one view of a page. The rules in `insights/rules.py` name the `card` that answers a problem, and the text of the fact has a link to it.
 * `rich(text, hosts, told)` of `core/terms.js` makes links of the tasks and machines in a sentence, and gives the words of TaskVine their meaning at the pointer. A new word that a reader may not know gets a line in `TERMS`, and the help of each card that uses it explains it by itself.
-* `leads` of a chart is a list of `[list, where, text]`, and the card ends with a sentence that opens these rows, for example `[["attempts", {result: ["failed"]}, "attempts without success"]]`. Give it to every card that counts failures, workers that left, or errors, so that each of them leads to its lines.
+* `leads` of a chart is a list of `[list, where, text]`, and the card ends with a sentence that opens these rows, for example `[["attempts", {result: ["failed"]}, "failed attempts"]]`. Give it to every card that counts failures, workers that left, or errors, so that each of them leads to its lines.
 * `pageLink(name, text, window)` gives a link to another page, or nothing when there is no page of this name yet.
 * `inLog(run, places, signal, text)` of `core/evidence.js` gives a button that opens the lines of the debug log right below it. `places` is a list of `{label, line}`, and a line that is not known is left out. Every row that stands for an event in the log ends with it, under the head `LOG` of `views/words.js`.
 * `to(patch, {card, ...attributes}, text)` is what all of them are made of, a real link with the address that the page has after the change. So a new tab and the middle button work, and only a plain click stays in the page. Nothing that changes the page or opens a thing is a button.
@@ -209,28 +225,28 @@ a session is not the number of a worker. Lists have the column `worker` beside `
 * Escape closes what lies on top. Whoever uses it calls `preventDefault`, and then the panel stays open.
 * What the mouse and the keys do stands in `core/gestures.js`, which is the list behind the small button at the top. A new gesture gets a line there. `gestures()` gives the button, and it can stand in any bar.
 * A press beside something that is open only closes it, and `core/clicks.js` keeps this click from the plot below.
-* When the server does not answer, `whenBack` of `core/trouble.js` asks every 3 seconds, and then the cards, the axis, the facts, Compare and the list of runs ask again by themselves.
+* When the server does not answer, `whenBack` of `core/trouble.js` asks every 3 seconds, and then the cards, the axis, the facts, Compare Runs and the list of runs ask again by themselves.
 * `core/clicks.js` has what a click does on every page. The second half of a double click on a link or a fact does nothing, a row whose first cell is a link opens it from everywhere, and a dotted word tells its meaning. It also makes a legend, a choice and a row of a table one stop for Tab, with arrows inside. A new group of that kind gets its place in `GROUPS`.
 * `core/misfits.js` says what the address asks for and the run does not have. A new name in the state that can be out of place gets its sentence there.
 
 Numbers of tasks, workers, files and lines that are a name go through `id` of `core/format.js`, which writes them without
 separators, so that a reader can search for them in the log. Counts go through `count`.
 
-`marks/small.js` draws the few small plots beside the page and in Compare. `views/words.js` has the words for how an attempt
+`marks/small.js` draws the few small plots beside the page and in Compare Runs. `views/words.js` has the words for how an attempt
 ended and why a worker left, with their colours, so that all lists say the same.
 
-## Run, Lists and Compare
+## Overview, Log Records and Compare Runs
 
-* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all facts with everything that the log has about them, all main numbers as a table, and the other checks, which are those that found nothing. Beside the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
-* Time of the manager is there only for a run with a performance log beside its debug log, which `performance` in the answer of the run says. Its parts are shares of the real time and never scaled to fill it, so what no counter has is its own part, not recorded. Where a counter has more than fits between two rows, the first of them was written in the middle of a part, and `metrics/performance.py` joins it with the next.
+* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the critical path, all facts with everything that the log has about them, all main numbers as a table, and the other checks, which are those that found nothing. Beside the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
+* Manager Time is there only for a run with a performance log beside its debug log, which `performance` in the answer of the run says. Its parts are shares of the real time and never scaled to fill it, so what no counter has is its own part, not recorded. Where a counter has more than fits between two rows, the first of them was written in the middle of a part, and `metrics/performance.py` joins it with the next.
 * A fact is a title that is itself a statement, its share of the core time or of its own kind, and one sentence with at most three numbers. Below it stand the `details`, the lines of the log and the links, one of them to the chart that it belongs to. It never says why something happened, what to do, or what would have been. A test reads the texts of all rules and fails on words of guessing.
 * A word for a state, a reason or a time agrees with the code of TaskVine that writes the line. It has one place, which is `style.json` for names, `core/terms.js` for meanings, and `core/names.js` for values of tables. What is worked out and stands in no line of the log says so in `about` of its card.
 * A card with numbers of the whole run gives `whole: true` in `ask`, so that it does not follow the window and is not asked again. While a window is chosen the card says that it is about the whole run. A card of which only a part follows the window has its own sentence in `whole`.
 * `here(result)` of `core/window.js` ends a sentence such as No transfer ended. It names the filter too, unless the metric does not follow it. Without this the sentence would be read as one about all machines.
 * `core/export.js` keeps the files that are being made for each card, so they are still in its list after a look at another page.
-* Lists shows the lists in `LISTS` of `views/explorer.js`, each with its columns, the columns to choose from, and the lines of the log of a row. The server sorts and searches, and it keeps the last orders of a run, so the next rows, which come while the reader scrolls, cost almost nothing. Names of other tables are only joined to the rows that are shown, since a run can have 45 million transfers. A list that is new needs an entry in `LISTS` of `server/tables.py` too. The search finds a value by the word of the page too, which `WORDS` there and in `core/names.js` take from `style.json`. When the next rows do not come, the list keeps those that it has and goes on below them. Its place is kept for the way back and for a reload, and another order or choice begins at the top.
+* Log Records shows the lists in `LISTS` of `views/explorer.js`, each with its columns, the columns to choose from, and the lines of the log of a row. The server sorts and searches, and it keeps the last orders of a run, so the next rows, which come while the reader scrolls, cost almost nothing. Names of other tables are only joined to the rows that are shown, since a run can have 45 million transfers. A list that is new needs an entry in `LISTS` of `lists.py` too. The search finds a value by the word of the page too, which `WORDS` there and in `core/names.js` take from `style.json`. When the next rows do not come, the list keeps those that it has and goes on below them. Its place is kept for the way back and for a reload, and another order or choice begins at the top.
 * A column of a list is one entry in `columns`, for the table `sessions` for example `num("Hottest", "hottest", v => v === null ? "" : level(v))`. `num(title, column, cell)` is for numbers, and without `cell` it writes a count. `word(title, column, most)` is for texts and cuts them after `most` letters. The server sends all columns of the table already. A cell that shows more columns than its own needs an entry in `BESIDE`, so that the list says only what really is the same in every row.
-* Compare asks `/api/v2/compare`, and `compare.py` does all of the arithmetic. It compares shares and rates and not totals, so that runs of very different size can stand side by side, and the largest differences come first. The menu lists the other runs, and while none is chosen the page has them with their pictures. Both runs are drawn on one scale of time, and what is equal in both goes into one sentence.
+* Compare Runs asks `/api/v2/compare`, and `compare.py` does all of the arithmetic. It compares shares and rates and not totals, so that runs of very different size can stand side by side, and the largest differences come first. The menu lists the other runs, and while none is chosen the page has them with their pictures. Both runs are drawn on one scale of time, and what is equal in both goes into one sentence.
 * The list of runs is `views/runs.js`. Each ready run has its `picture`, the cores in each state in percent of the most connected cores, which `parse.py` works out once and `marks/picture.js` draws. While the list is on the screen the page has logs below 100 MB read one after the other, and a larger one waits for a click.
 * The details of a task, a worker, a machine and a file come from `server/details.py`, and the state of a moment from the metric `moment`. Both send how many rows there are in all when they send only the first ones.
 
@@ -238,7 +254,7 @@ ended and why a worker left, with their colours, so that all lists say the same.
 
 `core/strip.js` puts it together. It stands on every page that follows the window and always shows the whole run, so it asks its questions once, and again only for another filter. A double click on it makes half of the time fill the charts, as on a chart.
 
-* `marks/lanes.js` draws the lanes, which are listed in `LANES`. The first has the cores in each state, in the colours of Task Execution Details, so its area is the bill of the run over time. Below it are the tasks that waited in the queue, the attempts without success (Failed attempts) and the unplanned ends of connections (Dropped workers). Each lane has a scale of its own, and the smallest mark of an event has 3 pixels. Unplanned are the groups `lost`, `closed`, `stopped` and `unknown` of `ends` in `style.json`, and the tooltip has the number of each group.
+* `marks/lanes.js` draws the lanes, which are listed in `LANES`. The first has the cores in each state, in the colours of Task Execution Details, so its area is the bill of the run over time. Below it are the tasks that waited in the queue, the failed attempts (Failed attempts) and the unplanned ends of connections (Disconnects). Each lane has a scale of its own, and the smallest mark of an event has 3 pixels. Unplanned are the groups `lost`, `closed`, `stopped` and `unknown` of `ends` in `style.json`, and the tooltip has the number of each group.
 * The tooltip says when the connections cannot follow the filter. The attempts are those of the workflow, unless the filter names a kind.
 * `marks/engine.js` has the one worker of a run that holds the attempts and paints.
 * `core/grips.js` is the frame with its two handles, for the mouse, a finger and the keys. `movement` and `step` of `core/window.js` make one step for the back button out of many small changes.
@@ -256,7 +272,7 @@ and paints, and `marks/timeline.js` has the steps as functions without a documen
 * Every pixel stands for the same core time. A pixel column of a row is divided among the states by the core time that they have there, and what does not come out even goes along to the next column. So the coloured area is the core time, and neither the order of the attempts nor a smallest width decides what is seen.
 * A row is a core as long as each core has 3 pixels. Else it is a worker, else a machine, else several of them. The text above the picture says what it is.
 * `rows` in the state is the order. In `compact` a new worker takes the first free row, so the shape on the right side is the number of connected cores. In the two others a row stays with its worker or its machine.
-* The choice `timeline.colours` colours attempts without success by their reason, and its legend counts them. The picture is as high as the screen below the axis.
+* The choice `timeline.colours` colours failed attempts by their reason, and its legend counts them. The picture is as high as the screen below the axis.
 * A bar ends when its cores were free. The words at the pointer and the opened attempt say the end that is in the log, which can be a moment later.
 * `attempt` in the state is the attempt that is open below the picture, with its lines in the debug log.
 
@@ -268,16 +284,16 @@ The menu in the margin at the right lists the views, which stand below each othe
 
 | page | views, from the top to the bottom |
 |---|---|
-| Run | Task Execution Details, cores, attempts and workers, what the length of the run was made of, what stands out, all numbers, other checks |
-| Tasks | how attempts ended, waiting tasks and idle cores, categories, durations, every attempt in order, retries, progress, attempts over time, recovery and libraries, files between kinds of tasks, tasks that need each other, groups of tasks that share files |
-| Workers | the machines, the machines over time, running attempts and attempts waiting for the manager by worker, workers connected and left, how long they stayed, those that were lost, idle cores, resources and disks |
-| Data | where the data went, data over time, files that cost the most, transfers between machines, transfers to and from each worker, caches, the cache of each worker, copies and lost files, sizes and speeds, every file in order, the manager |
-| Lists | one view for each list |
-| Compare | one view for each other run |
+| Overview | Task Execution Details, Cores, Attempts and Workers over Time, Critical Path, Key Findings, Run Statistics, Rules and Log Checks, and with a performance log Manager Time |
+| Tasks | Attempt Outcomes, Queued Tasks and Idle Cores, Task Categories, Task Time Distributions, Execution Time by Submission Order, Attempts per Task, Workflow Progress, Attempts over Time, Recovery Tasks and Libraries, File Dependencies between Categories, Task Dependencies, Connected Task Groups |
+| Workers | Machines, Machine Usage over Time, Running Attempts and Attempts Waiting Retrieval by Worker, Worker Arrivals and Departures, Worker Lifetimes, Worker Reconnections, Workers Lost Together, Idle Cores, Worker Resources, Worker Disk Usage |
+| Files | Transfer Volume by Route, Transfer Rate over Time, Most Transferred Files, Transfers by Machine Pair, Transfers by Machine, Incoming and Outgoing Transfers by Worker, Cache Usage over Time and by Worker, Temporary File Replicas, Lost Files, File Size and Speed Distributions, File Sizes and Lifetimes by Creation Order, Manager Transfers and Worker Response Times |
+| Log Records | one view for each list |
+| Compare Runs | one view for each other run |
 
 ## The bill
 
-The area of Task Execution Details is core time. Pressed together it is one column, and `views/bill.js` draws that column beside the picture on Run, as high as the picture. Each part has its share, its name and its core time, and below it the facts that cost this kind of core time, by `PART_OF`. Facts about something else stand below, under Besides the core time. The numbers are those of the metric `core_states` and follow the time range and the filter. The facts are about the whole run, and a line says so while a part is chosen.
+The area of Task Execution Details is core time. Pressed together it is one column, and `views/bill.js` draws that column beside the picture on Overview, as high as the picture. Each part has its share, its name and its core time, and below it the facts that cost this kind of core time, by `PART_OF`. Facts about something else stand below, under Besides the core time. The numbers are those of the metric `core_states` and follow the time range and the filter. The facts are about the whole run, and a line says so while a part is chosen.
 
 A click on a part shows only this part in the picture, and a second click all of them, as in every legend (`core/legend.js`). With Ctrl, Cmd or Shift a click takes one away or brings it back.
 
@@ -293,14 +309,14 @@ What a page shows is in the state of `core/state.js`, which is the address. Read
 
 ## Words
 
-One thing has one name on all pages, in the figures, in Compare and in the summary in the terminal. Values of a table get
+One thing has one name on all pages, in the figures, in Compare Runs and in the summary in the terminal. Values of a table get
 their name from `style.json`, and `test_one_thing_has_one_name` in `tests/test_texts.py` looks for the old words.
 
 | thing | its names |
 |---|---|
-| how an attempt ended | succeeded, without success, no result taken, not finished |
-| how a task ended | succeeded, failed, no result taken, not finished |
-| no result taken | the manager never took a result, for example when the workflow cancelled the task |
+| how an attempt ended | succeeded, failed, result not retrieved, not finished |
+| how a task ended | succeeded, failed, result not retrieved, not finished |
+| result not retrieved | the manager never took a result, for example when the workflow cancelled the task |
 | worker | a process on a machine, which can connect more than once |
 | connection | from the moment when a worker connected until it was gone |
 | lost | a connection that broke, or a file that no worker has any more, and never core time or an attempt |
@@ -309,10 +325,19 @@ their name from `style.json`, and `test_one_thing_has_one_name` in `tests/test_t
 | machine | the name that a worker gave, and one machine can have several names |
 | address | where the log compares two workers by address, which the texts say with this word and never with machine |
 | time range | the time that the reader chose, and a step is one of its equal parts in a chart |
-| copy that no task asked for | a copy that the manager ordered to have more of them |
+| replication copy | a copy that the manager ordered to have more of them |
+| dispatched, not started | the manager sent the attempt, and the worker has not begun it |
+| waiting retrieval | the attempt ended, and the manager has not taken its result yet, as in `WAITING_RETRIEVAL` of TaskVine |
+| forsaken by the worker | the worker gave the task back before it ran, as in `FORSAKEN` of TaskVine |
+| worker disconnected | the connection ended before the attempt did |
+| nonzero exit code | the command ended with a status that is not 0 |
+| replication, task inputs | why a file was moved, for more copies of it or because a task at that worker needs it |
+| critical path | the steps from the last task that ended back to the start, where each one began when the one before it ended |
+
+The title of a card is a noun phrase in title case that is clear without the page around it, such as Transfer Volume by Route and never Data. The names of TaskVine come first.
 
 `here()` of `core/window.js` writes `in this run` or `in this time range`. `howEnded` of `views/words.js` says how attempts
-ended, and `unplanned` how connections did. `IDLE` of `views/parts.js` is the name of the split of the idle cores.
+ended, and `unplanned` how connections did. The label of `idle` in `charts.json` is the name of the split of the idle cores.
 
 One thing also has one number. `tests/test_agree.py` asks all metrics and lists that show the same thing, for random time
 ranges and filters. A new card with a number that stands on another card gets a line there, and a number that counts
@@ -322,8 +347,8 @@ run, which `inside` and `open_connections` of `metrics/core.py` decide.
 ## Look
 
 * The page is white, the menu is a quiet grey, and cards have no frame. Only data has a colour.
-* Blue is work that succeeded, red is work that was lost, amber waits for the manager and for nothing else, purple is recovery, green moves data, mauve is an attempt with no result taken, grey is idle, and a dashed dark line is a limit. The same meaning has the same colour on every page and in every figure.
-* The blue is steelblue, `#4682b4`, and `opacity` in `style.json` says how much of it there is. `colours.py` mixes it with the card once, and the pages, the painted timeline and the figures all take the mixed colour. Nothing else is see-through, so no line of a grid shines through a mark. It means success, so cores that are merely in use, as in the first lane and in Machines over time, have `neutral`.
+* Blue is work that succeeded, red is work that was lost, amber waits for the manager and for nothing else, purple is recovery, green moves data, mauve is an attempt whose result was not retrieved, grey is idle, and a dashed dark line is a limit. The same meaning has the same colour on every page and in every figure.
+* The blue is steelblue, `#4682b4`, and `opacity` in `style.json` says how much of it there is. `colours.py` mixes it with the card once, and the pages, the painted timeline and the figures all take the mixed colour. Nothing else is see-through, so no line of a grid shines through a mark. It means success, so cores that are merely in use, as in the first lane and in Machine Usage over Time, have `neutral`.
 * Dark mode has steps of its own with the same hue. They are chosen and not computed, so that the failures carry as much weight as on a light card.
 * Words on a mark take the colour `on-` and its name, such as `on-success`, which is white or nearly black, whichever is easier to read.
 * What hurts a run has a strong colour and what does no harm is grey. There are three colours for losses, and more could not be told apart. So one plot has either attempts or workers, never both, and a word has the same colour on every page. For workers `failed` is lost, `failed-2` is closed after failed transfers, and `failed-3` is no heartbeat. A worker that asks to leave or is told to disconnect is `harmless`. Attempts by their reason have `failed` for a worker that was gone, and `reason-start`, `reason-fetch` and `reason-exit` for given back, result not fetched and a status other than 0.

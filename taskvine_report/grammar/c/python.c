@@ -215,12 +215,18 @@ static int fail_with(int error, const char *path)
 	return 0;
 }
 
-static int open_files(Scan *s, File *file, PyObject *paths)
+static int open_files(Scan *s, File *file, PyObject *paths, PyObject *sizes)
 {
+	if (PyList_GET_SIZE(sizes) != PyList_GET_SIZE(paths)) {
+		PyErr_SetString(PyExc_ValueError, "each file needs a size");
+		return 0;
+	}
 	for (int i = 0; i < (int)PyList_GET_SIZE(paths); i++) {
 		if (!(file[i].path = PyUnicode_AsUTF8(PyList_GET_ITEM(paths, i)))) return 0;
+		int64_t size = PyLong_AsLongLong(PyList_GET_ITEM(sizes, i));
+		if (PyErr_Occurred()) return 0;
 		Py_BEGIN_ALLOW_THREADS
-		open_file(s, &file[i]);
+		open_file(s, &file[i], size);
 		Py_END_ALLOW_THREADS
 		if (s->failed) return fail_with(s->failed, file[i].path);
 	}
@@ -239,11 +245,11 @@ static int read_files(Work *w, int files, int64_t part_size)
 
 static PyObject *scan(PyObject *self, PyObject *args)
 {
-	PyObject *paths, *rules, *columns, *witnesses, *result = NULL;
+	PyObject *paths, *sizes, *rules, *columns, *witnesses, *result = NULL;
 	Work w = {.threads = 1};
 	long long text_limit, raw_limit, message_limit, index_step, part_size = PART_SIZE;
-	if (!PyArg_ParseTuple(args, "O!O!O!i(LLLL)O!|iL", &PyList_Type, &paths, &PyList_Type, &rules, &PyList_Type, &columns,
-			&w.store, &text_limit, &raw_limit, &message_limit, &index_step, &PyTuple_Type, &witnesses,
+	if (!PyArg_ParseTuple(args, "O!O!O!O!i(LLLL)O!|iL", &PyList_Type, &paths, &PyList_Type, &sizes, &PyList_Type, &rules,
+			&PyList_Type, &columns, &w.store, &text_limit, &raw_limit, &message_limit, &index_step, &PyTuple_Type, &witnesses,
 			&w.threads, &part_size)) return NULL;
 	if (w.threads > MAX_THREADS) w.threads = MAX_THREADS;
 	if (part_size < 1) part_size = 1;
@@ -255,7 +261,7 @@ static PyObject *scan(PyObject *self, PyObject *args)
 	s->raw_limit = raw_limit;
 	s->message_limit = message_limit;
 	s->index_step = index_step;
-	if (read_witnesses(s, witnesses) && read_rules(s, rules, columns) && open_files(s, w.file, paths)
+	if (read_witnesses(s, witnesses) && read_rules(s, rules, columns) && open_files(s, w.file, paths, sizes)
 			&& read_files(&w, files, part_size))
 		result = result_of(s, w.file, files);
 done:

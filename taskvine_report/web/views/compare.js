@@ -28,7 +28,7 @@ function numberTable(found, title, rows, runs) {
 function ends(found, runs) {
   const by = Object.fromEntries([...found.size, ...found.rows].map(r => [r.name, r])), part = name => side => { const {value: share, part, whole} = by[name][side]; return share === null ? "unknown" : `${count(part)} of ${count(whole)}${part && part < whole ? `, ${percent(part, whole)}` : ""}`; };
   const lines = [["Length", side => duration(by.length[side].value)], ["Tasks that succeeded for each second", side => value({...by["tasks for each second"], ...by["tasks for each second"][side]})],
-    ["Tasks that succeeded", part("succeeded")], ["Tasks that failed", part("failed tasks")], ["Attempts without success", part("failed attempts")], ["Connections to workers that were lost", part("lost connections")]];
+    ["Tasks that succeeded", part("succeeded")], ["Tasks that failed", part("failed tasks")], ["Failed attempts", part("failed attempts")], ["Connections to workers that were lost", part("lost connections")]];
   return h("table", {class: "ends"}, h("thead", {}, h("tr", {}, h("td", {}), runs.map(name => h("th", {scope: "col"}, name)))), h("tbody", {}, lines.map(([name, cell]) => h("tr", {}, h("th", {scope: "row"}, name), ["a", "b"].map(side => h("td", {}, cell(side)))))));
 }
 
@@ -80,7 +80,7 @@ export function compare(run) {
     put(told, found.same ? h("p", {class: "headline"}, found.sentence) : ends(found, name));
     put(body, doubt.length ? h("div", {class: "notes doubts"}, doubt) : null,
       card("compare-cores", "How the cores were used", plots),
-      card("compare-problems", "What stands out", facts.length ? grid({whole: true, rows: facts, columns: [{name: "What the rule looks for", left: true, long: true, cell: p => [h("b", {}, p.title), ["a", "b"].map((side, n) => p[side] ? [h("br", {}), h("span", {class: "quiet"}, `${name[n]}, ${p[side].title.replace(/^./, c => c.toLowerCase())}`)] : null)]}, {name: name[0], left: true, cell: p => cost(p, "a")}, {name: name[1], left: true, cell: p => cost(p, "b")}]}) : h("p", {class: "told"}, "No rule found anything in either of them."), silent.map(text => h("p", {class: "quiet"}, text))),
+      card("compare-problems", "Key Findings", facts.length ? grid({whole: true, rows: facts, columns: [{name: "What the rule looks for", left: true, long: true, cell: p => [h("b", {}, p.title), ["a", "b"].map((side, n) => p[side] ? [h("br", {}), h("span", {class: "quiet"}, `${name[n]}, ${p[side].title.replace(/^./, c => c.toLowerCase())}`)] : null)]}, {name: name[0], left: true, cell: p => cost(p, "a")}, {name: name[1], left: true, cell: p => cost(p, "b")}]}) : h("p", {class: "told"}, "No rule found anything in either of them."), silent.map(text => h("p", {class: "quiet"}, text))),
       card("compare-numbers", "What differs", known.length ? numberTable(found, null, known, name) : null, equal.length ? h("p", {class: "quiet"}, `The same in both runs are ${list(equal.map(r => named("numbers", r.name).label), equal.length)}.`) : null, missing.length ? h("p", {class: "quiet"}, `Not known in at least one of the runs are ${list(missing.map(r => named("numbers", r.name).label))}.`) : null),
       card("compare-size", "The size of the runs", numberTable(found, null, found.size, name)));
     paint(plots);

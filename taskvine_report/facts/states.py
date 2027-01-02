@@ -11,7 +11,6 @@ import numpy as np
 import polars as pl
 
 from ..arrays import place_of
-from ..compiled import native
 from .log import Misfit
 
 INITIAL, READY, RUNNING, WAITING, RETRIEVED, DONE = range(6)
@@ -99,9 +98,6 @@ def changes(old, new, said_old, said_new):
     It is None when a number is no state or has two words.
     """
     size = len(STATES)
-    if native:
-        found = native.changes(old, new, said_old, said_new, size)
-        return found and (np.frombuffer(found[0], np.int64).reshape(size, size), np.frombuffer(found[1], np.int64))
     if min(old.min(), new.min()) < 0 or max(old.max(), new.max()) >= size:
         return None
     number, said = np.concatenate([old, new]), np.concatenate([said_old, said_new])
@@ -117,8 +113,6 @@ def chain(task, old, new):
 
     A break is a change that does not begin where the last one of the task ended.
     """
-    if native:
-        return native.chain(task, old, new)
     first = np.append(True, task[1:] != task[:-1])
     return int(first.sum()), int(((new[:-1] != old[1:]) & ~first[1:]).sum()), int((old[first] != INITIAL).sum())
 

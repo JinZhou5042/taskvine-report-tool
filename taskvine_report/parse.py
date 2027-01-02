@@ -27,10 +27,11 @@ class LogError(Exception):
     """A log that cannot be opened, with a message for the user."""
 
 
-def write_runs(files, folder, also):
+def write_runs(files, sizes, folder, also):
     """Writes the tables of every run of a log and gives (a few words about each run, the result of also()).
 
-    also is work that needs nothing of the tables, and is done at the same time.
+    Of each file only so many bytes are read as sizes says.  also is work that needs nothing of the tables, and is done
+    at the same time.
     """
     if line := first_line_if_not_a_log(files):
         raise LogError(
@@ -39,7 +40,7 @@ def write_runs(files, folder, also):
             f"line is {line}"
         )
     need_memory_for(0)  # Polars ends the program when its threads get no memory to begin with
-    events = scan(files)
+    events = scan(files, sizes=sizes)
     need_memory_for(events.size)
     with Pool(2) as writers, Pool() as workers:
         writers.start(lambda: events.strings)  # the first stages wait for it, and it is one thread's work

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
 import {createRequire} from "node:module";
 import test from "node:test";
 
 const web = "../../taskvine_report/web/";
 globalThis.d3 = createRequire(import.meta.url)(`${web}vendor/d3.min.js`);
+globalThis.fetch = async url => ({json: async () => JSON.parse(readFileSync(new URL(`../../taskvine_report/${String(url).split("/").at(-1)}`, import.meta.url)))});
 const {clock, clockMark, duration, mark, moment, level} = await import(`${web}core/format.js`);
 const {change, fromSearch, toSearch} = await import(`${web}core/state.js`);
 const {readTime} = await import(`${web}core/readtime.js`);
@@ -321,5 +323,5 @@ test("the card about the length of the run says in plain words what the time pas
   const many = spec.tell(steps([[7, 2, 0, 0], [8, 2, 0, 0]], [["running", 0.74, 74], ["sent", 0.21, 21], ["waiting", 0.033, 3], ["lost", 0.001, 0.1]]));
   assert.equal(many, "74% of the run passed while a task was running, 21% before a task that was sent began and 3.3% while a task waited in the queue.");
   const long = spec.tell(steps([[7, 60, 2, 30], [8, 2, 0, 0]], [["lost", 1, 100]], 3));
-  assert.match(long, /^100% of the run passed in attempts without success\.  The steps of task 7 are 1 min of it, with 2 attempts without success\.  The log has no end of 3 tasks\.$/);
+  assert.match(long, /^100% of the run passed in failed attempts\.  The steps of task 7 are 1 min of it, with 2 failed attempts\.  The log has no end of 3 tasks\.$/);
 });

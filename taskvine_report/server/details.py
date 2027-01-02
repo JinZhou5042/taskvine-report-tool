@@ -6,8 +6,8 @@ them, and the page leads to the Explorer for the rest.
 
 import polars as pl
 
-from ..metrics.data import FAILED_TRANSFER
-from .tables import with_names
+from ..lists import with_names
+from ..metrics.data import TRANSFER_FAILED
 
 MOST_ROWS = 60  # rows of a list
 
@@ -90,7 +90,7 @@ def failed_while_there(facts, attempts, files):
     failed = (
         facts["transfers"]
         .select("file", "result", session="dest_session", failed_line="end_line")
-        .filter(pl.col("result").is_in(FAILED_TRANSFER) & pl.col("session").is_in(back["session"].implode()))
+        .filter(TRANSFER_FAILED & pl.col("session").is_in(back["session"].implode()))
         .join(back.select("attempt", "session", "dispatched_line", "end_line"), "session")
         .filter(pl.col("failed_line").is_between("dispatched_line", "end_line"))
         .join(
@@ -151,7 +151,7 @@ def activity(facts, sessions):
             .group_by("route")
             .agg(
                 transfers=pl.len(),
-                failed=pl.col("result").is_in(["failed", "worker left"]).sum(),
+                failed=TRANSFER_FAILED.sum(),
                 bytes=pl.col("bytes").filter(ok).sum(),
             )
             .sort("route")
@@ -233,7 +233,7 @@ def file(facts, number):
         "copies": first_rows(copies, 400),
         "copies_over_time": line,
         "transfers": first_rows(transfers, 400),
-        "failed_transfers": transfers.filter(pl.col("result").is_in(["failed", "worker left"])).height,
+        "failed_transfers": transfers.filter(TRANSFER_FAILED).height,
     }
 
 

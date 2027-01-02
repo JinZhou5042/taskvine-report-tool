@@ -229,7 +229,7 @@ def test_with_one_there_is_a_card_a_figure_and_numbers(run, capsys):
     assert cli.report(["--debug-logs", str(run), "--export", "--csv", "--format", "pdf"]) == 0
     assert {"manager-time.pdf", "manager-time.csv"} <= {p.name for p in (run / "figures").iterdir()}
     frame = pl.read_csv(run / "figures" / "manager-time.csv")
-    assert any("choosing workers" in str(value) for value in (*frame.columns, *frame.row(0)))
+    assert any("scheduling" in str(value) for value in (*frame.columns, *frame.row(0)))
 
 
 def test_a_log_that_appears_or_grows_is_noticed(run, monkeypatch):
@@ -249,7 +249,7 @@ def test_a_log_that_appears_or_grows_is_noticed(run, monkeypatch):
         data = found["tables"]["time"]["data"]
         sending.append(data["spent_s"][data["series"].index("sending")])
     assert len(set(versions)) == 3 and sending == pytest.approx([0, 0.3, 0.7], abs=1e-4)
-    assert client.get(f"{address}/metrics/manager_time?v={versions[0]}").status_code == 409
+    assert client.get(f"{address}/metrics/manager_time?v=another-one-1").status_code == 409
 
 
 def test_the_results_of_the_debug_log_do_not_hold_it(run):

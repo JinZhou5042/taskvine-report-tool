@@ -59,7 +59,7 @@ test("the lines of a task have the reasons of its attempts, and a button copies 
   await rows(page).first().getByRole("button", {name: "lines"}).click();
   await quiet(page);
   const under = page.locator(".explorer .under");
-  await expect(under).toContainText("attempt 1 without success, ");
+  await expect(under).toContainText("attempt 1 failed, ");
   await expect(under.locator("code").first()).toBeVisible();
   await expect(under.locator(".lines").first().locator("code").first()).toBeVisible();   // each place of the log loads on its own
   const first = await under.locator(".lines").first().locator("code").allInnerTexts();
@@ -70,7 +70,7 @@ test("the lines of a task have the reasons of its attempts, and a button copies 
 
 test("the longest run is two clicks away, and is named where the times are", async ({page, request}) => {
   await open(page, request);
-  await page.getByRole("navigation", {name: "Pages"}).getByRole("link", {name: "Lists"}).click();
+  await page.getByRole("navigation", {name: "Pages"}).getByRole("link", {name: "Log Records"}).click();
   await page.getByRole("button", {name: "Longest run"}).click();
   await quiet(page);
   const [longest] = await column(page, "Longest run"), [task] = await column(page, "Task");
@@ -111,11 +111,11 @@ test("the clock time reaches the tables, the panel, the tooltips and the sentenc
   await quiet(page);
   expect((await column(page, "Submitted"))[0]).toMatch(clock);
   expect((await column(page, "Longest run"))[0]).not.toMatch(clock);              // a length stays a length
-  await open(page, request, "&card=what-happened&marks=clock&open=moment-5");
+  await open(page, request, "&card=run-overview&marks=clock&open=moment-5");
   await expect(page.locator(".side h2")).toHaveText(/^At (\w{3} \d+ )?\d\d:\d\d:\d\d/);
   await expect(page.locator(".side")).toContainText("5 s after the start");
-  await page.locator("#what-happened svg.time").first().scrollIntoViewIfNeeded();
-  const plot = await page.locator("#what-happened svg.time").first().boundingBox();
+  await page.locator("#run-overview svg.time").first().scrollIntoViewIfNeeded();
+  const plot = await page.locator("#run-overview svg.time").first().boundingBox();
   await page.mouse.move(plot.x + plot.width / 2, plot.y + plot.height / 2);
   await expect(page.locator(".tooltip-title")).toHaveText(clock);
   await expect(page.locator(".tooltip")).toContainText("after the start");

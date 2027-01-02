@@ -10,9 +10,9 @@ from .rules import RULES
 
 
 @metric(
-    "What stands out in this run, and how much core time does it touch?",
+    "Key Findings in this run, and how much core time does it touch?",
     (
-        "One row for each rule that found something, failed tasks and a run that ends without success first, "
+        "One row for each rule that found something, failed tasks and a run that failed first, "
         "and then the largest share, where one about "
         "no "
         f"core time has the share of its own kind and stands behind the others when that is less than half.  "
@@ -84,11 +84,11 @@ def checked_rules(facts):
         why = None
         if name in found:
             state = "found"
-        elif why := why_not_judged(name, facts, tasks):
-            state = "nothing to look at"
+        elif why := below.get(name):
+            state = "below the limit"
         else:
-            why = below.get(name)
-            state = "below the limit" if why else "nothing found"
+            why = why_not_judged(name, facts, tasks)
+            state = "nothing to look at" if why else "nothing found"
         rows.append({"rule": name, "about": rule.__doc__.strip().rstrip("."), "state": state, "why": why})
     return pl.DataFrame(rows, schema=dict.fromkeys(("rule", "about", "state", "why"), pl.String))
 

@@ -1,5 +1,7 @@
 """Rows of the fact tables for lists, with search, sorting and pages.
 
+The pages, the exported lists and the findings all ask here which rows a time range and a filter leave.
+
 Everything stays in memory, so a page of 300,000 rows costs no more than a small one.
 """
 
@@ -8,8 +10,8 @@ import re
 
 import polars as pl
 
-from ..facts.schema import TABLES
-from ..formatting import LABELS
+from .facts.schema import TABLES
+from .formatting import LABELS
 
 MOST_ROWS = 1000
 MOST_ORDERS = 6  # orders of a list that are kept for each run
@@ -64,8 +66,8 @@ EITHER = {"transfers": {"host": ("source_host", "dest_host"), "worker": ("source
 # Lengths that a list can show, sort and limit to a range, each made from columns of the log once for the whole table
 LENGTHS = {
     "attempts": {
-        "took": "from its dispatch to its end, also without success",
-        "until_lost_s": "for an attempt without success, time from the dispatch until the manager knew",
+        "took": "from its dispatch to its end, also of failed attempts",
+        "until_lost_s": "for a failed attempt, time from the dispatch until the manager knew",
         "until_result_s": "time from the end that the manager heard of to the result",
     },
     "tasks": {
@@ -75,7 +77,7 @@ LENGTHS = {
     "sessions": {"stayed_s": "time from the connection to its end"},
     "workers": {
         "connected_s": "time of all its connections together",
-        "failed_attempts": "its attempts without success",
+        "failed_attempts": "its failed attempts",
         "ran_s": "time that its attempts with success ran, added up",
         "ran_mean_s": "mean of these times",
         "most_bytes": "largest size of its cache",
@@ -114,6 +116,12 @@ def schema_of(facts, table):
     """The types of all columns of a list, those with names too."""
     names = {name: facts[other].schema[column] for name, (_, other, column, _) in NAMES.get(table, {}).items()}
     return {**facts[table].schema, **names, **{name: pl.Float64 for name in LENGTHS.get(table, {})}}
+
+
+def filters_of(facts, table):
+    """The types of all columns that a filter can name."""
+    known = schema_of(facts, table)
+    return {**known, **{name: known[one] for name, (one, _) in EITHER.get(table, {}).items()}}
 
 
 def about_workers(facts):
@@ -422,7 +430,7 @@ def found_rows(facts, table, window, where, search, ended):
     """
     if table not in LISTS:
         raise KeyError(table)
-    frame, known = facts[table], schema_of(facts, table)
+    frame, known = facts[table], filters_of(facts, table)
     _, _, begin, end = LISTS[table]
     keep = []
     if window and begin:
@@ -437,7 +445,7 @@ def found_rows(facts, table, window, where, search, ended):
     elif ended and end:
         keep.append(pl.col(end).is_not_null())
     for column, given in (where or {}).items():
-        if column not in known and column not in EITHER.get(table, {}):
+        if column not in known:
             raise ValueError(f"{table} has no column {column}")
         keep.append(has_value(facts, table, column, given))
     if not keep and not search.strip():
@@ -543,6 +551,19 @@ def told_of_search(facts, table, window, where, search, ended):
     return {**meant, "in_text": len(chosen(facts, table, window, where, digits, ended)), "text": digits}
 
 
+def whole(facts, table, window=None, where=None):
+    """All rows that a time range and a filter leave, with every column of the list."""
+    rows = chosen(facts, table, window, where, "")
+    shown = lambda every: every if rows is None else every[rows]
+    return shown_columns(facts, table, shown)
+
+
+def shown_columns(facts, table, shown):
+    """The rows that shown picks from a table, with the names and lengths beside them."""
+    frame = with_names(facts, table, shown(facts[table]))
+    return frame.hstack(shown(lengths(facts, table))) if table in LENGTHS else frame
+
+
 def page(facts, table, window=None, where=None, search="", sort="", start=0, size=50, ended=False):
     """Some rows of a table, as plain values, and how many there are."""
     if table not in LISTS:
@@ -553,9 +574,7 @@ def page(facts, table, window=None, where=None, search="", sort="", start=0, siz
     rows, total = ordered(facts, table, window, where, search, sort, ended), len(frame)
     size, start = max(1, min(size, MOST_ROWS)), max(0, start)
     shown = lambda every: every[start : start + size] if rows is None else every[rows[start : start + size]]
-    frame = with_names(facts, table, shown(frame))
-    if table in LENGTHS:
-        frame = frame.hstack(shown(lengths(facts, table)))
+    frame = shown_columns(facts, table, shown)
     return {
         "table": table,
         "columns": columns_of(table),

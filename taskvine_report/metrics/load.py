@@ -116,7 +116,6 @@ def workflow_rows(rows, where):
                     "not state its request"
                 ),
             ),
-            "library_core_s": ("core s", "idle only, cores of a started library that ran no call"),
         }
     },
     filters=("kind", "category", "host", "result", "reason"),
@@ -131,7 +130,6 @@ def core_time(result, facts, a, b):
             pl.col("core_s").sum(),
             recovery_core_s=pl.col("core_s").filter("recovery").sum(),
             queued_core_s=pl.col("queued").sum(),
-            library_core_s=(pl.col("library_cores").fill_null(0) * LENGTH).sum(),
         )
         .with_columns(pl.col("use").cast(pl.String))
     )
@@ -145,6 +143,22 @@ def core_time(result, facts, a, b):
     result.counted = result.total = facts["sessions"].filter((pl.col("end") > a) & (pl.col("connected") < b)).height
 
 
+PARTS = ("idle", "other", "retrieving", "sent", "success", "recovery", "unfinished", "failed", "cancelled")
+PART = (  # the part of a row of the core ledger, by how its attempt will end and how far it is
+    pl.when(pl.col("state").is_in(["idle", "other", "retrieving"]))
+    .then(pl.col("state").cast(pl.String))
+    .when(pl.col("result") != "success")
+    .then(pl.col("result").cast(pl.String))
+    .when(pl.col("state") == "sent")
+    .then(pl.lit("sent"))
+    .when(pl.col("kind") == "recovery")
+    .then(pl.lit("recovery"))
+    .otherwise(pl.lit("success"))
+)
+
+STATE = PART.replace({"sent": "waiting", "retrieving": "waiting"})  # the series of core_states
+
+
 def core_lines(result, facts):
     """How many cores are in each part of the ledger from each time on, for the whole run.
 
@@ -152,75 +166,21 @@ def core_lines(result, facts):
     """
 
     def make():
-        held, good = pl.col("state").is_in(["sent", "running"]), pl.col("result") == "success"
-        parts = {
-            "idle": pl.col("state") == "idle",
-            "other": pl.col("state") == "other",
-            "retrieving": pl.col("state") == "retrieving",
-            "sent": (pl.col("state") == "sent") & good,
-            "success": (pl.col("state") == "running") & good & (pl.col("kind") == "workflow"),
-            "recovery": (pl.col("state") == "running") & good & (pl.col("kind") == "recovery"),
-            "unfinished": held & (pl.col("result") == "unfinished"),
-            "failed": held & (pl.col("result") == "failed"),
-            "cancelled": held & (pl.col("result") == "cancelled"),
-        }
-        part = pl.when(False).then(pl.lit(0, pl.Int8))
-        for number, rule in enumerate(parts.values()):
-            part = part.when(rule).then(pl.lit(number, pl.Int8))
+        part = PART.replace_strict(PARTS, range(len(PARTS)), return_dtype=pl.Int8, default=None)
         rows = facts["core_ledger"].select("start", "end", "cores", part=part)
         if rows["part"].null_count():
             rows = rows.drop_nulls("part")
-        return lines_by(list(parts), rows["part"].to_numpy(), *(rows[c].to_numpy() for c in ("start", "end", "cores")))
+        return lines_by(list(PARTS), rows["part"].to_numpy(), *(rows[c].to_numpy() for c in ("start", "end", "cores")))
 
     return result.once("core_lines", make)
 
 
-PARTS = ("idle", "other", "retrieving", "sent", "success", "recovery", "unfinished", "failed", "cancelled")
 IN_USE = tuple(part for part in PARTS if part not in ("idle", "other"))
 OTHER = "other for attempts that the filter leaves out"
 
 
 def has_others(result):
     return {"other": ["other"]} if set(result.where) - {"host", "worker"} else {}
-
-
-@metric(
-    "How were the cores used over time?",
-    "Cores in each use, as the mean over each step with the lowest and highest value.",
-    ("core_ledger",),
-    level_columns(
-        "cores",
-        (
-            f"useful, lost, cancelled, unfinished, waiting, idle as in core_time, in use for the first five together, "
-            f"connected for all of them, and with a filter {OTHER}"
-        ),
-    ),
-    filters=("kind", "category", "host", "result", "reason"),
-)
-def core_use(result, facts, a, b):
-    bounds, result.bucket_s = edges(a, b)
-    show_levels(
-        result,
-        in_buckets(
-            core_lines(result, facts),
-            bounds,
-            {
-                "useful": ["sent", "success", "recovery"],
-                "lost": ["failed"],
-                "cancelled": ["cancelled"],
-                "unfinished": ["unfinished"],
-                "waiting": ["retrieving"],
-                "idle": ["idle"],
-                "in use": IN_USE,
-                "connected": PARTS,
-                **has_others(result),
-            },
-        ),
-        bounds,
-    )
-    result.counted = result.total = overlapping(facts["core_ledger"].select("session", "start", "end"), a, b)[
-        "session"
-    ].n_unique()
 
 
 STATES = {
@@ -379,15 +339,15 @@ STAGES = {
 }
 
 
-def stages(facts):
-    """Each stage of each attempt as a row with its start, its end and its session.
+def stages(facts, attempts=None):
+    """Each stage of each attempt, or only of some, as a row with its start, its end, its attempt and its session.
 
     The stages of an attempt follow on each other from its dispatch to its end, and never go past its connection.
     """
     length = facts["run"]["duration_s"][0]
     at = (
-        facts["attempts"]
-        .select("session", "dispatched", "exec_start", "exec_end", "finished", "end")
+        (facts["attempts"] if attempts is None else attempts)
+        .select("attempt", "session", "dispatched", "exec_start", "exec_end", "finished", "end")
         .join(facts["sessions"].select("session", session_end="end"), "session", "left")
         .with_columns(stop=pl.min_horizontal(pl.coalesce("end", pl.lit(length)), "session_end"))
     )
@@ -402,7 +362,9 @@ def stages(facts):
         "retrieval": ("heard", "stop", pl.lit(True)),
     }
     return pl.concat(
-        at.filter(rule & (pl.col(end) > pl.col(start))).select("session", start=start, end=end, stage=pl.lit(name))
+        at.filter(rule & (pl.col(end) > pl.col(start))).select(
+            "attempt", "session", start=start, end=end, stage=pl.lit(name)
+        )
         for name, (start, end, rule) in parts.items()
     )
 
@@ -529,7 +491,7 @@ def attempts_ended(result, facts, a, b, by):
             "time": ("s", "moment"),
             "success": ("tasks", "had succeeded then"),
             "failed": ("tasks", "had failed then"),
-            "cancelled": ("tasks", "had ended with no result taken then"),
+            "cancelled": ("tasks", "had ended with the result not retrieved then"),
         },
         "marks": {
             "share": ("fraction", "part of all tasks"),

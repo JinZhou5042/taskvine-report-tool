@@ -163,12 +163,12 @@ def test_attempts_with_no_result_taken_are_one_group_everywhere(tmp_path):
     facts = derive(read(log, tmp_path, 45))
     table = lambda name, table="main": compute(facts, name).tables[table]
     assert {"core_s": 40.0} == table("core_time").filter(use="cancelled").select("core_s").row(0, named=True)
-    assert set(table("core_use").filter(pl.col("mean") > 0)["series"]) >= {"useful", "cancelled"}
-    assert "lost" not in set(table("core_use").filter(pl.col("mean") > 0)["series"])
+    assert set(table("core_states").filter(pl.col("mean") > 0)["series"]) >= {"success", "cancelled"}
+    assert "failed" not in set(table("core_states").filter(pl.col("mean") > 0)["series"])
     assert table("attempts_ended", "totals").rows() == [("success", 1), ("cancelled", 1)]
     assert table("categories")["cancelled_core_s"].sum() == 40 and table("categories")["lost_core_s"].sum() == 0
     assert "cancelled" in set(table("last_steps")["what"])
-    assert table("numbers").filter(name="tasks with no result taken")["part"].item() == 1
+    assert table("numbers").filter(name="tasks whose result was not retrieved")["part"].item() == 1
 
 
 def test_a_category_with_two_kinds_of_tasks_makes_no_machine_slow(tmp_path):
@@ -421,7 +421,42 @@ def test_a_task_that_left_the_queue_was_never_sent(tmp_path):
     log.move(3, 2, "READY", "RETRIEVED", "DONE")
     facts = read(log, tmp_path)
     assert rows(facts, "tasks", "result", "attempts") == [("success", 1), ("cancelled", 0)]
-    assert "1 never sent and no result taken, 1 succeeded" in "\n".join(summary(derive(facts), "run"))
+    assert "1 never sent and result not retrieved, 1 succeeded" in "\n".join(summary(derive(facts), "run"))
+
+
+def test_a_report_about_a_file_that_was_deleted_makes_no_copy(tmp_path):
+    """The report and the message "unlink" passed each other, and the copy stayed to the end of the run."""
+    log = Log()
+    w = log.join(1)
+    key = "0123456789abcdef"
+    for n, name in enumerate(("temp-rnd-late", "temp-rnd-early", "temp-rnd-again")):
+        ask = f"tx to {w}: puturl_now workerip://10.0.0.9:1024/{name} {name} 1 1000 0755 {key}{n}"
+        answer = f"rx from {w}: cache-update {name} 2 1 1000 1796315024 2000 1796315024000000 {key}{n}"
+        delete = f"tx to {w}: unlink {name}"
+        log.say(2 + n, ask, *([answer, delete] if "early" in name else [delete, answer]))
+        if "again" in name:
+            log.say(6, ask, answer)
+    log.leave(20, w, "lost")
+    facts = read(log, tmp_path)
+    copies = facts["replicas"].join(facts["files"].select("file", "name"), "file").sort("start")
+    assert copies.select("name", "start", "end", "end_reason").rows() == [
+        ("temp-rnd-early", 3.0, 3.0, "deleted"),
+        ("temp-rnd-again", 6.0, 20.0, "worker left"),
+    ]
+
+
+@pytest.mark.parametrize("order", [("invalid", "unlink"), ("unlink", "invalid")])
+def test_a_file_made_after_a_failed_request_is_a_copy(tmp_path, order):
+    """A word that the file is not there answers the request, so the report that comes later is about another copy."""
+    log = Log()
+    w = log.join(1)
+    name, key = "temp-rnd-made", "0123456789abcdef0"
+    said = {"invalid": f"rx from {w}: cache-invalid {name} 5 {key}", "unlink": f"tx to {w}: unlink {name}"}
+    log.say(2, f"tx to {w}: puturl_now workerip://10.0.0.9:1024/{name} {name} 1 1000 0755 {key}")
+    log.say(3, *(said[word] for word in order))
+    log.say(8, f"rx from {w}: cache-update {name} 2 1 1000 1796315024 2000 1796315024000000 X")
+    log.leave(20, w, "lost")
+    assert read(log, tmp_path)["replicas"].select("start", "end").rows() == [(8.0, 20.0)]
 
 
 def test_copies_for_the_vault_have_a_size_and_an_end(tmp_path):
@@ -451,7 +486,7 @@ def test_copies_for_the_vault_have_a_size_and_an_end(tmp_path):
         (1001, 8.0, "given up"),
         (1002, 20.0, "worker left"),
     ]
-    assert compute(facts, "routes").tables["main"].select("transfers", "ok", "failed").rows()[-1] == (3, 1, 1)
+    assert compute(facts, "routes").tables["main"].select("transfers", "ok", "failed").rows()[-1] == (3, 1, 2)
 
 
 def test_lines_about_the_vault_are_known(tmp_path):
@@ -501,5 +536,9 @@ def test_tasks_that_all_ended_at_the_very_end_have_their_line_in_the_progress(tm
     log.submit(1, 2)
     log.move(9, 2, "READY", "RETRIEVED", "DONE")
     progress = compute(read(log, tmp_path, 20), "progress", (0, 9.0))
-    lines = progress_rows({"progress": progress})
-    assert [(line.series, line.number(None)) for line in lines] == [("success", "1"), ("cancelled", "1"), ("all", "2")]
+    (row,) = progress_rows({"progress": progress})
+    assert [(line.series, line.number(None)) for line in row.lines] == [
+        ("success", "1"),
+        ("cancelled", "1"),
+        ("all", "2"),
+    ]

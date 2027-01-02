@@ -31,12 +31,12 @@ export function bill(run, facts) {
   function draw() {
     if (!found) return;
     const all = new Map(rowsOf(found.states.tables.time).map(r => [r.state, r])), shown = PARTS.filter(name => all.get(name)?.core_s > 0), reasons = byReason() ? reasonsOf(found) : [];
-    // With the colours of the reasons the part without success has one line for each of them
+    // With the colours of the reasons the part of the failed attempts has one line for each of them
     const linesOf = name => (name === "failed" && reasons.length ? reasons.map(line => line.series) : [name]).map(line => `${CHART}.${line}`), names = shown.flatMap(linesOf);
     const of = new Map([...shown, null].map(name => [name, []]));
     for (const fact of facts()) of.get(fact.costs && of.has(PART_OF[fact.rule]) ? PART_OF[fact.rule] : null).push(fact);
     // The share of the idle cores is large above it already, so this fact is named by its chart
-    const list = facts => facts.length ? h("ul", {}, facts.map(fact => h("li", {}, factLink(fact.rule === "cores_idle" ? {...fact, title: "Idle cores over time"} : fact)))) : null;
+    const list = facts => facts.length ? h("ul", {}, facts.map(fact => h("li", {}, factLink(fact.rule === "cores_idle" ? {...fact, title: "Idle Cores"} : fact)))) : null;
     put(column, shown.map(name => h("i", {"data-part": name, style: {"flex-grow": String(all.get(name).share), "--ink": ink(named("core_states", name).colour)}, onclick: event => press(names, linesOf(name), event)})));
     put(groups, shown.map(name => {
       const {share, core_s: time} = all.get(name), {label, colour} = named("core_states", name);

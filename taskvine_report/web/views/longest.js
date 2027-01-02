@@ -1,4 +1,4 @@
-// The rows behind the card How long things took, which are the ones of a bar and the longest one of all.
+// The rows behind the card Task Time Distributions, which are the ones of a bar and the longest one of all.
 
 import * as api from "../core/api.js";
 import {busy} from "../core/card.js";
@@ -36,7 +36,7 @@ export function longest(run, what) {
   const window = isWhole() ? {} : {from: shown()[0], to: shown()[1]}, where = JSON.stringify({...state().where, ...rowsOfCard(what)});
   const name = r => list === "attempts" ? [link("attempt", r.attempt, `attempt ${id(r.try)} of task ${id(r.task)}`)] : list === "waits" ? ["before ", link("task", r.task, `attempt ${id(r.try)} of task ${id(r.task)}`)] : [link("task", r.task, `task ${id(r.task)}`)];
   const query = {...window, where, ended: 1, sort: `-${column}`, size: 1}, key = JSON.stringify([run.version, list, query]);
-  const fill = row => node.replaceChildren(...row ? [h("span", {}, `The longest one is ${duration(row[column])}, `, name(row), ".  "), to(inList(what), {title: "Show these rows in Lists"}, "List all, the longest first"), "."] : []);
+  const fill = row => node.replaceChildren(...row ? [h("span", {}, `The longest one is ${duration(row[column])}, `, name(row), ".  "), to(inList(what), {title: "Show these rows in Log Records"}, "List all, the longest first"), "."] : []);
   if (last.get(what)?.key === key) { fill(last.get(what).row); return node; }               // a print waits for nothing
   busy(1);
   api.table(run, list, query).then(found => { const [row] = api.rowsOf(found); last.set(what, {key, row}); fill(row); }, () => node.replaceChildren()).finally(() => busy(-1));                 // the bars do not need this sentence

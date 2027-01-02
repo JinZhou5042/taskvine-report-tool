@@ -15,7 +15,7 @@ const numbers = (write, largest, more = []) => [{name: "Values", cell: r => coun
   ...[["Median", "p50"], ["90% within", "p90"], ["99% within", "p99"], [largest, "max"]].map(([name, key]) => ({name, cell: r => r.n ? write(r[key]) : ""})), ...more];
 const short = seconds => took(seconds).replace("less than ", "< ");          // on one line beside the bars
 export const ofTimes = numbers(short, "Longest", [{name: "Mean", cell: r => r.n ? short(r.sum / r.n) : ""}]);
-export const ofFiles = (write, sum) => numbers(write, "Largest", sum ? [{name: "Together", cell: r => r.n ? write(r.sum) : ""}] : []);
+export const ofFiles = (write, sum) => numbers(write, "Largest", sum ? [{name: "Total", cell: r => r.n ? write(r.sum) : ""}] : []);
 
 //   quantities  {name: {unit, write, columns, group, places, more, zero, open, title}}, by the names of the metric distribution
 //                 unit     what is counted

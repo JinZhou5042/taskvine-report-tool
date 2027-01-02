@@ -41,8 +41,12 @@ def test_a_moment(real, part):
         expected["cores"],
     )
     running = tables["running"]
-    assert sorted(running.filter(running["state"] != "retrieving")["task"]) == expected["running"]
-    assert sorted(running.filter(running["state"] == "retrieving")["task"]) == expected["retrieving"]
+    assert sorted(running.filter(running["state"] != "retrieval")["task"]) == expected["running"]
+    assert sorted(running.filter(running["state"] == "retrieval")["task"]) == expected["retrieving"]
+    # The stages are those of the chart, also for attempts of which the log does not say when they began
+    stages = compute(facts, "attempt_stages", (at, min(at + 1e-4, facts["run"]["duration_s"][0]))).tables["main"]
+    for series, number in stages.group_by("series").agg(pl.col("mean").first()).iter_rows():
+        assert now[f"attempts {series}"] == pytest.approx(number, abs=0.01), series
     assert now["tasks waiting"] == len(expected["waiting"]) and sorted(tables["queued"]["task"]) == expected["waiting"]
     idle = tables["cores"].filter(tables["cores"]["use"] == "idle")["cores"][0]
     # On lpc the calls of a library sometimes hold more than the worker has, and the ledger leaves out what is too much

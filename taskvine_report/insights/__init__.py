@@ -1,4 +1,4 @@
-"""What stands out in a run.  derive() adds the critical path and the findings to the fact tables."""
+"""Key Findings in a run.  derive() adds the critical path and the findings to the fact tables."""
 
 import functools
 import json
@@ -11,6 +11,7 @@ from ..facts.checks import add_failures
 from ..facts.schema import REASONS, empty, finish
 from ..failures import guarded
 from ..formatting import count, duration, part_of, percent
+from ..lists import chosen
 from ..metrics import compute_without_checks
 from ..pool import Pool
 from . import conclusions  # noqa: F401  its metric registers itself
@@ -29,11 +30,11 @@ NO_HEADLINE = "The conclusions about this run could not be made."
 RESULT_WORDS = {
     "success": "succeeded",
     "failed": "failed",
-    "cancelled": "had no result taken",
+    "cancelled": "had a result that was not retrieved",
     "unknown": "ended with a result that is not in the log",
     "unfinished": "had not finished when the log ended",
 }
-LEAST_SHARE = 0.01  # a smaller share of attempts without success is not in the headline
+LEAST_SHARE = 0.01  # a smaller share of failed attempts is not in the headline
 
 
 def headline(facts, found):
@@ -47,7 +48,7 @@ def headline(facts, found):
     attempts = facts["attempts"].filter(pl.col("kind") == "workflow")
     failed = len(attempts.filter(pl.col("result") == "failed"))
     if failed >= LEAST_SHARE * max(len(attempts), 1) and (tasks["result"] == "success").any():
-        says.append(f"{percent(failed, len(attempts))} of the attempts ended without success")
+        says.append(f"{percent(failed, len(attempts))} of the attempts failed")
     if not len(facts["sessions"]):
         says.append("No worker connected")
     first = next((r for r in found if r["rule"] != "tasks_fail"), None)  # how many tasks failed is said already
@@ -83,23 +84,10 @@ def reason_of_most(failed):
     return f"The log says of {which} that {REASONS[reason]}"
 
 
-MACHINE = {"host": "session", "source_host": "source_session"}  # names that a list has beside these numbers of sessions
-
-
 def count_picked(facts, table, where):
-    """How many rows of a table a filter picks, where null stands for a missing value, the same as in the lists of the
-    pages.
-    """
-    frame, keep = facts[table], []
-    for column, values in where.items():
-        if column not in frame.columns:
-            sessions = facts["sessions"].filter(pl.col("host").is_in(values))["session"]
-            column, values = MACHINE[column], sessions.to_list()
-        keep.append(
-            pl.col(column).is_in([v for v in values if v is not None]).fill_null(False)
-            | (pl.col(column).is_null() if None in values else False)
-        )
-    return frame.filter(*keep).height
+    """How many rows the list of a finding has."""
+    rows = chosen(facts, table, None, where, "")
+    return len(facts[table]) if rows is None else len(rows)
 
 
 def machines_in_text(text, hosts):

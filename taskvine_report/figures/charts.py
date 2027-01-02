@@ -1,21 +1,26 @@
 """What each figure shows, as plain values.
 
-The first ones are the charts of the pages, with the same rows, lines and numbers.
+charts.json has the words, the questions and the lines of the charts that the pages draw too, and web/core/charts.js
+reads it for them.  Here stands what only paper has, such as the heights, and what an answer decides.
 
 The id of a figure is the id of its card on the page.  docs/pages.md says how a new card gets its figure.  Nothing here
 loads matplotlib, so the server and the list of the command can read it.
 """
 
+import json
+import pathlib
 from collections.abc import Callable
-from dataclasses import dataclass, field, replace
+from dataclasses import dataclass, field
 
 import numpy as np
 import polars as pl
 
 from ..formatting import ENDS, count, duration, level, percent, size, took
 from ..metrics.core import narrow, overlapping
-from ..metrics.load import STAGES
-from .look import IDLE, STYLE, words_and_colour
+from ..metrics.load import STATE
+from .look import STYLE, words_and_colour
+
+CHARTS = json.loads(pathlib.Path(__file__).parents[1].joinpath("charts.json").read_text(encoding="utf-8"))
 
 
 @dataclass
@@ -77,12 +82,12 @@ class Figure:
     data: Callable = None  # the rows of the csv file, for a figure without rows
     choices: tuple = ()
     replaces: str = ""  # charts of the old export
-    lines: tuple = ()  # the ids of the rows whose lines can be left out, when rows is a function or there are none
+    row_ids: tuple = ()  # of the rows whose lines can be left out.  Rows that are always the same give theirs
     nothing: str = "Nothing is in this time range"  # when rows is a function and gives none
 
-    @property
-    def row_ids(self):
-        return self.lines or tuple(row.id for row in self.rows or ())
+    def __post_init__(self):
+        if isinstance(self.rows, list):
+            self.row_ids = tuple(row.id for row in self.rows)
 
     @property
     def every(self):
@@ -111,82 +116,94 @@ def pick(result, table, key, column, by="series"):
     return found[0] if len(found) else None
 
 
-def total(ask, series):
-    return lambda results: count(pick(results[ask], "totals", series, "count") or 0)
+NUMBERS = {  # the numbers behind the names of lines, from the answer, the series and the words for a value
+    "total": lambda result, series, write: count(pick(result, "totals", series, "count") or 0),
+    "mean": lambda result, series, write: write(pick(result, "whole", series, "mean")),
+    "high": lambda result, series, write: write(pick(result, "whole", series, "high")),
+    "share": lambda result, series, write: percent(pick(result, "time", series, "share", "state") or 0, 1),
+}
+WRITE = {"bytes": size, "share": lambda v: percent(v, 1), "seconds": took}
 
 
-def mean(ask, series, write=level, before=""):
-    return lambda results: before + write(pick(results[ask], "whole", series, "mean"))
+def lines_from(described, unit, results):
+    """The lines that charts.json describes, with others for all series of the answer but these."""
+    write, out = WRITE.get(unit, level), []
+    for d in described:
+        ask, result = d["ask"], results[d["ask"]]
+        for series in d.get("series") or others(result, d["others"]):
+            has = lambda name: d.get(name) is True or series in (d.get(name) or ())
+            if "number" in d:
+                number = lambda _, d=d, r=result, s=series: d.get("before", "") + NUMBERS[d["number"]](r, s, write)
+            elif d["mark"] in ("range", "words"):  # the lowest and the highest value of a stack, which shows means
+                number = lambda _, r=result, s=series: " to ".join(
+                    write(pick(r, "whole", s, side)) for side in ("low", "high")
+                )
+            else:
+                number = None
+            out.append(
+                Line(
+                    ask,
+                    series,
+                    d["mark"],
+                    number,
+                    side=-1 if has("below") else 1,
+                    dash=has("dash"),
+                    band=has("band"),
+                    optional=has("optional"),
+                    word=d.get("word"),
+                    label=d.get("label"),
+                    colour=d.get("colour") or ("limit" if d["mark"] == "words" else None),
+                    fallback=d.get("fallback", "neutral"),
+                )
+            )
+    return out
 
 
-def share(ask, table, by, name, column="share"):
-    return lambda results: percent(pick(results[ask], table, name, column, by) or 0, 1)
+def others(result, known):
+    """The series that a chart does not know before, with the ends of connections that were planned behind the rest."""
+    names = (result.tables.get("totals", result.tables.get("whole")))["series"]
+    return sorted((n for n in names if n not in known), key=lambda n: n in ENDS["planned"])
 
 
-def value_words(ask, series, label, write=level):
-    """The lowest and the highest value of the sum of a stack, which shows only means.  They are words in the legend
-    where the stack has the parts of a total, since a veil would change the colours of these.
+def row(figure, name, height, number=None, **more):
+    """A row of charts.json with its height on paper.
+
+    number gives the number of a line from the answers and its series, where no word of charts.json does.
     """
-    number = lambda results: " to ".join(write(pick(results[ask], "whole", series, side)) for side in ("low", "high"))
-    return Line(ask, series, "words", number, label=label, colour="limit")
+    d = CHARTS[figure]["rows"][name]
+    unit = d.get("unit", "count")
+
+    def lines(results):
+        out = lines_from(d["lines"], unit, results)
+        for line in out:
+            if number and not line.number:
+                line.number = lambda results, s=line.series: number(results, s)
+        return out
+
+    about = {"nothing": d["nothing"], "per_bucket": d.get("per_bucket", False), "unit": unit, "lines": lines}
+    return Row(**{"id": name, "label": d["label"], "height": height, **about, **more})
 
 
-def value_range(ask, series, label, colour):
-    """The same as a veil, for a stack with nothing behind it."""
-    return replace(value_words(ask, series, label), mark="range", colour=colour)
-
-
-IN_USE = "in use, lowest to highest"
-WORKFLOW, RECOVERY = {"kind": ["workflow"]}, {"kind": ["recovery"]}
-
-
-def workflow_and_recovery(by):
-    """Attempts that ended.  Those of the workflow are the main number, and those of recovery tasks have their own."""
-    return {
-        "ended": Ask("attempts_ended", {"by": by}, WORKFLOW),
-        "again": Ask("attempts_ended", {"by": "result"}, RECOVERY),
+def figure(id, lines=None, params=None, **more):
+    """A figure of charts.json.  For a question lines says how its answer becomes lines, and params how the choices of
+    the figure change it.
+    """
+    d, lines, params = CHARTS[id], lines or {}, params or {}
+    ask = {
+        name: Ask(**{**a, **({"params": params[name]} if name in params else {})}, lines=lines.get(name))
+        for name, a in d["ask"].items()
     }
+    return Figure(id, d["title"], d["question"], ask, **more)
 
 
-RECOVERY_GOOD = Line("again", "recovery", "bars", total("again", "recovery"), optional=True)
-RECOVERY_FAILED = Line(
-    "again", "failed", "bars", total("again", "failed"), side=-1, word="recovery failed", optional=True
-)
+def choice(id, name, every=True):
+    return Choice(name, CHARTS[id]["choices"][name], every)
 
 
-def queue_rows(results):
-    """The tasks that ended in the queue.  Most runs have none, and then the row is not there."""
-    lines = [
-        Line("queue", name, "bars", total("queue", name), side=-1 if name == "failed" else 1, optional=True)
-        for name in ("cancelled", "failed")
-    ]
-    label = "Tasks that ended in the queue"
-    return (
-        [Row("queue", label, lines, 30, "no task ended in the queue", per_bucket=True)]
-        if results["queue"].total
-        else []
-    )
-
-
-def leave_lines(results):
-    """How workers left, first what hurts."""
-    names = [n for n in results["leaves"].tables["totals"]["series"] if n != "joined"]
-    return [
-        Line("leaves", n, "bars", total("leaves", n), side=-1, fallback="failed-3")
-        for n in sorted(names, key=lambda n: n in ENDS["planned"])
-    ]
-
-
-def reason_lines(results):
-    good = ("success", "cancelled")
-    names = [n for n in results["ended"].tables["totals"]["series"] if n not in good]
-    return [
-        Line("ended", "success", "bars", total("ended", "success")),
-        Line("ended", "cancelled", "bars", total("ended", "cancelled"), optional=True),
-        RECOVERY_GOOD,
-        *(Line("ended", n, "bars", total("ended", n), side=-1, fallback="failed-3") for n in names),
-        RECOVERY_FAILED,
-    ]
+def what_happened_rows(results):
+    """Most runs have no task that ended in the queue, and then its row is not there."""
+    heights = {"cores": 78, "attempts": 56, "queue": 30, "workers": 60}
+    return [row("run-overview", n, h) for n, h in heights.items() if n != "queue" or results["queue"].total]
 
 
 def columns(*names):
@@ -200,11 +217,7 @@ def columns(*names):
     return lines
 
 
-PROGRESS = {
-    "success": ("succeeded", "success"),
-    "failed": ("failed", "failed"),
-    "cancelled": ("no result taken", "cancelled"),
-}
+PROGRESS = ("success", "failed", "cancelled")
 
 
 def progress_lines(result):
@@ -217,14 +230,16 @@ def progress_rows(results):
     """A line for each way in which tasks ended, also when they all did so at the very end."""
     progress = results["progress"]
     last = {name: progress.tables["main"][name][-1] for name in PROGRESS}
-    return [
+    lines = [
         *(
-            Line("progress", name, "line", lambda r, n=last[name]: count(n), label=label, colour=colour)
-            for name, (label, colour) in PROGRESS.items()
-            if last[name] or name == "success"
+            Line("progress", name, "line", lambda _, n=n: count(n))
+            for name, n in last.items()
+            if n or name == "success"
         ),
-        Line("progress", "all", "line", lambda r: count(progress.total), label="all tasks", colour="limit", dash=True),
+        Line("progress", "all", "line", lambda _: count(progress.total), dash=True),
     ]
+    marks = lambda _: [(t, percent(s, 1)) for s, t in progress.tables["marks"].iter_rows() if t is not None and s < 1]
+    return [row("progress", "progress", 92, lines=lines, marks=marks)]
 
 
 def rate_lines(result):
@@ -238,131 +253,41 @@ def rate_lines(result):
 ROUTES = ("manager to worker", "worker to worker", "url to worker", "worker to manager")
 
 
-def route_lines(results):
+def route_rows(results):
     """A row for each way that data went, the one with the most first, and one for the transfers that wait for each
     other.
     """
     moved = [r for r in results["rate"].tables["whole"].iter_rows(named=True) if r["bytes"]]
     by = {way: [r for r in moved if r["series"].startswith(f"{way}, ")] for way in ROUTES}
     order = sorted((way for way in ROUTES if by[way]), key=lambda way: -sum(r["bytes"] for r in by[way]))
+    label = CHARTS["throughput"]["rows"]["way"]["label"]
     out = [
-        Row(
-            way.replace(" ", "-"),
-            f"{words_and_colour('routes', way)[0]}, for each second",
-            [Line("rate", r["series"], "stack", lambda _, n=r["bytes"]: size(n)) for r in by[way]],
+        row(
+            "throughput",
+            "way",
             40 if n else 62,
-            "nothing moved on this way",
-            unit="bytes",
+            id=way.replace(" ", "-"),
+            label=label.format(words_and_colour("routes", way)[0]),
+            unit="bytes",  # its name says already that it is for each second
+            lines=[Line("rate", r["series"], "stack", lambda _, n=r["bytes"]: size(n)) for r in by[way]],
         )
         for n, way in enumerate(order)
     ]
-    if results["open"].total:
-        out.append(
-            Row(
-                "open",
-                "Transfers under way, without those of the manager",
-                [
-                    *(
-                        Line("open", s, "stack", mean("open", s, before="mean "))
-                        for s in ("moving", "waiting", "fails")
-                    ),
-                    value_range("open", "all", "all of them, lowest to highest", "transfer"),
-                ],
-                40,
-                "no transfer was under way",
-            )
-        )
-    return out
+    return out + ([row("throughput", "open", 40)] if results["open"].total else [])
 
 
 def cached_rows(results):
     """The kinds of files at the workers, and what one copy of each of them would be."""
-    if not pick(results["cached"], "whole", "all", "mean"):
-        return []
-    names = [n for n in results["cached"].tables["whole"]["series"] if n != "all"]
-    return [
-        Row(
-            "cached",
-            "Files at the workers",
-            [
-                *(Line("cached", n, "stack", mean("cached", n, size, "mean "), optional=True) for n in names),
-                value_words("cached", "all", "all files, lowest to highest", size),
-                Line("one", "one copy", "line", mean("one", "one copy", size, "mean "), dash=True),
-            ],
-            84,
-            "nothing was in the caches",
-            unit="bytes",
-        ),
-        Row(
-            "copied",
-            "Put into the caches since the beginning of the run",
-            [
-                Line("copied", "copies", "line", at_the_end("copied", "copies")),
-                Line("copied", "files", "line", at_the_end("copied", "files"), dash=True),
-                Line("copied", "made", "line", at_the_end("copied", "made")),
-            ],
-            56,
-            "no file had been copied",
-            unit="bytes",
-        ),
-    ]
-
-
-def at_the_end(ask, series):
-    return lambda results: size(pick(results[ask], "whole", series, "high"))
+    there = pick(results["cached"], "whole", "all", "mean")
+    return [row("cached-bytes", "cached", 84), row("cached-bytes", "copied", 56)] if there else []
 
 
 def copy_rows(results):
-    if not results["copies"].total:
-        return []
-    return [
-        Row(
-            "copies",
-            "Temporary files by their number of copies",
-            [
-                Line("copies", n, "stack", mean("copies", n, before="mean "))
-                for n in ("0 copies", "1 copy", "2 copies", "3 or more copies")
-            ],
-            76,
-            "there was no temporary file",
-        ),
-        Row(
-            "lost",
-            "Last copies lost, and files that came back",
-            [
-                Line("lost", n, "bars", total("lost", n), side=1 if n == "back" else -1, optional=n == "at the end")
-                for n in ("back", "lost", "at the end")
-            ],
-            40,
-            "no file that a task made lost its last copy",
-            per_bucket=True,
-        ),
-    ]
+    return [row("copies", "copies", 76), row("copies", "lost", 40)] if results["copies"].total else []
 
 
 def peer_rows(results):
-    if not results["peers"].tables["totals"]["count"].sum():
-        return []
-    return [
-        Row(
-            "peers",
-            "Transfers, and failures below the line",
-            [
-                Line(
-                    "peers",
-                    n,
-                    "bars",
-                    total("peers", n),
-                    side=-1 if n.endswith("failed") else 1,
-                    optional=n.startswith("extra"),
-                )
-                for n in ("needed ok", "extra copy ok", "needed failed", "extra copy failed")
-            ],
-            80,
-            "no transfer ended",
-            per_bucket=True,
-        )
-    ]
+    return [row("peer-transfers", "peers", 80)] if results["peers"].tables["totals"]["count"].sum() else []
 
 
 LEAST_OF_A_DISK = 0.01  # below this part in use a picture of the disks says nothing, as on the page
@@ -372,67 +297,22 @@ def disk_rows(results):
     if not (results["disk"].tables["fullest"]["share"].max() or 0) >= LEAST_OF_A_DISK:
         return []
 
-    def most(name):
-        def write(r):
-            text = percent(r["disk"].tables["main"][name].max(), 1)
-            if name == "p90":  # its name says already that it is a limit
-                return text.replace("less than ", "")
-            return text if text.startswith("less") else f"at most {text}"
+    def most(r, name):
+        text = percent(r["disk"].tables["main"][name].max(), 1)
+        if name == "p90":  # its name says already that it is a limit
+            return text.replace("less than ", "")
+        return text if text.startswith("less") else f"at most {text}"
 
-        return write
-
-    return [
-        Row(
-            "disk",
-            "Files in the cache, as part of the disk",
-            [Line("disk", n, "line", most(n), dash=n == "max") for n in ("max", "p90", "p50")],
-            80,
-            "nothing was on the disks",
-            unit="share",
-        )
-    ]
+    return [row("disk-use", "disk", 80, most)]
 
 
 def core_rows(results):
-    if not (results["time"].tables["main"]["core_s"].sum() or 0) > 0:
-        return []
-    return [
-        Row(
-            "idle",
-            IDLE,
-            [
-                *(
-                    Line("idle", n, "stack", share("idle", "time", "state", n))
-                    for n in ("tasks waited", "never used", "no task waited")
-                ),
-                value_words("idle", "idle", "idle, lowest to highest"),
-            ],
-            50,
-            "no core was idle",
-        ),
-    ]
+    return [row("idle-cores", "idle", 50)] if (results["time"].tables["main"]["core_s"].sum() or 0) > 0 else []
 
 
 def join_rows(results):
-    if not pick(results["workers"], "whole", "connected", "high"):
-        return []
-    return [
-        Row(
-            "connected",
-            "Connected workers",
-            [Line("workers", "connected", "line", mean("workers", "connected", before="mean "), band=True)],
-            50,
-            "no worker was connected",
-        ),
-        Row(
-            "changes",
-            "New connections, and ends below the line",
-            [Line("leaves", "joined", "bars", total("leaves", "joined")), *leave_lines(results)],
-            56,
-            "no worker connected or left",
-            per_bucket=True,
-        ),
-    ]
+    there = pick(results["workers"], "whole", "connected", "high")
+    return [row("worker-arrivals", "connected", 50), row("worker-arrivals", "changes", 56)] if there else []
 
 
 def manager_lines(result):
@@ -452,80 +332,22 @@ def manager_lines(result):
 def manager_rows(results):
     whole, out = results["manager"].tables["whole"].row(0, named=True), []
     if (whole["sending"] or 0) > 0 or (whole["fetching"] or 0) > 0:
-        out.append(
-            Row(
-                "files",
-                "Part of the time that the manager moved files",
-                [Line("manager", n, "stack", lambda _, n=n: percent(whole[n], 1)) for n in ("sending", "fetching")],
-                50,
-                "it moved no file",
-                unit="share",
-            )
-        )
+        out.append(row("manager", "files", 50, lambda _, name: percent(whole[name], 1)))
     if results["manager"].counted:
-        out.append(
-            Row(
-                "answers",
-                "Time until a worker answered a check",
-                [
-                    Line("manager", n, "line", lambda _, c=c: took(whole[c]))
-                    for n, c in (("longest", "answer_max_s"), ("median", "answer_p50_s"))
-                ],
-                50,
-                "every answer came at once",
-                unit="seconds",
-            )
-        )
+        longest = {"longest": "answer_max_s", "median": "answer_p50_s"}
+        out.append(row("manager", "answers", 50, lambda _, name: took(whole[longest[name]])))
     return out
-
-
-OF_MANAGER = ("application", "choosing", "sending", "receiving", "status", "internal", "polling", "not recorded")
 
 
 def manager_time_rows(results):
     if not results["time"].tables["time"]["spent_s"].sum():
         return []
 
-    def number(series):
-        return lambda r: (
-            f"{percent(pick(r['time'], 'time', series, 'share'), 1)}, "
-            f"{duration(pick(r['time'], 'time', series, 'spent_s'))}"
-        )
+    def number(r, name):
+        part = r["time"].tables["time"].row(by_predicate=pl.col("series") == name, named=True)
+        return f"{percent(part['share'], 1)}, {duration(part['spent_s'])}"
 
-    return [
-        Row(
-            "parts",
-            "Parts of its time, from the performance log",
-            [
-                Line("time", name, "stack", number(name), optional=name in ("choosing", "not recorded"))
-                for name in OF_MANAGER
-            ],
-            90,
-            "nothing is recorded",
-            unit="share",
-        ),
-        Row(
-            "capacity",
-            "Tasks that it can keep running, as TaskVine works it out in this log",
-            [
-                *(
-                    Line("capacity", name, "line", mean("capacity", name, before="mean "))
-                    for name in ("last", "weighted", "recent")
-                ),
-                Line(
-                    "load",
-                    "at the workers",
-                    "line",
-                    mean("load", "at the workers", before="mean "),
-                    dash=True,
-                    label="attempts at the workers, from the debug log",
-                    colour="limit",
-                ),
-            ],
-            70,
-            "nothing is recorded",
-        ),
-    ]
+    return [row("manager-time", "parts", 90, number), row("manager-time", "capacity", 70)]
 
 
 # -------------------------------------------------------------------------------------------------------------- data
@@ -537,22 +359,7 @@ def ledger(facts, window, where):
     The times are those of the log, also where a row reaches out of the range, and the words are those of the page.
     """
     tables = narrow(facts, where) if where else facts
-    held = pl.col("state").is_in(["sent", "running"])
-    good = pl.col("result") == "success"
-    state = (
-        pl.when(pl.col("state").is_in(["idle", "other"]))
-        .then("state")
-        .when(pl.col("state") == "retrieving")
-        .then(pl.lit("waiting"))
-        .when(held & pl.col("result").is_in(["failed", "cancelled", "unfinished"]))
-        .then(pl.col("result").cast(pl.String))
-        .when(pl.col("state") == "sent")
-        .then(pl.lit("waiting"))
-        .when(good & (pl.col("kind") == "recovery"))
-        .then(pl.lit("recovery"))
-        .otherwise(pl.lit("success"))
-    )
-    rows = tables["core_ledger"].select("session", "attempt", "start", "end", "cores", state=state)
+    rows = tables["core_ledger"].select("session", "attempt", "start", "end", "cores", state=STATE)
     a, b = window
     before, after = pl.col("start") < a, pl.col("end") > b
     inside = pl.col("end").clip(a, b) - pl.col("start").clip(a, b)
@@ -626,29 +433,6 @@ def machine_cells(results):
 # ----------------------------------------------------------------------------------------------------------- figures
 
 MEAN = "means over time"
-STATES = ("success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle")
-RUNNING = (
-    "runs and succeeds",
-    "runs and fails",
-    "runs and is not taken",
-    "runs and never ends",
-    "recovery runs",
-    "waits for retrieval",
-)
-CORES = [
-    *(
-        Line(
-            "states",
-            s,
-            "stack",
-            share("states", "time", "state", s),
-            optional=s in ("recovery", "cancelled", "unfinished", "other"),
-        )
-        for s in STATES
-    ),
-    value_words("states", "in use", IN_USE),
-    Line("states", "connected", "line", lambda r: f"mean {mean('states', 'connected')(r)}", dash=True),
-]
 TIMES, SIZES = (
     {name: words_and_colour("distribution", name)[0] for name in names}
     for names in (
@@ -656,163 +440,61 @@ TIMES, SIZES = (
         ("input size", "output size", "transfer speed", "retention", "other retention", "most copies"),
     )
 )
-SHOWS = {"busy": "Cores in use", "lost": "Cores in attempts without success"}
+SHOWS = CHARTS["host-use"]["choices"]["host-use.show"]
 
 # fmt: off
 FIGURES = {f.id: f for f in (
-    Figure("timeline", "Task Execution Details",
-           "What did every core do at each moment, and which attempts ended without success?",
-           {"states": Ask("core_states"),
-            "reasons": Ask("attempts_ended", {"by": "reason"}, WORKFLOW),
-            "reasons_again": Ask("attempts_ended", {"by": "reason"}, RECOVERY)},
-           rows=[Row("cores", "Cores", CORES, 44, "no worker was connected")],  # the words and the numbers
+    figure("timeline", rows=[row("run-overview", "cores", 44)],  # the words and the numbers
            part="bars_of_attempts", data=ledger,
-           choices=(
-               Choice("rows", {"compact": "Compact", "join": "First connection", "machine": "Machine"}, every=False),
-               Choice("timeline.colours", {"state": "By result", "reason": "By reason"}, every=False)),
+           choices=(choice("timeline", "rows", every=False), choice("timeline", "timeline.colours", every=False)),
            replaces="Task Execution Timeline"),
-    Figure("what-happened", "Cores, attempts and workers",
-           "What were the cores used for, when did attempts end without success, and which workers left at that time?",
-           {"states": Ask("core_states"),
-            "ended": Ask("attempts_ended", {"by": "result"}, WORKFLOW),
-            "workers": Ask("workers_connected", what="The numbers of workers"),
-            "queue": Ask("queue_ends", where=WORKFLOW, what="Tasks that ended in the queue"),
-            "leaves": Ask("joins_leaves", what="The numbers of workers")},
-           rows=lambda results: [
-               Row("cores", "Cores", CORES, 78, "no worker was connected"),
-               Row("attempts", "Attempts that ended", [
-                   Line("ended", "success", "bars", total("ended", "success")),
-                   Line("ended", "cancelled", "bars", total("ended", "cancelled"), optional=True),
-                   Line("ended", "failed", "bars", total("ended", "failed"), side=-1)], 56, "no attempt ended",
-                   per_bucket=True),
-               *queue_rows(results),
-               Row("workers", "Workers", lambda r: [
-                   Line("workers", "connected", "line",
-                        lambda r: f"at most {count(pick(r['workers'], 'whole', 'connected', 'high'))}", band=True),
-                   *leave_lines(r)], 60, "no worker was connected")],
-           lines=("cores", "attempts", "queue", "workers"),
+    figure("run-overview", rows=what_happened_rows, row_ids=("cores", "attempts", "queue", "workers"),
            replaces="Core Occupancy, Worker Capacity, Worker Concurrency, Worker Joins and Leaves"),
-    Figure("attempts-over-time", "Attempts over time",
-           "How many attempts were at the workers, how did they end, and how many tasks waited?",
-           {"load": Ask("load"), "stages": Ask("attempt_stages"), "sent": Ask("attempts_sent")},
-           rows=[
-               Row("running", "Attempts at the workers", [
-                   *(Line("load", s, "stack", mean("load", s), optional=s in RUNNING[2:5])
-                     for s in RUNNING),
-                   value_words("load", "at the workers", "at the workers, lowest to highest"),
-                   Line("load", "connected cores", "line", mean("load", "connected cores"), dash=True)], 92,
-                   "no attempt was running", quiet=MEAN),
-               Row("queue", "Waiting in the queue",
-                   [Line("load", s, "stack", mean("load", s), optional=s == "queued recovery")
-                    for s in ("queued tasks", "queued recovery")], 44, "no task was waiting", quiet=MEAN),
-               Row("stages", "The same attempts by how far they were",
-                   [Line("stages", s, "stack", mean("stages", s), optional=s not in ("running", "retrieval"))
-                    for s in STAGES], 72, "no attempt was running", quiet=MEAN),
-               Row("sent", "Attempts sent, those after the first below the line",
-                   [Line("sent", "first", "bars", total("sent", "first")),
-                    Line("sent", "recovery", "bars", total("sent", "recovery"), optional=True),
-                    Line("sent", "again", "bars", total("sent", "again"), side=-1)], 56,
-                   "no attempt was sent", per_bucket=True)],
+    figure("attempts-over-time",
+           rows=[*(row("attempts-over-time", name, height, quiet=MEAN)
+                   for name, height in {"running": 92, "queue": 44, "stages": 72}.items()),
+                 row("attempts-over-time", "sent", 56)],
            replaces="Workflow Pressure, Task Concurrency, Waiting Retrieval by Worker"),
-    Figure("attempts-ended", "How attempts ended",
-           "When did attempts end without success, and with which reason in the log?", workflow_and_recovery("reason"),
-           rows=[Row("ended", "Attempts", reason_lines, 88, "no attempt ended", per_bucket=True)],
+    figure("attempts-ended", rows=[row("attempts-ended", "ended", 88)],
            replaces="Task Throughput, Retry Pressure, Failure Timeline"),
-    Figure("progress", "Workflow progress",
-           "How many tasks had succeeded at each time, and how long did the last ones take?",
-           {"progress": Ask("progress", lines=progress_lines)},
-           rows=[
-               Row("progress", "Tasks", progress_rows, 92, "there is no task",
-                   marks=lambda r: [(t, percent(s, 1))
-                                    for s, t in r["progress"].tables["marks"].iter_rows() if t is not None and s < 1])],
+    figure("progress", lines={"progress": progress_lines}, rows=progress_rows, row_ids=("progress",),
            replaces="Task Completion Percentiles"),
-    Figure("categories", "Categories of tasks",
-           "Which kind of task takes the core time, and which one has attempts without success?",
-           {"categories": Ask("categories")}, draw="categories", data=main_of("categories")),
-    Figure("tries", "Attempts for each task", "How often was a task sent, and which ones were sent most often?",
-           {"tries": Ask("tries")}, draw="tries", data=main_of("tries"),
-           replaces="Retry Pressure"),
-    Figure("waits", "Waiting tasks and idle cores",
-           "What was the state of the run while tasks waited, and while cores were idle?",
-           {"waits": Ask("wait_states", what="The states of waiting tasks"),
-            "idle": Ask("idle_states", what="The states of idle cores")}, draw="waits",
-           data=with_part(("queue", "waits", "main"), ("idle cores", "idle", "time"))),
-    Figure("times", "How long things took",
-           "How long did tasks wait and run, and which of them took much longer than the others?",
-           {"spread": Ask("distribution", lambda what: {"what": what})}, draw="times", data=main_of("spread"),
+    figure("categories", draw="categories", data=main_of("categories")),
+    figure("tries", draw="tries", data=main_of("tries"), replaces="Retry Pressure"),
+    figure("waits", draw="waits", data=with_part(("queue", "waits", "main"), ("idle cores", "idle", "time"))),
+    figure("times", params={"spread": lambda what: {"what": what}}, draw="times", data=main_of("spread"),
            choices=(Choice("times.what", TIMES),),
            replaces="Task Latency Distribution, Task Response Time, Task Execution Time, Task Retrieval Time"),
-    Figure("dependencies", "Files between kinds of tasks", "Which kinds of tasks make the files that others need?",
-           {"feeds": Ask("dependencies")}, draw="dependencies", data=main_of("feeds", "edges"),
+    figure("dependencies", draw="dependencies", data=main_of("feeds", "edges"),
            replaces="Task Dependencies, Task Dependents, Task Subgraphs"),
-    Figure("cores", "Idle cores", "How many cores were idle, and what was the state of the run at that time?",
-           {"time": Ask("core_time"), "idle": Ask("idle_states", what="The states of idle cores")},
-           rows=core_rows, lines=("idle",), nothing="No worker was connected"),
-    Figure("joins", "Workers connected and left", "How many workers were there, and how did they leave?",
-           {"workers": Ask("workers_connected"), "leaves": Ask("joins_leaves")},
-           rows=join_rows, lines=("connected", "changes"), nothing="No worker was connected",
+    figure("idle-cores", rows=core_rows, row_ids=("idle",), nothing="No worker was connected"),
+    figure("worker-arrivals", rows=join_rows, row_ids=("connected", "changes"), nothing="No worker was connected",
            replaces="Worker Concurrency, Worker Joins and Leaves"),
-    Figure("host-use", "Machines over time",
-           "Which machine was connected, how many of its cores were in use, and how many were in attempts without "
-           "success?", {"map": Ask("machine_map", lambda show, order: {"order": order})}, draw="machines",
-           data=machine_cells,
-           choices=(
-               Choice("host-use.show", SHOWS),
-               Choice("host-use.order", {"first": "First connection", "name": "Name", "lost": "Most without success"},
-                      every=False)),
+    figure("host-use", params={"map": lambda show, order: {"order": order}}, draw="machines", data=machine_cells,
+           choices=(choice("host-use", "host-use.show"), choice("host-use", "host-use.order", every=False)),
            replaces="Executing Tasks by Worker, Waiting Retrieval by Worker"),
-    Figure("lifetimes", "How long workers stayed", "Did workers stay to the end, and how did their connections end?",
-           {"stays": Ask("lifetimes")}, draw="lifetimes", data=main_of("stays"), lines=("length",),
-           replaces="Worker Lifetime"),
-    Figure("disk-use", "Disks of the workers", "Which part of the offered disk did the cached files take?",
-           {"disk": Ask("disk_use", lines=columns("max", "p90", "p50"))},
-           rows=disk_rows, lines=("disk",), nothing="Less than 1% of each disk was in use",
-           replaces="Worker Cache Occupancy"),
-    Figure("throughput", "Data over time", "When did data move, on which way, and did transfers wait for each other?",
-           {"rate": Ask("throughput", {"by": "purpose"}, lines=rate_lines), "open": Ask("transfers_open")},
-           rows=route_lines, lines=(*(way.replace(" ", "-") for way in ROUTES), "open"), nothing="No data moved",
+    figure("lifetimes", draw="lifetimes", data=main_of("stays"), row_ids=("length",), replaces="Worker Lifetime"),
+    figure("disk-use", lines={"disk": columns("max", "p90", "p50")}, rows=disk_rows, row_ids=("disk",),
+           nothing="Less than 1% of each disk was in use", replaces="Worker Cache Occupancy"),
+    figure("throughput", lines={"rate": rate_lines}, rows=route_rows,
+           row_ids=(*(way.replace(" ", "-") for way in ROUTES), "open"), nothing="No data moved",
            replaces="Incoming Transfers, Outgoing Transfers, Transfer Throughput"),
-    Figure("routes", "Where the data went", "How much data went which way, how fast, and what failed?",
-           {"routes": Ask("routes")}, draw="routes", data=main_of("routes"),
-           replaces="Cumulative Data"),
-    Figure("peer-transfers", "Transfers between workers",
-           "How many transfers between workers ended well, and how many failed?", {"peers": Ask("peer_transfers")},
-           rows=peer_rows, lines=("peers",), nothing="No worker sent a file to another",
+    figure("routes", draw="routes", data=main_of("routes"), replaces="Cumulative Data"),
+    figure("peer-transfers", rows=peer_rows, row_ids=("peers",), nothing="No worker sent a file to another",
            replaces="Outgoing Transfers"),
-    Figure("failures", "Failed transfers between workers",
-           "Which errors did they have, and from which machines did they come?", {"peers": Ask("peer_transfers")},
-           draw="failures", data=main_of("peers", "errors")),
-    Figure("host-matrix", "From machine to machine",
-           "Between which machines did files move, how much and with which speed, and where did transfers fail?",
-           {"pairs": Ask("host_matrix", lambda show: {})}, draw="matrix", data=main_of("pairs"),
-           choices=(Choice("host-matrix.show", {"speed": "Speed", "bytes": "Bytes"}),),
-           replaces="Transfer Throughput"),
-    Figure("cached-bytes", "Data in the caches",
-           "How much data was at the workers, and how much of it were further copies?",
-           {"cached": Ask("cached_bytes"), "one": Ask("distinct_bytes"), "copied": Ask("copied_bytes")},
-           rows=cached_rows, lines=("cached", "copied"), nothing="Nothing was in the caches",
+    figure("failed-transfers", draw="failures", data=main_of("peers", "errors")),
+    figure("host-matrix", params={"pairs": lambda show: {}}, draw="matrix", data=main_of("pairs"),
+           choices=(choice("host-matrix", "host-matrix.show"),), replaces="Transfer Throughput"),
+    figure("cached-bytes", rows=cached_rows, row_ids=("cached", "copied"), nothing="Nothing was in the caches",
            replaces="Cumulative Data Created"),
-    Figure("hits", "Inputs at the start of an attempt",
-           "Which inputs needed no new transfer, and from where did the others come?", {"hits": Ask("cache_hits")},
-           draw="hits", data=main_of("hits")),
-    Figure("copies", "Copies of temporary files",
-           "How many copies did the files have that tasks made, and when were the last ones lost?",
-           {"copies": Ask("copies"), "lost": Ask("files_lost")},
-           rows=copy_rows, lines=("copies", "lost"), nothing="The run made no temporary file",
+    figure("input-cache-hits", draw="hits", data=main_of("hits")),
+    figure("copies", rows=copy_rows, row_ids=("copies", "lost"), nothing="The run made no temporary file",
            replaces="Peak Replicas"),
-    Figure("file-sizes", "Sizes and speeds", "How large are the files, and how fast do they move?",
-           {"sizes": Ask("distribution", lambda what: {"what": what})}, draw="sizes", data=main_of("sizes"),
-           choices=(Choice("file-sizes.what", SIZES),),
-           replaces="File Sizes, File Retention Time"),
-    Figure("manager", "The manager and the files",
-           "How much of its time did the manager spend on files, and how long did the answers of the workers take?",
-           {"manager": Ask("manager", lines=manager_lines)},
-           rows=manager_rows, lines=("files", "answers"), nothing="The manager moved no file and asked no worker"),
-    Figure("manager-time", "Time of the manager",
-           "What did the manager spend its time on, and how many tasks can it keep running?",
-           {"time": Ask("manager_time", what="The time of the manager"),
-            "capacity": Ask("manager_capacity", what="The capacity of the manager"), "load": Ask("load")},
-           rows=manager_time_rows, lines=("parts", "capacity"),
+    figure("file-sizes", params={"sizes": lambda what: {"what": what}}, draw="sizes", data=main_of("sizes"),
+           choices=(Choice("file-sizes.what", SIZES),), replaces="File Sizes, File Retention Time"),
+    figure("manager", lines={"manager": manager_lines}, rows=manager_rows, row_ids=("files", "answers"),
+           nothing="The manager moved no file and asked no worker"),
+    figure("manager-time", rows=manager_time_rows, row_ids=("parts", "capacity"),
            nothing="There is no performance log of this manager beside the debug log"),
 )}
 # fmt: on

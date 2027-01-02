@@ -59,8 +59,10 @@ def kinds_of(frame, *names):
         yield kind, frame.filter(*(pl.col(name) == value for name, value in zip(names, kind))).drop(names)
 
 
-# A transfer whose worker left brought nothing either
-FAILED_TRANSFER = ["failed", "worker left"]
+# A transfer whose worker left, or that the manager gave up, brought nothing either.  One of a file that the worker did
+# not have never began, and of one without an end in the log nobody knows, so these two are neither good nor failed
+FAILED_TRANSFER = ["failed", "worker left", "given up"]
+TRANSFER_FAILED = pl.col("result").is_in(FAILED_TRANSFER)
 
 
 def cause(column="error"):
@@ -85,16 +87,7 @@ def cause(column="error"):
             "bytes": ("bytes", "of those that worked"),
             "seconds": ("s", "time of those from the start of the fetch to its end, all added"),
             "p50_speed": ("bytes/s", "median speed of those that took at least 1 ms"),
-            "p10_speed": ("bytes/s", "a tenth of these had less"),
-            "waited_p50_s": (
-                "s",
-                (
-                    "median time from the request to the start of the fetch, null for a transfer of the "
-                    "manager, which begins at once"
-                ),
-            ),
             "waited_max_s": ("s", "longest of these times"),
-            "took_p50_s": ("s", "median time from the start of the fetch to its end, with the time to connect"),
             "took_max_s": ("s", "longest"),
         }
     },
@@ -116,7 +109,7 @@ def routes(result, facts, a, b):
     counts = rows.group_by("route", "purpose").agg(
         transfers=pl.len().cast(pl.Int64),
         ok=(pl.col("result") == "ok").sum().cast(pl.Int64),
-        failed=pl.col("result").is_in(FAILED_TRANSFER).sum().cast(pl.Int64),
+        failed=TRANSFER_FAILED.sum().cast(pl.Int64),
         **{c: pl.col(c).filter(pl.col("result") == "ok").sum() for c in ("bytes", "seconds")},
     )
     wait = pl.col("started") - pl.col("requested")
@@ -126,13 +119,11 @@ def routes(result, facts, a, b):
             route=pl.lit(route),
             purpose=pl.lit(purpose),
             p50_speed=speed.median(),
-            p10_speed=speed.quantile(0.1, "linear"),
             **(
-                {"waited_p50_s": wait.median(), "waited_max_s": wait.max()}
+                {"waited_max_s": wait.max()}
                 if "manager" not in route
-                else dict.fromkeys(("waited_p50_s", "waited_max_s"), pl.lit(None, pl.Float64))
+                else dict.fromkeys(("waited_max_s",), pl.lit(None, pl.Float64))
             ),
-            took_p50_s=pl.col("seconds").median(),
             took_max_s=pl.col("seconds").max(),
         )
         for (route, purpose), mine in kinds_of(
@@ -143,9 +134,7 @@ def routes(result, facts, a, b):
         schema={
             "route": pl.String,
             "purpose": pl.String,
-            **dict.fromkeys(
-                ("p50_speed", "p10_speed", "waited_p50_s", "waited_max_s", "took_p50_s", "took_max_s"), pl.Float64
-            ),
+            **dict.fromkeys(("p50_speed", "waited_max_s", "took_max_s"), pl.Float64),
         }
     )
     result.tables["main"] = counts.join(pl.concat([nothing, *times]), ["route", "purpose"], "left").sort(
@@ -294,7 +283,7 @@ def transfers_open(result, facts, a, b):
             .filter(pl.col("route").is_in(["worker to worker", "url to worker"]))
             .select("requested", "started", "result", end=pl.col("ended").fill_null(facts["run"]["duration_s"][0]))
         )
-        ok = ~pl.col("result").is_in(FAILED_TRANSFER)
+        ok = ~TRANSFER_FAILED
         rows = rows.with_columns(begun=pl.min_horizontal(pl.coalesce("started", "end"), "end"))
         return rows.select("requested", "end"), lines_of(
             {
@@ -312,7 +301,7 @@ def transfers_open(result, facts, a, b):
 
 @metric(
     "Do transfers between workers work?",
-    "Transfers between workers by their end.",
+    "Transfers between Workers by their end.",
     ("transfers", "sessions"),
     {
         "main": {
@@ -350,15 +339,19 @@ def transfers_open(result, facts, a, b):
 def peer_transfers(result, facts, a, b):
     bounds, result.bucket_s = edges(a, b)
     rows = facts["transfers"].filter((pl.col("route") == "worker to worker") & pl.col("ended").is_not_null())
-    rows = inside(rows, a, b, facts["run"]["duration_s"][0], "ended").with_columns(ok=pl.col("result") == "ok")
-    rows = rows.with_columns(series=pl.col("purpose") + pl.when("ok").then(pl.lit(" ok")).otherwise(pl.lit(" failed")))
+    rows = inside(rows, a, b, facts["run"]["duration_s"][0], "ended").with_columns(
+        ok=pl.col("result") == "ok", bad=TRANSFER_FAILED
+    )
+    rows = rows.with_columns(
+        series=pl.col("purpose") + pl.when("bad").then(pl.lit(" failed")).when("ok").then(pl.lit(" ok"))
+    )
     result.tables["main"] = counts_over_time(
         rows, "ended", bounds, ["needed ok", "needed failed", "extra copy ok", "extra copy failed"]
     )
     totals(result)
     source = facts.every_session().select(source_session="session", host="host")
     bad = (
-        rows.filter(~pl.col("ok"))
+        rows.filter("bad")
         .join(source, "source_session", "left")
         .sort("line")
         .with_columns(cause=pl.when(pl.col("result") == "worker left").then(pl.lit("worker left")).otherwise(cause()))
@@ -376,7 +369,7 @@ def peer_transfers(result, facts, a, b):
     result.tables["sources"] = (
         rows.join(source, "source_session", "left")
         .group_by("host")
-        .agg(failed=(~pl.col("ok")).sum().cast(pl.Int64), transfers=pl.len().cast(pl.Int64))
+        .agg(failed=pl.col("bad").sum().cast(pl.Int64), transfers=pl.len().cast(pl.Int64))
         .filter(pl.col("failed") > 0)
         .sort("failed", "host", descending=[True, False])
     )
@@ -385,7 +378,7 @@ def peer_transfers(result, facts, a, b):
         .agg(
             transfers=pl.len().cast(pl.Int64),
             ok=pl.col("ok").sum().cast(pl.Int64),
-            failed=(~pl.col("ok")).sum().cast(pl.Int64),
+            failed=pl.col("bad").sum().cast(pl.Int64),
         )
         .sort("same_machine")
     )
@@ -394,7 +387,7 @@ def peer_transfers(result, facts, a, b):
 
 @metric(
     "Which machine sends to which, and how well?",
-    "Transfers between workers by their end, for each pair of machines.",
+    "Transfers between Workers by their end, for each pair of machines.",
     ("transfers", "sessions"),
     {
         "main": {
@@ -463,7 +456,7 @@ def host_matrix(result, facts, a, b, most):
 
 @metric(
     "How much did each machine send and receive, with which speed, and how many of its transfers failed?",
-    "Transfers between workers by their end, for each machine, and files from the manager.",
+    "Transfers between Workers by their end, for each machine, and files from the manager.",
     ("transfers", "sessions", "source_skips"),
     {
         "main": {
@@ -507,7 +500,16 @@ def host_transfers(result, facts, a, b):
         b,
         length,
         "ended",
-    ).select("route", "source_session", "dest_session", "same_machine", "seconds", "bytes", ok=pl.col("result") == "ok")
+    ).select(
+        "route",
+        "source_session",
+        "dest_session",
+        "same_machine",
+        "seconds",
+        "bytes",
+        ok=pl.col("result") == "ok",
+        bad=TRANSFER_FAILED,
+    )
     peers = rows.filter(pl.col("route") == "worker to worker")
     timed = pl.col("ok") & (pl.col("seconds") >= 0.01) & ~pl.col("same_machine")
     speed = (pl.col("bytes") / pl.col("seconds")).filter(timed)
@@ -520,7 +522,7 @@ def host_transfers(result, facts, a, b):
             .agg(
                 pl.len().cast(pl.Int64).alias(n),
                 pl.col("bytes").filter("ok").sum().alias(size),
-                (~pl.col("ok")).sum().cast(pl.Int64).alias(failed),
+                pl.col("bad").sum().cast(pl.Int64).alias(failed),
                 speed.median().alias(fast),
                 timed.sum().alias(f"{n}_timed"),
                 pl.col("seconds").filter(timed).sum().alias(f"{n}_s"),
@@ -882,7 +884,6 @@ def copies(result, facts, a, b):
             "back": ("files", "of these, that had a copy again in the time range"),
             "back_later": ("files", "of these, that had a copy again only after the time range"),
             "back_p50_s": ("s", "median time until they had a copy again"),
-            "back_max_s": ("s", "longest"),
             "at_end": ("files", "lost after the last attempt"),
         },
     },
@@ -952,7 +953,6 @@ def files_lost(result, facts, a, b):
         back=returned.sum().fill_null(0).cast(pl.Int64),
         back_later=(~returned).sum().fill_null(0).cast(pl.Int64),
         back_p50_s=away.median(),
-        back_max_s=away.max(),
     ).with_columns(at_end=pl.lit(len(here) - len(bad), pl.Int64))
     result.counted = result.total = len(here)
 
@@ -1012,12 +1012,13 @@ def file_costs(result, facts, a, b, by, rows):
                 "line",
                 pl.col("file").fill_null(-1),
                 good=ok,
+                bad=TRANSFER_FAILED,
                 extra=ok & (pl.col("purpose") == "extra copy"),
                 size=pl.col("bytes").fill_null(0),
             )
             .sort("ended")
         )
-        return [moved[column].to_numpy() for column in ("ended", "file", "line", "good", "extra", "size")]
+        return [moved[column].to_numpy() for column in ("ended", "file", "line", "good", "bad", "extra", "size")]
 
     ended, *columns = result.once("moved files", make)
     here = slice(
@@ -1026,7 +1027,7 @@ def file_costs(result, facts, a, b, by, rows):
     )
     result.total = here.stop - here.start
     named = columns[0][here] >= 0
-    file, line, good, extra, size = (column[here][named] for column in columns)
+    file, line, good, bad, extra, size = (column[here][named] for column in columns)
     result.counted = len(file)
 
     def describe():
@@ -1052,7 +1053,7 @@ def file_costs(result, facts, a, b, by, rows):
     each = (
         small.with_columns(
             transfers=count(np.ones(len(file))),
-            failed=count(~good),
+            failed=count(bad),
             moved_bytes=count(good * size),
             extra_bytes=count(extra * size),
         )

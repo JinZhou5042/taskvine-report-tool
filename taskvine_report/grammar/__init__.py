@@ -55,8 +55,11 @@ def first_line_if_not_a_log(paths):
     return None
 
 
-def scan(paths, engine=None):
-    """Reads the files of one log in order, with the engine in C when it is there."""
+def scan(paths, engine=None, sizes=None):
+    """Reads the files of one log in order, with the engine in C when it is there.
+
+    With sizes only so many bytes of each file are read, since a manager can still write to its log.
+    """
     more = ()
     if engine is None:
         if compiled_scanner:
@@ -67,6 +70,7 @@ def scan(paths, engine=None):
     store = tempfile.TemporaryFile()
     found = engine(
         [os.fspath(p) for p in paths],
+        list(sizes) if sizes else [os.stat(p).st_size for p in paths],
         RULES.for_engine,
         RULES.types,
         store.fileno(),

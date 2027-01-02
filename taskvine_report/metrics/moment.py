@@ -4,7 +4,8 @@ import polars as pl
 
 from ..formatting import ENDS
 from .core import metric
-from .data import cause
+from .data import TRANSFER_FAILED, cause
+from .load import STAGES, STATE, stages
 
 # What can happen, and whether it hurts the run.  The order is the one of the list
 EVENTS = {
@@ -23,21 +24,6 @@ EVENTS = {
     "task submitted": False,
 }
 
-USE = (
-    pl.when(pl.col("state").is_in(["idle", "other"]))
-    .then("state")
-    .when(pl.col("state") == "retrieving")
-    .then(pl.lit("waiting"))
-    .when(pl.col("result").is_in(["cancelled", "unfinished"]))
-    .then(pl.col("result").cast(pl.String))
-    .when(pl.col("result") != "success")
-    .then(pl.lit("failed"))
-    .when(pl.col("state") == "sent")
-    .then(pl.lit("waiting"))
-    .when(pl.col("kind") == "recovery")
-    .then(pl.lit("recovery"))
-    .otherwise(pl.lit("success"))
-)
 USES = ("success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle")
 
 
@@ -53,7 +39,7 @@ USES = ("success", "recovery", "failed", "cancelled", "unfinished", "waiting", "
             "what": (
                 "",
                 "workers, machines, connected cores, workers with all cores in use, some cores in use, no core in use, "
-                "attempts sent, running, retrieving, tasks waiting, transfers",
+                "attempts in each state of the table running, tasks waiting, transfers",
             ),
             "value": ("", "how many at the moment, null when the log does not say it"),
         },
@@ -86,13 +72,13 @@ USES = ("success", "recovery", "failed", "cancelled", "unfinished", "waiting", "
                 (
                     "attempt failed, task failed in the queue, worker left, transfer failed, library failed, "
                     "recovery task submitted, message, worker joined, attempt sent, attempt succeeded, attempt "
-                    "cancelled, task ended in the queue for one with no result taken, task submitted, and only as "
+                    "cancelled, task ended in the queue for a result not retrieved, task submitted, and only as "
                     "numbers attempt finished, transfer asked for, transfer worked, transfer without an answer, "
                     "library sent, library started, library ended, file deleted"
                 ),
             ),
             "text": ("", "the reason, for a transfer its route, null when there is none to tell"),
-            "hurts": ("", "an end without success, a failed transfer or a connection that ended"),
+            "hurts": ("", "a failed attempt, a failed transfer or a connection that ended"),
             "count": ("", "in the seconds around the moment"),
         },
         "events": {
@@ -126,7 +112,7 @@ USES = ("success", "recovery", "failed", "cancelled", "unfinished", "waiting", "
             "try": ("", "number of the try"),
             "category": ("", "category"),
             "kind": ("", "workflow or recovery"),
-            "state": ("", "sent, running, retrieving"),
+            "state": ("", "as in attempt_stages"),
             "since": ("s", "when it was sent"),
             "cores": ("cores", "held"),
             "result": ("", "how it will end"),
@@ -166,7 +152,7 @@ def moment(result, facts, a, b, at, around, most):
     short = lambda frame: frame.head(most) if most else frame
     names = facts.every_session().select("session", "worker", "host")
 
-    ledger = rows_at_moment(facts, "core_ledger", "start", "end", at).with_columns(use=USE)
+    ledger = rows_at_moment(facts, "core_ledger", "start", "end", at).with_columns(use=STATE)
     workers = workers_now(facts, ledger, at)
     running = attempts_now(facts, names, at)
     queued = rows_at_moment(facts, "waits", "start", "end", at)
@@ -220,16 +206,13 @@ def workers_now(facts, ledger, at):
 
 def attempts_now(facts, names, at):
     """The attempts that are at a worker, each with its state at the moment."""
-    state = (
-        pl.when(pl.col("finished") <= at)
-        .then(pl.lit("retrieving"))
-        .when(pl.col("exec_start") > at)
-        .then(pl.lit("sent"))
-        .otherwise(pl.lit("running"))
-    )
-    attempts = rows_at_moment(facts, "attempts", "dispatched", "end", at).join(names, "session", "left")
+    attempts = rows_at_moment(facts, "attempts", "dispatched", "end", at)
+    # At the last moment every stage is over, and the attempt is still in its last one
+    now = stages(facts, attempts).filter(pl.col("start") <= at).sort("start", maintain_order=True)
+    state = now.group_by("attempt").agg(state=pl.col("stage").last())
+    attempts = attempts.join(state, "attempt", "left", maintain_order="left").join(names, "session", "left")
     about = ("session", "worker", "host", "attempt", "task", "try", "category", "kind")
-    return attempts.select(*about, state.alias("state"), "cores", "result", since="dispatched")
+    return attempts.select(*about, "state", "cores", "result", since="dispatched")
 
 
 def transfers_now(facts, at):
@@ -269,7 +252,7 @@ def counts_now(workers, ledger, running, queued, transfers):
         "workers with all cores in use": ((busy > 0) & all_busy).sum(),
         "workers with some cores in use": ((busy > 0) & ~all_busy).sum(),
         "workers with no core in use": (busy <= 0).sum(),
-        **{f"attempts {name}": (running["state"] == name).sum() for name in ("sent", "running", "retrieving")},
+        **{f"attempts {name}": (running["state"] == name).sum() for name in STAGES},
         "tasks waiting": len(queued),
         "transfers": len(transfers),
     }
@@ -343,7 +326,13 @@ def only_counted(tables, a, b):
         ("attempt finished", "attempts", "finished", pl.lit(True), None),
         ("transfer asked for", "transfers", "requested", pl.lit(True), route),
         ("transfer worked", "transfers", "ended", result == "ok", route),
-        ("transfer without an answer", "transfers", "ended", ~result.is_in(["ok", "failed"]), route + ", " + result),
+        (
+            "transfer without an answer",
+            "transfers",
+            "ended",
+            (result != "ok") & ~TRANSFER_FAILED,
+            route + ", " + result,
+        ),
         ("library sent", "libraries", "sent", pl.lit(True), None),
         ("library started", "libraries", "started", pl.lit(True), None),
         ("library ended", "libraries", "ended", ended != "failed", ended),
@@ -438,10 +427,12 @@ def happened(rows, facts, names, a, b):
         pl.when(pl.col("left_reason") == "unknown").then(pl.lit("reason not known")).otherwise("left_reason"),
         ~pl.col("left_reason").is_in(ENDS["planned"]),
     )
-    moved = near(rows["transfers"].filter(pl.col("result") == "failed"), "ended")
+    moved = near(rows["transfers"].filter(TRANSFER_FAILED), "ended")
     dest = pl.coalesce("dest_session", "source_session")
     add(
-        moved.with_columns(session=dest).join(names, "session", "left").with_columns(short=cause()),
+        moved.with_columns(session=dest)
+        .join(names, "session", "left")
+        .with_columns(short=pl.when(pl.col("result") == "failed").then(cause()).otherwise("result")),
         "transfer failed",
         pl.coalesce("end_line", "line"),
         pl.col("route") + pl.lit(", ") + pl.col("short"),

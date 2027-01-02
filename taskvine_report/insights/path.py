@@ -1,4 +1,4 @@
-"""The chain of steps before the end of the run."""
+"""The critical path of the run."""
 
 import numpy as np
 import polars as pl
@@ -125,7 +125,7 @@ def positions_of(keys, key):
 
 
 def critical_path(facts):
-    """The chain of steps that ends with the last task, from the start to the end of the run without a gap."""
+    """The critical path that ends with the last task, from the start to the end of the run without a gap."""
     s = Steps(facts)
     length = facts["run"]["duration_s"][0]
     a = s.attempt
@@ -138,7 +138,7 @@ def critical_path(facts):
         if start < t or what in (
             "lost",
             "cancelled",
-        ):  # also an attempt without success within one step of the clock of the log, so that all of them count
+        ):  # also a failed attempt within one step of the clock of the log, so that all of them count
             out.append(
                 (
                     attempt,

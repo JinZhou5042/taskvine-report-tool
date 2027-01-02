@@ -15,8 +15,9 @@ MINI_TASK = 5  # the type of such a file in the message "cache-update"
 
 def replicas(log, transfers, file_messages, connections):
     """The table of the copies."""
-    brought = brought_by_transfers(transfers)
-    reported = reported_by_workers(file_messages.reports)
+    late = reports_after_the_end(file_messages)
+    brought = brought_by_transfers(transfers).filter(~pl.col("line").is_in(late.implode()))
+    reported = reported_by_workers(file_messages.reports.filter(~pl.col("line").is_in(late.implode())))
     copies = find_copies(*events(log, brought, reported, file_messages))
     both = pl.concat([brought, reported])
     found = rows_at(both, copies.row + copies.reported * len(brought))
@@ -41,6 +42,23 @@ def replicas(log, transfers, file_messages, connections):
         source=words_of(found["source"].to_numpy(), SOURCES),
         end_reason=words_of(found["why"].to_numpy(), END_REASONS),
     )
+
+
+def reports_after_the_end(m):
+    """The lines of the reports about files that the manager deleted while they were on their way.
+
+    The worker had sent such a report before it read the message "unlink", so there is no copy after it.  TaskVine takes
+    the first answer after a request in the same way, and a word that the file is not there is an answer too.
+    """
+    place = ["session", "file", "line"]
+    requests = pl.concat([frame.select(place) for frame in (m.puts, m.asks, m.mini_tasks)])
+    answers = pl.concat([m.reports.select(place, good=True), m.broken.select(place, good=False)])
+    answers = answers.with_columns(before=pl.col("line").shift(1).over("session", "file", order_by="line"))
+    found = answers.filter("good").drop("good").sort("line")
+    found = asof(found, m.unlinks.select(*place, deleted="line"), ["session", "file"]).drop_nulls("deleted")
+    found = asof(found, requests.with_columns(asked="line"), ["session", "file"])
+    waited = pl.col("before").is_null() | (pl.col("before") < pl.col("asked"))
+    return found.filter((pl.col("asked") < pl.col("deleted")) & waited)["line"]
 
 
 def brought_by_transfers(transfers):

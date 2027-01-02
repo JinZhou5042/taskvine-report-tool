@@ -20,10 +20,10 @@ const MOST = 60, FEW = 6;
 export const fitting = ([a, b]) => AROUND.find(n => n >= (b - a) / 200) ?? AROUND.at(-1);
 
 const what = (one, many = `${one}s`) => n => plural(n, one, many);
-const COUNTED = {"attempt failed": what("attempt ended without success", "attempts ended without success"), "transfer failed": what("transfer failed", "transfers failed"), "library failed": what("library failed", "libraries failed"),
+const COUNTED = {"attempt failed": what("attempt failed", "attempts failed"), "transfer failed": what("transfer failed", "transfers failed"), "library failed": what("library failed", "libraries failed"),
   "recovery task submitted": what("recovery task was submitted", "recovery tasks were submitted"), message: what("message of the manager", "messages of the manager"), "worker joined": what("worker connected", "workers connected"), "attempt sent": what("attempt was sent", "attempts were sent"),
-  "attempt succeeded": what("attempt succeeded", "attempts succeeded"), "attempt cancelled": what("attempt ended with no result taken", "attempts ended with no result taken"), "task submitted": what("task was submitted", "tasks were submitted"),
-  "task failed in the queue": what("task failed in the queue", "tasks failed in the queue"), "task ended in the queue": what("task ended in the queue with no result taken", "tasks ended in the queue with no result taken"),
+  "attempt succeeded": what("attempt succeeded", "attempts succeeded"), "attempt cancelled": what("attempt ended with the result not retrieved", "attempts ended with the result not retrieved"), "task submitted": what("task was submitted", "tasks were submitted"),
+  "task failed in the queue": what("task failed in the queue", "tasks failed in the queue"), "task ended in the queue": what("task ended in the queue with the result not retrieved", "tasks ended in the queue with the result not retrieved"),
   "attempt finished": what("attempt was finished at its worker", "attempts were finished at their workers"), "transfer asked for": what("transfer was asked for", "transfers were asked for"), "transfer worked": what("transfer worked", "transfers worked"), "transfer without an answer": what("transfer ended without an answer", "transfers ended without an answer"),
   "library sent": what("library was sent", "libraries were sent"), "library started": what("library started", "libraries started"), "library ended": what("library ended", "libraries ended"), "file deleted": what("file was deleted by the program", "files were deleted by the program")};
 
@@ -36,11 +36,11 @@ const said = ({what, text}) => ["attempt failed", "task failed in the queue"].in
 function tells(e) {
   const why = e.text ? `, ${said(e)}` : "", place = e.worker === null ? null : [" at ", link("worker", e.worker, `worker ${id(e.worker)}`)];
   switch (e.what) {
-    case "attempt failed": return ["Task ", link("task", e.task), " ended without success", place, why];
+    case "attempt failed": return ["Task ", link("task", e.task), " failed", place, why];
     case "task failed in the queue": return ["Task ", link("task", e.task), " failed in the queue", why];
-    case "task ended in the queue": return ["Task ", link("task", e.task), " ended in the queue with no result taken"];
+    case "task ended in the queue": return ["Task ", link("task", e.task), " ended in the queue with the result not retrieved"];
     case "attempt succeeded": return ["Task ", link("task", e.task), " succeeded", place];
-    case "attempt cancelled": return ["Task ", link("task", e.task), " ended with no result taken", place];
+    case "attempt cancelled": return ["Task ", link("task", e.task), " ended with the result not retrieved", place];
     case "attempt sent": return ["Task ", link("task", e.task), " was sent", e.worker === null ? null : [" to ", link("worker", e.worker, `worker ${id(e.worker)}`)]];
     case "task submitted": return ["Task ", link("task", e.task), " was submitted"];
     case "recovery task submitted": return ["Recovery task ", link("task", e.task), " was submitted", e.file === null ? null : [", to make ", link("file", e.file, `file ${id(e.file)}`), " again"]];
@@ -78,18 +78,18 @@ export async function moment(run, t, signal) {
       bars(cores.filter(r => r.cores > 0).map(r => ({label: named("core_states", r.use).label, value: r.share, colour: named("core_states", r.use).colour, text: level(r.cores), more: percent(r.share, 1)})), 1)]
       : h("p", {class: "quiet"}, "No worker was connected."),
 
-    h("h3", {}, "Attempts"), h("p", {}, `${list([["running", "ran"], ["sent", `${plural(n("attempts sent"), "was", "were")} sent and had not begun`], ["retrieving", "had finished and waited for the manager"]].filter(([k]) => n(`attempts ${k}`)).map(([k, did]) => `${count(n(`attempts ${k}`))} ${did}`)) || "No attempt was at a worker"}.`),
+    h("h3", {}, "Attempts"), h("p", {}, `${list([["running", "ran"], ["sent", `${plural(n("attempts sent"), "was", "were")} dispatched and not started`], ["ended there", "had ended, which the manager did not know yet"], ["retrieval", "had finished and waited for the manager"], ["times not known", `${plural(n("attempts times not known"), "was", "were")} there, and the log does not say since when ${plural(n("attempts times not known"), "it", "they")} ran`]].filter(([k]) => n(`attempts ${k}`)).map(([k, did]) => `${count(n(`attempts ${k}`))} ${did}`)) || "No attempt was at a worker"}.`),
     running.length ? [h("p", {class: "quiet"}, running.length > FEW ? "The ones that were sent first" : "All of them"), h("ul", {class: "events"}, running.slice(0, FEW).map(a => h("li", {}, h("span", {class: "when"}, duration(t - a.since)), h("span", {}, swatch(named("core_states", a.result === "success" ? a.kind === "recovery" ? "recovery" : "success" : ["unfinished", "cancelled"].includes(a.result) ? a.result : "failed").colour), " Task ", link("task", a.task), `, attempt ${count(a.try)}, at `, link("worker", a.worker, `worker ${id(a.worker)}`))))),
-      h("p", {}, rows("attempts", {}, "Show all in Lists", instant))] : null,
+      h("p", {}, rows("attempts", {}, "Show all in Log Records", instant))] : null,
 
     h("h3", {}, "Tasks in the queue"), states.length ? [h("p", {}, `${some(n("tasks waiting"), "task")} waited, the longest for ${duration(t - Math.min(...states.map(c => c.since)))}.  Below is the state of the run for the largest part of each wait.`),
-      bars(states.map(c => ({label: named("wait_states", c.state).label, value: c.tasks, colour: "neutral", text: count(c.tasks), more: c.recovery ? `${count(c.recovery)} recovery` : ""}))), h("p", {}, rows("waits", {}, "Show all in Lists", instant))] : h("p", {class: "quiet"}, "No task was waiting."),
+      bars(states.map(c => ({label: named("wait_states", c.state).label, value: c.tasks, colour: "neutral", text: count(c.tasks), more: c.recovery ? `${count(c.recovery)} recovery` : ""}))), h("p", {}, rows("waits", {}, "Show all in Log Records", instant))] : h("p", {class: "quiet"}, "No task was waiting."),
 
-    h("h3", {}, "Transfers under way"), moving.length ? [h("ul", {class: "events"}, moving.map(m => h("li", {}, h("span", {class: "when"}, count(m.transfers)), h("span", {}, `${named("routes", m.route).label}, ${named("routes", m.purpose).label}`, h("span", {class: "quiet"}, `, ${m.bytes === null ? "size not known" : size(m.bytes)}`))))), h("p", {}, rows("transfers", {}, "Show all in Lists", instant))] : h("p", {class: "quiet"}, "No data was moving."),
+    h("h3", {}, "Transfers under way"), moving.length ? [h("ul", {class: "events"}, moving.map(m => h("li", {}, h("span", {class: "when"}, count(m.transfers)), h("span", {}, `${named("routes", m.route).label}, ${named("routes", m.purpose).label}`, h("span", {class: "quiet"}, `, ${m.bytes === null ? "size not known" : size(m.bytes)}`))))), h("p", {}, rows("transfers", {}, "Show all in Log Records", instant))] : h("p", {class: "quiet"}, "No data was moving."),
 
     h("h3", {}, "What happened around it"), choice("Before and after", Object.fromEntries(AROUND.map(s => [s, duration(s)])), () => String(around), s => change({around: Number(s)}, "replace")).node,
     counts.length ? h("ul", {class: "counts"}, counts.map(c => h("li", {class: c.hurts ? null : "quiet"}, swatch(colour(c)), " ", h("b", {}, count(c.count)), ` ${c.what === "worker left" ? `${plural(c.count, "worker")} ${gone(c.text === "reason not known" ? "unknown" : c.text, c.count)}` : `${COUNTED[c.what](c.count)}${c.text ? `, ${said(c)}` : ""}`}`))) : null, lines(run, inThem, counts.length, filters.length, signal),
-    events.length ? [h("p", {class: "quiet"}, tables.events.rows === MOST ? `The ${count(events.length)} that are nearest to the moment, first what ended without success` : "In the order of the log"),
+    events.length ? [h("p", {class: "quiet"}, tables.events.rows === MOST ? `The ${count(events.length)} that are nearest to the moment, failures first` : "In the order of the log"),
       h("ul", {class: "events"}, events.map(e => h("li", {class: e.hurts ? null : "calm"}, link("moment", e.time, h("span", {class: "when"}, offset(e.time - t, exact))), h("span", {}, swatch(colour(e)), " ", tells(e), " ", inLog(run, [{label: e.what, line: e.line}], signal)))))] : null];
   return {title: `At ${stamp(t, exact)}`, node: h("div", {class: "moment"}, node)};
 }

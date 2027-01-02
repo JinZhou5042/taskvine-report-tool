@@ -31,15 +31,15 @@ import * as workersCards from "./views/workers.js";
 
 // The pages.  views(run, all runs) gives the entries of the menu in the margin, which stand below each other on the page.  A page with make draws itself for all of
 // its entries, and still is for a page where the window of time has no meaning
-const PAGES = {overview: {title: "Run", views: overviewCards.overview}, tasks: {title: "Tasks", views: tasksCards.tasks}, workers: {title: "Workers", views: workersCards.workers}, data: {title: "Data", views: dataCards.data},
-  explorer: {title: "Lists", views: listViews, make: explorer}, compare: {title: "Compare", views: others, make: compare, still: true}};
+const PAGES = {overview: {title: "Overview", views: overviewCards.overview}, tasks: {title: "Tasks", views: tasksCards.tasks}, workers: {title: "Workers", views: workersCards.workers}, data: {title: "Files", views: dataCards.data},
+  explorer: {title: "Log Records", views: listViews, make: explorer}, compare: {title: "Compare Runs", views: others, make: compare, still: true}};
 for (const [name, {title}] of Object.entries(PAGES)) pages[name] = title;
 for (const made of [overviewCards, timelineCards, tasksCards, workersCards, dataCards]) for (const spec of Object.values(made)) if (spec.id && spec.title) cards[spec.id] = spec.title;
 cards[laststepsCards.spec.id] = laststepsCards.spec.title;
 for (const [name, {title}] of Object.entries(LISTS)) lists[name] = title;
 const app = document.getElementById("app");
 const picker = h("select", {"aria-label": "Run", onchange: () => change({...FRESH, run: picker.value, ...(state().page === "compare" ? {other: state().other} : {})})});     // Compare keeps the other run
-const nav = h("nav", {class: "pages-of", "aria-label": "Pages"}), top = h("div", {class: "top"}, h("div", {class: "bar"}, to({...FRESH, run: null, page: "overview"}, {class: "name", title: "Show the list of runs"}, "TaskVine report"), picker, nav, gestures())), notes = h("div", {class: "notes"}), unfit = h("div", {class: "notes", role: "status"}), page = h("main", {tabindex: -1});
+const nav = h("nav", {class: "pages-of", "aria-label": "Pages"}), top = h("div", {class: "top"}, h("div", {class: "bar"}, to({...FRESH, run: null, page: "overview"}, {class: "name", title: "Show the list of runs"}, h("img", {src: new URL("logo.svg", import.meta.url), alt: "", width: 28, height: 28}), "TaskVine Report"), picker, nav, gestures())), notes = h("div", {class: "notes"}), unfit = h("div", {class: "notes", role: "status"}), page = h("main", {tabindex: -1});
 const entries = h("nav", {class: "views", "aria-label": "Views of this page"}), short = h("select", {class: "views-short", "aria-label": "View", onchange: () => goTo(short.value)});
 const margin = h("div", {class: "margin"}, entries);
 let run = null, running = [], axis = null, account = null, beside = null, opening = null, all = {runs: []}, reading = null;            // reading is the id of the view that is at the top of the screen
@@ -78,7 +78,7 @@ function menu() {
     ...(pageNow() === "overview" ? [] : views.filter(fact => fact.rule && fact.of === view.id).map(fact => factLink(fact)))]), pageNow() === "overview" && run && !run.counts.workers ? factsNow().map(factLink) : null);
   // Without a chosen one the first would look chosen
   const option = view => view.head ? null : h("option", {value: view.id, selected: view === now}, view.title), many = views.findIndex(view => view.rule);
-  put(short, now ? null : h("option", {value: "", selected: true, disabled: true}, views.find(view => view.head)?.head ?? ""), views.slice(0, many < 0 ? undefined : many).map(option), many < 0 ? null : h("optgroup", {label: "What stands out"}, views.slice(many).map(option)));
+  put(short, now ? null : h("option", {value: "", selected: true, disabled: true}, views.find(view => view.head)?.head ?? ""), views.slice(0, many < 0 ? undefined : many).map(option), many < 0 ? null : h("optgroup", {label: "Key Findings"}, views.slice(many).map(option)));
   short.hidden = views.length < 2;
 }
 
@@ -174,7 +174,7 @@ function spy() {
 let looking = 0;
 addEventListener("scroll", () => { looking ||= requestAnimationFrame(() => { looking = 0; spy(); }); }, {passive: true});
 
-// What stands out comes after the page
+// Key Findings comes after the page
 async function facts() {
   const mine = run, late = state().card?.startsWith("fact-");
   const found = await overviewCards.factsOf(mine).catch(error => { if (error.status === 0 && run === mine) whenBack(() => { if (run === mine) facts(); }); });
@@ -240,7 +240,7 @@ async function openRun(first) {
   unfit.replaceChildren();
   menu();
   if (!state().run) {
-    document.title = "TaskVine report";
+    document.title = "TaskVine Report";
     showList();
     return;
   }

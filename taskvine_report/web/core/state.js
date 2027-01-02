@@ -16,7 +16,7 @@
 const EMPTY = {run: null, page: "overview", from: null, to: null, lanes: null, where: {}, hide: [], rows: "compact", open: null, around: null, find: null, other: null, pick: {}, card: null, clock: false};
 // What belongs to one run and ends when another one is chosen
 export const FRESH = {from: null, to: null, lanes: null, where: {}, hide: [], open: null, around: null, find: null, other: null, pick: {}};
-export const ROWS = {compact: "Compact", join: "First connection", machine: "Machine"};
+const ROWS = ["compact", "join", "machine"];         // charts.json has the words for these orders
 const listeners = new Set();
 let now = {...EMPTY};
 
@@ -25,7 +25,7 @@ const number = text => text !== null && text !== "" && Number.isFinite(Number(te
 const FAR = 1e12;
 export function fromSearch(search) {
   const q = new URLSearchParams(search), out = {...EMPTY, run: q.get("run"), page: q.get("page") || EMPTY.page, from: number(q.get("from")), to: number(q.get("to")), hide: q.getAll("hide"),
-    rows: Object.hasOwn(ROWS, q.get("rows")) ? q.get("rows") : EMPTY.rows,
+    rows: ROWS.includes(q.get("rows")) ? q.get("rows") : EMPTY.rows,
     open: q.get("open") ?? (q.get("attempt") ? `attempt-${q.get("attempt")}` : null),                       // links of before had the attempt by itself
     around: number(q.get("around")), find: null, other: q.get("other"), card: q.get("card"), clock: q.get("marks") === "clock"};
   const lanes = (q.get("lanes") ?? "").split(",").map(number);

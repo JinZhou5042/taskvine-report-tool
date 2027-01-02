@@ -230,9 +230,9 @@ class Scanner:
 
     # Messages
 
-    def scan(self, path):
+    def scan(self, path, size):
         with open(path, "rb") as log:
-            data = log.read()
+            data = log.read(size)
         first = self.lines + 1
         whole = data.endswith(b"\n") or not data
         lines = data.split(b"\n")
@@ -430,11 +430,11 @@ class Scanner:
         return end if self.find_rule(TX, self.data[at : stop if newline < 0 else newline], session) else None
 
 
-def scan(paths, rules, columns, store, limits, witnesses):
+def scan(paths, sizes, rules, columns, store, limits, witnesses):
     scanner = Scanner(rules, columns, limits)
     file_lines, index = [], []
-    for path in paths:
-        first, offsets = scanner.scan(path)
+    for path, size in zip(paths, sizes, strict=True):
+        first, offsets = scanner.scan(path, size)
         file_lines.append(first)
         index += offsets
     for scanner.process in list(scanner.blocks):

@@ -32,6 +32,9 @@ def unmatched(log, state_changes, descriptions, raw_attempts, library_runs, libr
         "no result": finished_without_result(raw_attempts),
         "stray result": results_without_attempt(log, raw_attempts, library_ids),
     }
+    # The manager writes a change of the state behind each of these.  Without one the log ends here, maybe only for now
+    last = changes["line"].max() or 0
+    found |= {name: found[name].filter(found[name] < last) for name in ("part missing", "stray result")}
     return {
         name: Misfit(len(lines), lines.sort().head(LINES_NAMED).to_list())
         for name, lines in found.items()

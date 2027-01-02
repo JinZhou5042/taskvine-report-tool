@@ -58,7 +58,7 @@ test("a row without a value is one line without axes, and counts have only whole
     for (const box of await Promise.all((await empty.all()).map(e => e.boundingBox()))) expect(box.height, name).toBeLessThan(60);
   }
   expect(found).toBeGreaterThan(0);
-  for (const view of ["overview&card=what-happened", "tasks&card=attempts-over-time", "workers&card=joins", "workers&card=cores"]) {
+  for (const view of ["overview&card=run-overview", "tasks&card=attempts-over-time", "workers&card=worker-arrivals", "workers&card=idle-cores"]) {
     await open(page, request, "恢复 one", `&page=${view}`);
     const marks = await page.locator(`#${view.split("=")[1]} svg .values text`).allTextContents();
     expect(marks.length, view).toBeGreaterThan(0);
@@ -82,7 +82,7 @@ test("every page can be printed as soon as it rests, with its names, its colours
     expect.soft(await page.evaluate(() => window.atPrint), `${name} ${part}`).toEqual({empty: [], over: []});
     expect(pdf.match(/\/Type\s*\/Page\b/g)?.length ?? 0, `${name} ${part}`).toBeGreaterThan(0);
   }
-  await open(page, request, "troubled", "&card=what-happened");
+  await open(page, request, "troubled", "&card=run-overview");
   await page.emulateMedia({media: "print"});
   await expect(page.locator("main .card h2").first()).toBeVisible();
   for (const hidden of [".top", ".margin", ".actions"]) await expect(page.locator(hidden).first()).toBeHidden();

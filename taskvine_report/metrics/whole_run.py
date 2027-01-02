@@ -1,4 +1,4 @@
-"""What is said about a whole run, its chain of steps before the end and the numbers that two runs are compared by."""
+"""What is said about a whole run, its critical path and the numbers that two runs are compared by."""
 
 import math
 
@@ -7,6 +7,7 @@ import polars as pl
 from ..cache import make_once
 from ..formatting import ENDS, called, count, listed
 from .core import AS_IT_IS, Result, metric
+from .data import TRANSFER_FAILED
 from .load import USE
 from .tasks import phases
 
@@ -15,10 +16,7 @@ WHOLE = "This is about the whole run, and the time range has no effect."
 
 @metric(
     "Which steps lead to the last task of the run?",
-    (
-        "The chain of steps before the end, from the last task back to the start.  Each step began when the "
-        "one before it was over."
-    ),
+    ("The critical path, from the last task back to the start.  Each step began when the one before it was over."),
     ("critical_path", "outlook", "tasks", "attempts", "sessions", "waits", "task_files", "files", "replicas"),
     {
         "main": {
@@ -80,7 +78,7 @@ def last_steps(result, facts, a, b):
     result.counted = result.total = len(path)
 
 
-# How attempts ended without success, as in 7 on lost connections.  What is not here has the words of all pages
+# How attempts failed, as in 7 on lost connections.  What is not here has the words of all pages
 LOST_WORDS = {
     "lost": "on a lost connection",
     "send failed": "on a lost connection",
@@ -89,18 +87,18 @@ LOST_WORDS = {
     "no heartbeat": "on a worker without a sign of life",
 }
 REASON_WORDS = {
-    "forsaken": "given back by the worker",
+    "forsaken": "forsaken by the worker",
     "send failed": "that could not be sent",
     "unknown": "without a reason in the log",
 }
 
 
 def how_failed(attempts):
-    """The ways in which some attempts ended without success, with their numbers, as a part of a sentence."""
+    """The ways in which some attempts failed, with their numbers, as a part of a sentence."""
     how = attempts.with_columns(
         how=pl.struct("reason", "detail").map_elements(
             lambda a: (
-                LOST_WORDS.get(a["detail"], "with the worker gone")
+                LOST_WORDS.get(a["detail"], "with the worker disconnected")
                 if a["reason"] == "worker lost"
                 else REASON_WORDS.get(a["reason"], f"with {called('attempts_ended', a['reason'])}")
             ),
@@ -191,8 +189,8 @@ NUMBERS = {
     "data for each task": ("data", "bytes", "bytes moved to workers by transfers that worked, divided by all tasks"),
     "time without workers": ("workers", "share", "time with no worker connected, of the whole run"),
     "useful": ("cores", "share", "core time in attempts that succeeded, recovery included, of all core time"),
-    "lost": ("cores", "share", "core time in attempts without success, of all core time"),
-    "cancelled": ("cores", "share", "core time in attempts with no result taken, of all core time"),
+    "lost": ("cores", "share", "core time in failed attempts, of all core time"),
+    "cancelled": ("cores", "share", "core time in attempts whose result was not retrieved, of all core time"),
     "waiting": ("cores", "share", "core time of finished attempts that waited for the manager, of all core time"),
     "idle": ("cores", "share", "core time without an attempt, of all core time"),
     "unfinished": ("cores", "share", "core time in attempts without an end, of all core time"),
@@ -204,13 +202,17 @@ NUMBERS = {
     "recovery": ("cores", "share", "core time of recovery tasks, of all core time"),
     "succeeded": ("tasks", "share", "tasks that succeeded, of all tasks"),
     "failed tasks": ("tasks", "share", "tasks that failed, of all tasks"),
-    "tasks with no result taken": ("tasks", "share", "tasks whose result the manager never took, of all tasks"),
+    "tasks whose result was not retrieved": (
+        "tasks",
+        "share",
+        "tasks whose result the manager never took, of all tasks",
+    ),
     "tasks without an end": ("tasks", "share", "tasks that have no end in the log, of all tasks"),
-    "failed attempts": ("tasks", "share", "attempts without success, of all attempts"),
+    "failed attempts": ("tasks", "share", "failed attempts, of all attempts"),
     "attempts for each task": ("tasks", "number", "attempts divided by the tasks that were sent"),
-    "worker lost": ("tasks", "share", "attempts whose worker was gone before they ended, of all attempts"),
+    "worker lost": ("tasks", "share", "attempts whose worker had disconnected before they ended, of all attempts"),
     "forsaken": ("tasks", "share", "attempts that the worker gave back without a result, of all attempts"),
-    "other failures": ("tasks", "share", "attempts without success for any other reason, of all attempts"),
+    "other failures": ("tasks", "share", "failed attempts for any other reason, of all attempts"),
     "lost connections": ("workers", "share", "connections that were lost, of all that ended"),
     "closed connections": ("workers", "share", "connections that the manager closed by a rule, of all that ended"),
     "stopped workers": (
@@ -248,7 +250,7 @@ NUMBERS = {
     "end in lost attempts": (
         "end",
         "share",
-        "time of the attempts without success in the chain of steps before the end, of the whole run",
+        "time of the failed attempts in the critical path, of the whole run",
     ),
 }
 
@@ -294,7 +296,7 @@ def numbers(result, facts, a, b):
 
 
 def counted(facts, once):
-    """All numbers but the one that needs the critical path, which is made last.
+    """Run Statistics but the one that needs the critical path, which is made last.
 
     Each is one number, or a part and the whole that it is a part of.
     """
@@ -343,7 +345,7 @@ def numbers_of_ends(tasks, attempts):
     return {
         "succeeded": (how_many(tasks, pl.col("result") == "success"), len(tasks)),
         "failed tasks": (how_many(tasks, pl.col("result") == "failed"), len(tasks)),
-        "tasks with no result taken": (how_many(tasks, pl.col("result") == "cancelled"), len(tasks)),
+        "tasks whose result was not retrieved": (how_many(tasks, pl.col("result") == "cancelled"), len(tasks)),
         "tasks without an end": (how_many(tasks, pl.col("done").is_null()), len(tasks)),
         "failed attempts": (len(failed), len(attempts)),
         "attempts for each task": len(attempts) / sent if sent else None,
@@ -405,7 +407,7 @@ def numbers_of_transfers(facts):
     inputs = facts["task_files"].select("direction", "source").filter(pl.col("direction") == "input")
     return {
         "data to workers": to_workers,
-        "failed peer transfers": (how_many(peers, pl.col("result") != "ok"), len(peers)),
+        "failed peer transfers": (how_many(peers, TRANSFER_FAILED), len(peers)),
         "data from other workers": (moved.filter(from_peers)["bytes"].sum(), to_workers),
         "inputs already there": (how_many(inputs, pl.col("source") == "cached"), len(inputs)),
     }

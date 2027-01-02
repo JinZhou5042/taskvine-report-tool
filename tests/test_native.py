@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from taskvine_report import compiled, grammar
-from taskvine_report.facts import copies, states
+from taskvine_report.facts import copies
 from taskvine_report.grammar import log_files, reference, scan
 from tests.test_arrays import many_tasks
 
@@ -61,28 +61,3 @@ def test_scan_in_parts(tmp_path):
         for part in (1, 777, 50_000, 1 << 30):
             events = scan(paths, lambda *given: native(*given, threads, part))
             assert everything(events) == usual, (threads, part)
-
-
-@pytest.mark.parametrize("seed", range(30))
-def test_states(seed, monkeypatch):
-    """How often there is each change of a state and its words, also with a number that is no state or has two words,
-    and the order of the changes.
-    """
-    chance = np.random.default_rng(seed)
-    n = int(chance.choice([1, 2, 500]))
-    old, new = (chance.integers(0, len(states.STATES), n) for _ in range(2))
-    said_old, said_new = ((x + 5).astype(np.int32) for x in (old, new))
-    place = int(chance.integers(n))
-    if seed % 3 == 1:
-        old[place] = chance.choice([-1, len(states.STATES), 2**62])
-    elif seed % 3 == 2:
-        said_new[place] = 99
-    task = np.sort(chance.integers(0, 40, n))
-
-    def made():
-        found = states.changes(old, new, said_old, said_new)
-        return (found and [x.tolist() for x in found]), states.chain(task, old, new)
-
-    fast = made()
-    monkeypatch.setattr(states, "native", None)
-    assert fast == made() and (fast[0] is None or seed % 3 != 1)

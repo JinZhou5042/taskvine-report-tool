@@ -16,8 +16,8 @@ async function open(page, request, rest = "", name = "恢复 one") {
 const state = page => page.evaluate(() => Object.fromEntries(new URLSearchParams(location.search)));
 const focused = page => page.evaluate(() => { const e = document.activeElement; return e.id || e.dataset.key || e.getAttribute("aria-label") || e.textContent; });
 const middle = async plot => { await plot.scrollIntoViewIfNeeded(); const box = await plot.boundingBox(); return [box.x + box.width / 2, box.y + box.height / 2]; };
-const plot = page => page.locator("#what-happened svg.time").first();
-const PICTURE = "&card=what-happened";
+const plot = page => page.locator("#run-overview svg.time").first();
+const PICTURE = "&card=run-overview";
 const pages = page => page.getByRole("navigation", {name: "Pages"}), entry = (page, id) => page.locator(`a[data-key="view ${id}"]`);
 const side = page => page.locator(".side"), tip = page => page.locator(".tooltip");
 // Answers of the server that wait until go() is called
@@ -92,7 +92,7 @@ test("a click beside an open list only closes it", async ({page, request}) => {
 
 test("a file that is ready is saved also after a click on a chart has closed its list", async ({page, request}) => {
   await open(page, request, PICTURE);
-  const card = page.locator("#what-happened"), [x, y] = await middle(plot(page));
+  const card = page.locator("#run-overview"), [x, y] = await middle(plot(page));
   await card.getByRole("button", {name: "Export"}).click();
   const go = await held(page, "**/figures/**"), file = page.waitForEvent("download");
   await card.getByRole("button", {name: "SVG", exact: true}).click();
@@ -103,22 +103,22 @@ test("a file that is ready is saved also after a click on a chart has closed its
 });
 
 test("a chart with all its lines switched off still opens, and its names bring them back", async ({page, request}) => {
-  await open(page, request, `${PICTURE}&hide=what-happened.attempts.success&hide=what-happened.attempts.failed&hide=what-happened.attempts.cancelled&hide=what-happened.attempts.recovery`);
-  const card = page.locator("#what-happened");
+  await open(page, request, `${PICTURE}&hide=run-overview.attempts.success&hide=run-overview.attempts.failed&hide=run-overview.attempts.cancelled&hide=run-overview.attempts.recovery`);
+  const card = page.locator("#run-overview");
   await expect(card).toContainText("all lines are switched off");
-  await card.locator('[data-key="what-happened.attempts.success"]').click();
+  await card.locator('[data-key="run-overview.attempts.success"]').click();
   await expect(card).not.toContainText("all lines are switched off");
 });
 
 test("a file that is being made is still in the list after a look at another page", async ({page, request}) => {
   await open(page, request, PICTURE);
-  const card = page.locator("#what-happened"), go = await held(page, "**/figures/**");
+  const card = page.locator("#run-overview"), go = await held(page, "**/figures/**");
   await card.getByRole("button", {name: "Export"}).click();
   await card.getByRole("button", {name: "SVG", exact: true}).click();
   await pages(page).getByRole("link", {name: "Tasks"}).click();
   await expect(page.locator("main .card").first()).toBeVisible();
-  await pages(page).getByRole("link", {name: "Run", exact: true}).click();
-  await entry(page, "what-happened").click();
+  await pages(page).getByRole("link", {name: "Overview", exact: true}).click();
+  await entry(page, "run-overview").click();
   await card.getByRole("button", {name: "Export"}).click();
   await expect(card.getByRole("button", {name: "Cancel"})).toBeVisible();
   const file = page.waitForEvent("download");
@@ -235,13 +235,13 @@ test("another page begins at the top, an entry of the menu leads to its card, an
 
 test("the focus stays where it was, goes into the panel, and comes back", async ({page, request}) => {
   await open(page, request, PICTURE);
-  const name = page.locator("#what-happened .legend button").first();
+  const name = page.locator("#run-overview .legend button").first();
   await name.focus();
   const key = await focused(page);
   await page.keyboard.press("Enter");
   await quiet(page);
   expect(await focused(page)).toBe(key);
-  await pages(page).getByRole("link", {name: "Lists"}).focus();
+  await pages(page).getByRole("link", {name: "Log Records"}).focus();
   await page.keyboard.press("Enter");
   await quiet(page);
   await expect(page.locator("main")).toBeFocused();                 // the keys go on in the page that was opened
@@ -346,8 +346,8 @@ test("no card hides its table behind a button", async ({page, request}) => {
 
 test("one of export and explanation is open, and Escape, its button and a click beside close it", async ({page, request}) => {
   await open(page, request, `${PICTURE}&open=task-1`);
-  const card = page.locator("#what-happened"), panels = card.locator(":is(.export, .help):visible"), top = () => plot(page).evaluate(e => e.getBoundingClientRect().top), before = await top();
-  const buttons = [card.getByRole("button", {name: "Export"}), card.getByRole("button", {name: "Explain Cores, attempts and workers"})];
+  const card = page.locator("#run-overview"), panels = card.locator(":is(.export, .help):visible"), top = () => plot(page).evaluate(e => e.getBoundingClientRect().top), before = await top();
+  const buttons = [card.getByRole("button", {name: "Export"}), card.getByRole("button", {name: "Explain Cores, Attempts and Workers over Time"})];
   for (const button of [...buttons, ...buttons]) {
     await button.click();
     await expect(panels).toHaveCount(1);
@@ -386,10 +386,10 @@ test("the gestures stand behind one button on every page", async ({page, request
 test("a card says after a second that its numbers are on their way", async ({page, request}) => {
   const go = await held(page, "**/metrics/core_states?**");
   await page.goto(`/?run=${(await ids(request))["恢复 one"]}${PICTURE}`);
-  await expect(page.locator("#what-happened > .late")).toHaveText("Loading the numbers");
+  await expect(page.locator("#run-overview > .late")).toHaveText("Loading the numbers");
   go();
   await quiet(page);
-  await expect(page.locator("#what-happened > .late")).toBeHidden();
+  await expect(page.locator("#run-overview > .late")).toBeHidden();
 });
 
 test("a server that does not answer is one message with one button", async ({page, request}) => {
@@ -435,12 +435,12 @@ test("an address with a page, a time range or a filter that is not there says so
   const alerts = page.locator(".notes .alert");
   await open(page, request, `&page=nothing&from=1e7&to=2e7&where=${encodeURIComponent('{"category":["not there"],"colour":["red"]}')}`);
   await expect(alerts).toHaveText([/no page "nothing"/, /time range in the address/, /has the category "not there"/, /no filter "colour"/]);
-  await expect(pages(page).getByRole("link", {name: "Run"})).toHaveAttribute("aria-current", "page");
+  await expect(pages(page).getByRole("link", {name: "Overview"})).toHaveAttribute("aria-current", "page");
   await pages(page).getByRole("link", {name: "Tasks"}).click();
   await expect(alerts.filter({hasText: "no page"})).toHaveCount(0);
   await open(page, request, `&from=1&to=5&where=${encodeURIComponent('{"result":["failed"]}')}`);
   await expect(alerts).toHaveCount(0);
-  await open(page, request, "&page=Lists&from=2");
+  await open(page, request, "&page=Log%20Records&from=2");
   await expect(alerts).toHaveCount(0);
   const {page: name, from, to} = await state(page);
   expect([name, from, Number(to) > 2]).toEqual(["explorer", "2", true]);
@@ -526,7 +526,7 @@ test("an address that is cut or names another run says so", async ({page, reques
 
 test("each file that is asked for has its own line, and the same one is made once", async ({page, request}) => {
   await open(page, request, PICTURE);
-  const card = page.locator("#what-happened"), lines = card.locator(".files-of > div"), asked = [];
+  const card = page.locator("#run-overview"), lines = card.locator(".files-of > div"), asked = [];
   page.on("request", r => { if (r.url().includes("/figures/")) asked.push(new URL(r.url()).searchParams.get("format")); });
   await card.getByRole("button", {name: "Export"}).click();
   const go = await held(page, "**/figures/**"), place = await card.getByRole("button", {name: "PDF", exact: true}).boundingBox();

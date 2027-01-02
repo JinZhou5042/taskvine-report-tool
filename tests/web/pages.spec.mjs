@@ -42,8 +42,8 @@ async function show(page, id) {
 }
 const toPage = (page, name) => page.locator("nav.pages-of").getByRole("link", {name, exact: true}).click();
 const button = (card, name) => card.locator(".actions").getByRole("button", {name, exact: true});
-const PICTURE = "&card=what-happened";
-const plot = page => page.locator("#what-happened svg.time").first();
+const PICTURE = "&card=run-overview";
+const plot = page => page.locator("#run-overview svg.time").first();
 // A drag on the axis or on a plot, with a key that is held
 const drag = async (page, target, from, to, key = null) => {
   if (key) await page.keyboard.down(key);
@@ -66,7 +66,7 @@ test("the list, a run, and the way back", async ({page}) => {
   await expect(page.locator(".headline")).toContainText("tasks");
   await quiet(page);
   await toPage(page, "Tasks");
-  await expect(page.getByRole("heading", {name: "How attempts ended"})).toBeVisible();
+  await expect(page.getByRole("heading", {name: "Attempt Outcomes"})).toBeVisible();
   await quiet(page);
   await page.goBack();
   await expect(page.getByRole("heading", {name: "Task Execution Details"})).toBeVisible();
@@ -90,7 +90,7 @@ test("a run that does not exist says so", async ({page}) => {
 
 test("names from a log stay text", async ({page, request}) => {
   await open(page, request, "<img src=x onerror=window.hacked=1>");
-  expect(await page.evaluate(() => [window.hacked, document.querySelectorAll("img").length])).toEqual([undefined, 0]);
+  expect(await page.evaluate(() => [window.hacked, document.querySelectorAll("img:not(.name img)").length])).toEqual([undefined, 0]);
   await expect(page).toHaveTitle(/<img src=x/);
 });
 
@@ -101,7 +101,7 @@ test("a log without an end is marked", async ({page, request}) => {
 
 test("the window is chosen by dragging, and everything follows it", async ({page, request}) => {
   await open(page, request, "恢复 one", PICTURE);
-  const words = page.locator("#what-happened figcaption").first(), first = await words.innerText();
+  const words = page.locator("#run-overview figcaption").first(), first = await words.innerText();
   await expect(page.getByRole("button", {name: "Whole run", exact: true})).toBeDisabled();
   await drag(page, plot(page), 0.3, 0.6, "Shift");
   const [a, b] = await window(page);
@@ -128,8 +128,8 @@ test("the window is chosen by dragging, and everything follows it", async ({page
   await page.getByRole("button", {name: "Whole run", exact: true}).click();
   await quiet(page);
   expect(await window(page)).toEqual([null, null]);
-  await toPage(page, "Run");
-  await show(page, "what-happened");
+  await toPage(page, "Overview");
+  await show(page, "run-overview");
   expect(await words.innerText()).toBe(first);
 });
 
@@ -244,7 +244,7 @@ test("the pointer shows the values of its bucket in all rows", async ({page, req
   const tip = page.locator(".tooltip");
   await expect(tip).toBeVisible();
   await expect(tip.locator("th")).toHaveText(["Cores", "Attempts that ended", "Workers"]);
-  await expect(page.locator("#what-happened .cursor[visibility=visible]")).toHaveCount(3);
+  await expect(page.locator("#run-overview .cursor[visibility=visible]")).toHaveCount(3);
   await expect(page.locator(".strip .cursor")).toHaveAttribute("visibility", "visible");
   const title = await tip.locator(".tooltip-title").innerText();
   await page.mouse.move(box.x + box.width / 4, box.y + 40);
@@ -255,7 +255,7 @@ test("the pointer shows the values of its bucket in all rows", async ({page, req
 
 test("lines are switched off and shown alone", async ({page, request}) => {
   await open(page, request, "恢复 one", PICTURE);
-  const buttons = page.locator("#what-happened .legend").first().getByRole("button"), n = await buttons.count(), pressed = () => buttons.evaluateAll(all => all.filter(b => b.getAttribute("aria-pressed") === "true").length);
+  const buttons = page.locator("#run-overview .legend").first().getByRole("button"), n = await buttons.count(), pressed = () => buttons.evaluateAll(all => all.filter(b => b.getAttribute("aria-pressed") === "true").length);
   await buttons.first().click();
   expect(await pressed()).toBe(1);
   await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
@@ -275,8 +275,8 @@ test("lines are switched off and shown alone", async ({page, request}) => {
 
 test("the help of a card says where its numbers come from", async ({page, request}) => {
   await open(page, request, "恢复 one", PICTURE);
-  const card = page.locator("#what-happened");
-  await button(card, "Explain Cores, attempts and workers").click();
+  const card = page.locator("#run-overview");
+  await button(card, "Explain Cores, Attempts and Workers over Time").click();
   await expect(card.locator(".help")).toContainText("Cores in each state of the timeline");
   await expect(card.locator(".help code").first()).toBeVisible();
 });
@@ -339,7 +339,7 @@ test("the timeline finds the attempt under the pointer, and a click leads to its
   const [x, y] = failed[failed.length >> 1], tip = page.locator(".tooltip");
   await page.mouse.move(x, y);
   await expect(tip).toBeVisible();
-  await expect(tip.locator(".tooltip-title")).toContainText("Without success after");
+  await expect(tip.locator(".tooltip-title")).toContainText("Failed after");
   await expect(tip).toContainText("Machine");
   expect(await tip.innerText()).not.toMatch(/null|undefined|NaN/);
   const task = (await tip.innerText()).match(/Task\s+([\d,]+), attempt (\d+)/);
@@ -395,7 +395,7 @@ test("a state that is switched off in the bill is empty in the timeline, and a c
   await expect.poll(many).toEqual([failed, 0]);
   await part("failed").click();
   await expect.poll(many).toEqual([failed, good]);
-  // With the colours of the reasons the part without success is all of them
+  // With the colours of the reasons the part of the failed attempts is all of them
   await page.getByRole("button", {name: "By reason"}).click();
   const hidden = () => page.evaluate(() => new URL(location.href).searchParams.getAll("hide").join());
   await part("success").click();
@@ -415,7 +415,7 @@ test("the filter is chosen on the page, stays in the address, and everything fol
   await filter.click();
   await quiet(page);
   await panel.getByRole("button", {name: /^Result/}).click();
-  await panel.getByRole("button", {name: /without success/}).click();
+  await panel.getByRole("button", {name: /failed/}).click();
   await quiet(page);
   expect(await where(page)).toEqual({result: ["failed"]});
   expect(await ended.innerText()).not.toBe(before);
@@ -436,7 +436,7 @@ test("the filter is chosen on the page, stays in the address, and everything fol
   await expect(page.locator(".chip")).toHaveCount(2);
   await show(page, "categories");
   await expect(page.locator("#categories .limits")).toContainText("cannot be limited to a result");
-  await toPage(page, "Run");                                      // the other page keeps it
+  await toPage(page, "Overview");                                      // the other page keeps it
   await quiet(page);
   await expect(page.locator(".chip")).toHaveCount(2);
   await page.getByRole("button", {name: "Remove the filter machine"}).click();
@@ -541,10 +541,10 @@ test("every kind of thing that the pages about workers and data link to opens be
 
 test("the choices of a card stay in the address, and the keys read the picture", async ({page, request}) => {
   await open(page, request, "恢复 one", "&page=workers&card=host-use");
-  await page.getByRole("button", {name: "Cores in attempts without success", exact: true}).click();
-  await page.getByRole("button", {name: "Most without success", exact: true}).click();
+  await page.getByRole("button", {name: "Cores in failed attempts", exact: true}).click();
+  await page.getByRole("button", {name: "Most core time in failed attempts", exact: true}).click();
   await quiet(page);
-  await expect(page.getByRole("button", {name: "Most without success", exact: true})).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", {name: "Most core time in failed attempts", exact: true})).toHaveAttribute("aria-pressed", "true");
   expect(await page.evaluate(() => new URLSearchParams(location.search).getAll("pick").sort())).toEqual(["host-use.order:lost", "host-use.show:lost"]);
   const picture = page.locator("#host-use svg.time");
   await picture.focus();
@@ -576,8 +576,8 @@ test("the matrix shows the bytes too, with the pairs that moved the most", async
   const card = page.locator("#host-matrix");
   await card.getByRole("button", {name: "Bytes", exact: true}).click();
   await quiet(page);
-  await expect(card.getByRole("heading", {name: "Most bytes"})).toBeVisible();
-  await expect(card.getByRole("heading", {name: "Slowest"})).toHaveCount(0);
+  await expect(card.getByRole("heading", {name: "Machine Pairs with Most Bytes"})).toBeVisible();
+  await expect(card.getByRole("heading", {name: "Machine Pairs with Lowest Speed"})).toHaveCount(0);
   expect(await page.evaluate(() => new URLSearchParams(location.search).getAll("pick"))).toEqual(["host-matrix.show:bytes"]);
 });
 
@@ -669,7 +669,7 @@ test("the rules that found nothing have a view of their own, each with what it l
 test("the button for the figure is there where there is one, and works on every page with charts", async ({page, request}) => {
   test.slow();                 // four drawings, and each starts a process of its own
   const there = await (await request.get("/api/v2/figures")).json();
-  for (const [name, id] of [["overview", "what-happened"], ["tasks", "waits"], ["workers", "host-use"], ["data", "routes"]]) {
+  for (const [name, id] of [["overview", "run-overview"], ["tasks", "waits"], ["workers", "host-use"], ["data", "routes"]]) {
     await open(page, request, "恢复 one", `&page=${name}&pick=host-use.show:lost`);
     for (const id of await cardsOf(page)) await expect(page.locator(`#${id} .actions button:visible`).filter({hasText: /^Export$/}), id).toHaveCount(Object.hasOwn(there, id) ? 1 : 0);
     await show(page, id);
@@ -730,7 +730,7 @@ test("the time of the manager is there with a performance log, and its rows can 
   await expect(card.getByText("sending tasks and files").first()).toBeVisible();
   const box = await card.locator("svg.time").first().boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + 60);
-  await expect(page.locator(".tooltip")).toContainText("choosing workers");
+  await expect(page.locator(".tooltip")).toContainText("scheduling");
   // TaskVine writes a row about every second, and a few seconds have steps that are shorter
   await open(page, request, "troubled", "&page=overview&card=manager-time&from=400&to=404");
   await expect(card.getByText("sending tasks and files").first()).toBeVisible();
@@ -739,6 +739,6 @@ test("the time of the manager is there with a performance log, and its rows can 
   expect(sending(part)).toBeGreaterThan(0);
   expect(sending(part)).toBeLessThan(sending(await answer()) / 50);
   await open(page, request, "恢复 one");
-  await expect(page.locator("#what-happened")).toBeVisible();
+  await expect(page.locator("#run-overview")).toBeVisible();
   await expect(card).toHaveCount(0);
 });

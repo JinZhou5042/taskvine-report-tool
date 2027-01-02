@@ -33,8 +33,8 @@ static int remove_returns(Scan *all, File *f)
 	return !all->failed;
 }
 
-/* Maps a file into memory.  An empty one has no map. */
-int open_file(Scan *all, File *f)
+/* Maps a file into memory up to a size, since a manager can still write to it.  An empty one has no map. */
+int open_file(Scan *all, File *f, int64_t size)
 {
 	int fd = open(f->path, O_RDONLY);
 	struct stat info;
@@ -43,13 +43,14 @@ int open_file(Scan *all, File *f)
 		if (fd >= 0) close(fd);
 		return 0;
 	}
-	if (!info.st_size) { close(fd); return 1; }
-	char *map = mmap(NULL, info.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+	if (info.st_size < size) size = info.st_size;
+	if (!size) { close(fd); return 1; }
+	char *map = mmap(NULL, size, PROT_READ, MAP_PRIVATE, fd, 0);
 	close(fd);
 	if (map == MAP_FAILED) { all->failed = errno; return 0; }
 	f->map = map;
-	f->size = info.st_size;
-	f->end = map + info.st_size;
+	f->size = size;
+	f->end = map + size;
 	const char *first = memchr(map, '\n', f->size);
 	f->had_returns = first && first > map && first[-1] == '\r';
 	if (f->had_returns && !remove_returns(all, f)) return 0;

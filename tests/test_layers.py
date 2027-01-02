@@ -22,6 +22,7 @@ LAYERS = [
     },
     {"grammar"},
     {"facts"},
+    {"lists"},
     {"metrics"},
     {"insights"},
     {"first_answers"},

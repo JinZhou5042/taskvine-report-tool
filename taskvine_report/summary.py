@@ -14,9 +14,9 @@ from .metrics import compute
 WIDTH = 110
 RESULTS = {
     "success": "succeeded",
-    "cancelled": "no result taken",
+    "cancelled": "result not retrieved",
     "unfinished": "not finished",
-    "never sent": "never sent and no result taken",
+    "never sent": "never sent and result not retrieved",
 }
 
 
@@ -151,7 +151,7 @@ def summary(facts, title):
             (
                 "attempts",
                 count(len(attempts)),
-                f"{count(len(failed))} without success, {percent(len(failed), len(attempts))}",
+                f"{count(len(failed))} failed, {percent(len(failed), len(attempts))}",
             ),
         ]
         if len(failed):
@@ -173,10 +173,7 @@ def summary(facts, title):
                 (
                     "recovery tasks",
                     count(recovered[0]),
-                    (
-                        f"{count(recovered[1])} succeeded, {count(len(again))} attempts, "
-                        f"{count(recovered[2])} without success"
-                    ),
+                    (f"{count(recovered[1])} succeeded, {count(len(again))} attempts, {count(recovered[2])} failed"),
                 )
             )
         marks = value("progress", "marks")
@@ -277,7 +274,7 @@ def summary(facts, title):
     with guarded_part(out, "the last steps"):
         path = facts["critical_path"].with_columns(seconds=pl.col("end") - pl.col("start"))
         length = run["duration_s"]
-        out += ["", "THE CHAIN OF STEPS BEFORE THE END"]
+        out += ["", "THE CRITICAL PATH"]
         parts = (
             path.group_by("what")
             .agg(pl.col("seconds").sum())

@@ -101,16 +101,25 @@ def test_the_help_says_once_that_the_log_gives_no_reasons():
 
 # Names that a thing had before, and the one from docs/pages.md that it has now
 OLD_WORDS = {
+    r"\bwithout success\b": "failed",
+    r"\bno result taken\b": "result not retrieved",
+    r"\bnot begun\b": "not started",
+    r"\bwaiting for the manager\b": "waiting retrieval",
+    r"\bgiven back by\b": "forsaken by",
+    r"\bworker (?:was )?gone\b": "worker disconnected",
+    r"\bno task asked for\b": "replication",
+    r"\bstatus not 0\b": "nonzero exit code",
+    r"\bchain of steps\b": "critical path",
     r"\bwindows?\b": "time range",
     r"\bchosen time\b(?! range)": "time range",
     r"\bbuckets?\b": "step",
-    r"\btaken back\b": "no result taken",
-    r"\b(?:had|has|have) no result\b(?! taken)": "no result taken",
+    r"\btaken back\b": "result not retrieved",
+    r"\b(?:had|has|have) no result\b(?! taken)": "result not retrieved",
     r"\bin the middle\b": "median",
     r"\bno end in the log\b": "not finished",
     r"\bjoined\b": "connected",
-    r"\bwithout a task\b": "copy that no task asked for",
-    r"\blost (?:core time|attempts?)\b": "without success",
+    r"\bwithout a task\b": "replication copy",
+    r"\blost (?:core time|attempts?)\b": "failed",
 }
 # Names in the code and in the tables, which no page shows
 KEYS = {"figure results notes window", "worker joined", "end in lost attempts"}

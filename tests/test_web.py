@@ -168,7 +168,7 @@ def test_pages_say_what_the_summary_says(log, tmp_path):
         page = ask("texts", answers)
         rows = {
             name: dict(lines)
-            for chart in ("what-happened", "attempts-over-time")
+            for chart in ("run-overview", "attempts-over-time")
             for name, lines in page[chart]["rows"].items()
         }
         row = lambda name: re.search(rf"^  {re.escape(name)}  +(.*)$", text, re.M)[1]
@@ -178,14 +178,14 @@ def test_pages_say_what_the_summary_says(log, tmp_path):
                 continue
             if name == "in use, lowest to highest":
                 low, high = (
-                    compute(facts, "core_use").tables["whole"].row(by_predicate=pl.col("series") == "in use")[2:]
+                    compute(facts, "core_states").tables["whole"].row(by_predicate=pl.col("series") == "in use")[2:]
                 )
                 assert number == f"{formatting.level(low)} to {formatting.level(high)}"
                 continue
             line = re.search(rf"^  {re.escape(name)}  +((?:less than |more than )?[\d.]+%)", text, re.M)
             assert number == (line[1] if line else "0%"), name
-        failed = re.search(r"^  attempts +([\d,]+)  ([\d,]+) without success, (.+)$", text, re.M)
-        assert rows["attempts"].get("without success", "0") == failed[2]
+        failed = re.search(r"^  attempts +([\d,]+)  ([\d,]+) failed, (.+)$", text, re.M)
+        assert rows["attempts"].get("failed", "0") == failed[2]
         told = page["attempts-over-time"]["tell"]
         ended = facts["attempts"].filter(
             (facts["attempts"]["kind"] == "workflow") & facts["attempts"]["end"].is_not_null()
@@ -208,9 +208,7 @@ def test_pages_say_what_the_summary_says(log, tmp_path):
             min(f if f is not None else e, e) - d
             for d, f, e in ran.filter(ran["kind"] == "workflow").select("dispatched", "finished", "end").iter_rows()
         )
-        assert (
-            rows["running"].get("without success", "0") == formatting.level(round(busy / length, 9)) if length else True
-        )
+        assert rows["running"].get("failed", "0") == formatting.level(round(busy / length, 9)) if length else True
         connected = (
             sum((e - s) * c for s, e, c in facts["core_ledger"].select("start", "end", "cores").iter_rows()) / length
             if length
@@ -237,7 +235,7 @@ def the_rest_of_the_overview(facts, text, page):
         assert not share or f"{share[1]} of the core time" in shown[after:]
         at = after
 
-    steps, block = page["last-steps"], text.partition("THE CHAIN OF STEPS BEFORE THE END\n")[2]
+    steps, block = page["last-steps"], text.partition("THE CRITICAL PATH\n")[2]
     assert sorted(
         [name.strip(), flat(f"{long}, {share}")]
         for name, long, share in re.findall(r"^  (\S.*?)  +(\S.*?)  +((?:less than |more than )?[\d.]+%)$", block, re.M)
@@ -253,7 +251,7 @@ def the_rest_of_the_overview(facts, text, page):
         if len(tasks)
         else "no task" in tiles
     )
-    attempts, failed = re.match(r"([\d,]+)(?:  ([\d,]+) without success)?", line("attempts")[1]).groups()
+    attempts, failed = re.match(r"([\d,]+)(?:  ([\d,]+) failed)?", line("attempts")[1]).groups()
     assert (f"{failed or 0} of {attempts}" if attempts != "0" else "no attempt") in tiles
     assert numbers["Workers"] == line("workers")[1].split()[0] and numbers["Length"] == formatting.duration(
         facts["run"]["duration_s"][0]
@@ -266,10 +264,10 @@ def how_ended(ended):
     of = lambda n: formatting.part_of(n, len(ended), "attempt")
     failed, untaken = by("failed"), by("cancelled")
     if not failed:
-        return f"{of(untaken)} ended with no result taken" if untaken else f"{of(len(ended))} succeeded"
+        return f"{of(untaken)} ended with the result not retrieved" if untaken else f"{of(len(ended))} succeeded"
     share = f", {formatting.percent(failed, len(ended))}" if failed < len(ended) else ""
-    rest = f", and {formatting.count(untaken)} with no result taken" if untaken else ""
-    return f"{of(failed)} ended without success{share}{rest}."
+    rest = f", and {formatting.count(untaken)} with the result not retrieved" if untaken else ""
+    return f"{of(failed)} failed{share}{rest}."
 
 
 def the_tasks_page(facts, text, page):
@@ -279,7 +277,7 @@ def the_tasks_page(facts, text, page):
     done = attempts.filter(attempts["end"].is_not_null())
     number = lambda rows, name: int(rows.get(name, "0").replace(",", ""))
 
-    # How attempts ended, with the numbers of the summary, and those of recovery tasks apart
+    # Attempt Outcomes, with the numbers of the summary, and those of recovery tasks apart
     rows = dict(page["attempts-ended"]["rows"]["ended"])
     failed = done.filter(done["result"] == "failed")
     reasons = (
@@ -294,13 +292,12 @@ def the_tasks_page(facts, text, page):
     assert {
         name: number(rows, name)
         for name in rows
-        if name not in ("succeeded", "no result taken") and not name.startswith("recovery")
+        if name not in ("succeeded", "result not retrieved") and "recovery" not in name
     } == reasons
-    assert number(rows, "recovery attempts without success") == again and sum(reasons.values()) == lost
+    assert number(rows, "failed recovery attempts") == again and sum(reasons.values()) == lost
     told, sent = (
         page["attempts-ended"]["tell"],
-        line("recovery tasks")
-        and re.search(r"([\d,]+) attempts?(?:, ([\d,]+) without success)?", line("recovery tasks")[1]),
+        line("recovery tasks") and re.search(r"([\d,]+) attempts?(?:, ([\d,]+) failed)?", line("recovery tasks")[1]),
     )
     if len(own := done.filter(done["kind"] == "workflow")):
         assert told.startswith(how_ended(own))
@@ -311,8 +308,8 @@ def the_tasks_page(facts, text, page):
         done.filter(done["result"].is_in(["success", "failed", "cancelled"]))
     )
 
-    top = {name: dict(lines) for name, lines in page["what-happened"]["rows"].items()}
-    assert number(top["attempts"], "without success") == lost
+    top = {name: dict(lines) for name, lines in page["run-overview"]["rows"].items()}
+    assert number(top["attempts"], "failed") == lost
     left = line("left")[1].split("  ", 1)
     assert sum(number(top["workers"], name) for name in top["workers"] if name != "connected") == int(
         left[0].replace(",", "")
@@ -357,9 +354,9 @@ def the_tasks_page(facts, text, page):
     }
     for name, long in (
         ("waiting", "waiting in the queue"),
-        ("sent", "sent, not begun"),
+        ("sent", "dispatched, not started"),
         ("execution", "running"),
-        ("retrieval", "finished, waiting for the manager"),
+        ("retrieval", "waiting retrieval"),
     ):
         found = re.search(rf"^  {name}  +(.*)$", text.partition("time spent")[2].partition("\n\n")[0], re.M)
         assert (re.split(r"  +", found[1]) if found and spent[long][0] else [""] * 4) == spent[long], name
@@ -390,13 +387,13 @@ def the_tasks_page(facts, text, page):
             assert (f"{formatting.count(never)} {'was' if never == 1 else 'were'} never sent" in told) == (never > 0)
     if again := line("recovery tasks"):
         n, kept, sent, bad = re.match(
-            r"([\d,]+)  ([\d,]+) succeeded, ([\d,]+) attempts?(?:, ([\d,]+) without success)?",
+            r"([\d,]+)  ([\d,]+) succeeded, ([\d,]+) attempts?(?:, ([\d,]+) failed)?",
             re.sub(r"^ *", "", again[1]),
         ).groups()
         assert page["recovery"]["tell"].startswith(f"{formatting.some(int(n.replace(',', '')), 'recovery task')} in ")
         assert page["recovery"]["tell"].endswith(
             f"{bad if bad not in (None, '0') else 'none'} of their "
-            f"{formatting.some(int(sent.replace(',', '')), 'attempt')} ended without success."
+            f"{formatting.some(int(sent.replace(',', '')), 'attempt')} failed."
         )
     else:
         assert page["recovery"]["tell"].startswith("No recovery task")
@@ -416,18 +413,18 @@ def test_workers_and_data_say_what_the_summary_says(log, tmp_path):
     if log.name == "vine-logs":
         log = shutil.copytree(log, tmp_path / "vine-logs")
     ours = {
-        "cores",
-        "joins",
+        "idle-cores",
+        "worker-arrivals",
         "machines",
         "lifetimes",
         "resources",
         "throughput",
         "routes",
         "peer-transfers",
-        "failures",
+        "failed-transfers",
         "host-matrix",
         "senders",
-        "hits",
+        "input-cache-hits",
         "reconnects",
         "host-use",
     }
@@ -449,22 +446,22 @@ def test_workers_and_data_say_what_the_summary_says(log, tmp_path):
         first = lambda chart: {row[0]: row[1:] for row in page[chart].get("rows", []) if row}
 
         # Cores
-        for name, number in lines("cores").get("use", {}).items():
+        for name, number in lines("idle-cores").get("use", {}).items():
             if name not in ("connected", "in use, lowest to highest"):
                 assert number == ((line(name) or "0%").split("  ")[0]), name
         # Workers
         sessions, hosts = len(facts["sessions"]), facts["sessions"]["host"].n_unique()
-        joined = lines("joins").get("changes", {})
+        joined = lines("worker-arrivals").get("changes", {})
         if sessions:
             assert re.match(r"[\d,]+", line("connections"))[0] == joined.pop("connected") == formatting.count(sessions)
             workers = len(facts["workers"])
             times = ("once" if workers == 1 else "once each") if workers == sessions else formatting.often(sessions)
-            assert page["joins"]["tell"].startswith(
+            assert page["worker-arrivals"]["tell"].startswith(
                 f"{formatting.some(workers, 'worker')} connected {times}, and at most"
             )
             assert (
                 re.search(r"at most ([\d,]+) at a time", line("workers"))[1]
-                == re.search(r"at most ([\d,]+) (?:was|were)", page["joins"]["tell"])[1]
+                == re.search(r"at most ([\d,]+) (?:was|were)", page["worker-arrivals"]["tell"])[1]
             )
             left = line("left").split("  ", 1)
             assert sorted(f"{name} {n}" for name, n in joined.items()) == sorted(
@@ -478,7 +475,7 @@ def test_workers_and_data_say_what_the_summary_says(log, tmp_path):
                 else "Every worker got a task." in page["resources"]["text"]
             )
         else:
-            assert page["joins"]["tell"] == "No worker was connected in this run."
+            assert page["worker-arrivals"]["tell"] == "No worker was connected in this run."
         # Transfers, each way with its reason
         way = {
             "From the manager to workers": "manager to worker",
@@ -487,9 +484,9 @@ def test_workers_and_data_say_what_the_summary_says(log, tmp_path):
             "From workers to the manager": "worker to manager",
         }
         why = {
-            "a task needed it": "needed",
+            "task input": "needed",
             "standard output": "stdout",
-            "a copy that no task asked for": "extra copy",
+            "replication": "extra copy",
             "a result": "result",
             "a checkpoint": "checkpoint",
         }
@@ -508,14 +505,14 @@ def test_workers_and_data_say_what_the_summary_says(log, tmp_path):
         )
         causes = re.search(r"Failed between workers, (.+?)\.$", text, re.M | re.S)
         named = {"the worker that received it left": "worker left"}
-        assert sorted(f"{named.get(r[0], r[0])} {r[1]}" for r in page["failures"]["rows"][1:] if len(r) == 5) == sorted(
-            " ".join(causes[1].split()).split(", ") if causes else []
-        )
+        assert sorted(
+            f"{named.get(r[0], r[0])} {r[1]}" for r in page["failed-transfers"]["rows"][1:] if len(r) == 5
+        ) == sorted(" ".join(causes[1].split()).split(", ") if causes else [])
 
 
 def test_every_line_has_a_name():
     """Names in style.json belong to metrics or to columns of the lists, and their colours are there."""
-    from taskvine_report.server.tables import OTHER_WORDS, WORDS
+    from taskvine_report.lists import OTHER_WORDS, WORDS
 
     style = json.loads((ROOT / "taskvine_report" / "style.json").read_text())
     for metric, names in style["names"].items():

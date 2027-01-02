@@ -23,7 +23,7 @@ from .core import (
     totals,
     whole_microseconds,
 )
-from .data import FAILED_TRANSFER, codes_and_words
+from .data import TRANSFER_FAILED, codes_and_words
 from .load import core_rows, ledger, stages
 
 SAME_MOMENT = 10.0  # seconds.  Connections of one machine that end this close to each other ended together
@@ -102,7 +102,7 @@ class RunningSums:
 
 def cores_by_host(result, facts):
     """The machines in the order of their first worker, and the cores of each of them, all, held by attempts, held by
-    attempts without success, and held by attempts that the filter leaves out.
+    failed attempts, and held by attempts that the filter leaves out.
     """
 
     def make():
@@ -335,7 +335,7 @@ def lifetimes(result, facts, a, b):
             "failed": ("attempts", "failed"),
             "failed_recovery": ("attempts", "of these, of recovery tasks"),
             "core_s": ("core s", "connected"),
-            "lost_core_s": ("core s", "in attempts without success"),
+            "lost_core_s": ("core s", "in failed attempts"),
             "used_core_s": ("core s", "in all other attempts that pass the filter"),
             "other_core_s": ("core s", "in attempts that the filter leaves out"),
             "idle_core_s": ("core s", "idle"),
@@ -456,7 +456,7 @@ def peer_transfers_of_hosts(facts, place, names, a, b):
     sent = moved.join(place, left_on="source_session", right_on="session").group_by("at")
     sent = sent.agg(
         sent_bytes=pl.col("bytes").filter(good).sum(),
-        sends_failed=pl.col("result").is_in(FAILED_TRANSFER).sum().cast(pl.Int64),
+        sends_failed=TRANSFER_FAILED.sum().cast(pl.Int64),
         send_speed=pl.when(timed.any()).then(speed),
     )
     received = moved.filter(good).join(place, left_on="dest_session", right_on="session").group_by("at")
@@ -567,7 +567,6 @@ def disk_use(result, facts, a, b):
             "time": ("s", "end of the reported period"),
             "longest_s": ("s", "longest round of the main loop"),
             "step": ("", "its longest step"),
-            "step_s": ("s", "time of that step"),
         },
     },
     first=AS_IT_IS,
@@ -632,7 +631,7 @@ def manager(result, facts, a, b):
         schema_overrides={"answer_p50_s": pl.Float64, "answer_max_s": pl.Float64},
     )
     result.tables["rounds"] = inside(facts["rounds"].filter(pl.col("session").is_null()), a, b, length, "time").select(
-        "time", "longest_s", "step", "step_s"
+        "time", "longest_s", "step"
     )
     result.counted = result.total = len(checks)
     if silent := checks["answered"].null_count():
@@ -664,7 +663,6 @@ IDLE = {
             "state": ("", "as series in main"),
             "core_s": ("core s", "idle core time"),
             "share": ("fraction", "part of the idle core time"),
-            "of_all": ("fraction", "part of all connected core time"),
         },
     },
     filters=("host",),
@@ -706,10 +704,9 @@ def idle_states(result, facts, a, b):
         .filter(pl.col("series") != "idle")
         .select(state="series", core_s=pl.col("mean") * (b - a))
     )
-    idle, every = core_s["core_s"].sum(), core_rows(ledger(result, facts), facts, a, b)["core_s"].sum()
+    idle = core_s["core_s"].sum()
     result.tables["time"] = core_s.with_columns(
         share=pl.col("core_s") / idle if idle else pl.lit(None, pl.Float64),
-        of_all=pl.col("core_s") / every if every else pl.lit(None, pl.Float64),
     )
     result.counted = result.total = clip(facts["sessions"].with_columns(x="connected", y="end"), a, b, "x", "y").height
 
@@ -719,12 +716,12 @@ def idle_states(result, facts, a, b):
 ORDERS = {
     "first": "by the first worker of the run",
     "name": "by name",
-    "lost": "by the core time in attempts without success, the most first",
+    "lost": "by the core time in failed attempts, the most first",
 }
 
 
 @metric(
-    "Which machines were busy, idle, or gone, and where did attempts end without success?",
+    "Which machines were busy, idle, or gone, and where did attempts fail?",
     (
         "Core time of each machine in each step.  A row has no cell for a step in which it had no "
         "worker.  The order of the rows is that of the whole run, so it does not change with the time range."
@@ -736,7 +733,7 @@ ORDERS = {
             "bucket": ("", "times.bucket"),
             "cores": ("cores", "connected, mean over the step"),
             "busy": ("fraction", "part of the connected core time held by attempts"),
-            "lost": ("fraction", "part held by attempts without success"),
+            "lost": ("fraction", "part held by failed attempts"),
             "sessions": ("sessions", "open in the step"),
             "failed": ("attempts", "failed in the step"),
         },
@@ -747,7 +744,7 @@ ORDERS = {
             "first": ("", "its machine, or the first of them"),
             "last": ("", "the last of them"),
             "sessions": ("sessions", "connections in the whole run"),
-            "lost_core_s": ("core s", "in attempts without success, whole run"),
+            "lost_core_s": ("core s", "in failed attempts, whole run"),
         },
     },
     params={

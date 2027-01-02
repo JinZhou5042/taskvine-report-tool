@@ -5,7 +5,7 @@ the number and the limit when it counted something and stayed below its limit, o
     title       a fact, which can have numbers
     text        one sentence with at most three numbers
     details     more facts, each a sentence, that are shown on demand
-    cost_core_s the core time that it touches.  For attempts without success it is the same as in the charts, so the
+    cost_core_s the core time that it touches.  For failed attempts it is the same as in the charts, so the
     time in which one waits for the manager is not part of it
     start, end  the time it covers
     lines       lines of the log that show it
@@ -24,7 +24,7 @@ from ..cache import make_once
 from ..facts.schema import REASONS
 from ..formatting import ENDS, count, duration, listed, often, part_of, percent, size, some, times, within
 from ..metrics import compute, compute_without_checks
-from ..metrics.data import FAILED_TRANSFER, cause
+from ..metrics.data import FAILED_TRANSFER, TRANSFER_FAILED, cause
 from ..metrics.whole_run import FEWEST_FOR_A_TAIL, how_failed, how_many
 from ..metrics.workers import SAME_MOMENT, gone_at_once, lost_together
 
@@ -100,7 +100,7 @@ def peer_transfers_fail(s):
         .select("route", "same_machine", "requested", "ended", "result", "error", "line", "end_line")
         .filter((pl.col("route") == "worker to worker") & ~pl.col("same_machine") & pl.col("ended").is_not_null())
     )
-    bad = peers.filter(pl.col("result").is_in(FAILED_TRANSFER)).sort("line")
+    bad = peers.filter(TRANSFER_FAILED).sort("line")
     if not len(bad):
         return None
     if len(bad) < least or len(bad) < share * len(peers):
@@ -149,7 +149,7 @@ def peer_transfers_fail(s):
         end=bad["ended"].max(),
         lines=lines(bad, "end_line"),
         page="data",
-        card="failures",
+        card="failed-transfers",
         table="transfers",
         where={"route": ["worker to worker"], "same_machine": [False], "result": FAILED_TRANSFER},
     )
@@ -164,7 +164,7 @@ def checkpoints_fail(s):
         .select("purpose", "file", "requested", "ended", "result", "end_line")
         .filter((pl.col("purpose") == "checkpoint") & pl.col("ended").is_not_null())
     )
-    bad = asked.filter(pl.col("result").is_in(FAILED_TRANSFER))
+    bad = asked.filter(TRANSFER_FAILED)
     if not len(bad):
         return None
     title = f"{part_of(len(bad), len(asked), 'request')} for a checkpoint failed"
@@ -246,7 +246,7 @@ def workers_gone_at_once(s):
         end=last,
         lines=lines(these, "left_line"),
         page="workers",
-        card="joins",
+        card="worker-arrivals",
         table=None,
         where={},
     )
@@ -340,7 +340,7 @@ ENDED_WORDS = {
 
 @rule
 def workers_reconnect(s):
-    """Workers that connected again and again."""
+    """Worker Reconnections and again."""
     least, ratio = 20, 5
     known = s.facts["sessions"].join(s.facts["workers"].filter(pl.col("name").is_not_null()).select("worker"), "worker")
     workers = known["worker"].n_unique()
@@ -423,7 +423,7 @@ def cores_idle(s):
         end=s.length,
         lines=lines(s.facts["sessions"].join(most, "session"), "connected_line"),
         page="workers",
-        card="cores",
+        card="idle-cores",
         table=None,
         where={},
     )
@@ -462,13 +462,12 @@ def long_tail(s):
         mine = s.path.filter(pl.col("task") == task).with_columns(seconds=pl.col("end") - pl.col("start"))
         lost, ran = mine.filter(pl.col("what") == "lost"), mine.filter(pl.col("what") == "running")["seconds"].sum()
         details.append(
-            f"In the chain of steps before the end, the steps of task {task} lasted longest, "
-            f"{duration(mine['seconds'].sum())}."
+            f"In the critical path, the steps of task {task} lasted longest, {duration(mine['seconds'].sum())}."
         )
         if len(lost):
             failed = s.facts["attempts"].filter(pl.col("attempt").is_in(lost["attempt"].implode()))
             details.append(
-                f"{some(len(failed), 'attempt')} of it ended without success after "
+                f"{some(len(failed), 'attempt')} of it failed after "
                 f"{duration(lost['seconds'].sum())}{' in total' if len(failed) > 1 else ''}, "
                 f"{how_failed(failed)}."
             )
@@ -540,7 +539,7 @@ def files_lost(s):
     details = [
         (
             f"{some(len(again), 'attempt')} of them {'was' if len(again) == 1 else 'were'} sent, "
-            f"and {count(bad) if bad else 'none'} ended without success."
+            f"and {count(bad) if bad else 'none'} failed."
         )
     ]
     details += last_copies(s.facts, tasks)
@@ -576,7 +575,7 @@ def libraries_do_not_start(s):
     never = sent.filter(pl.col("started").is_null())
     reasons = never.group_by("end_reason").len().sort("len", "end_reason", descending=[True, False]).rows()
     told = {
-        "given back": "were given back by the worker",
+        "given back": "were forsaken by the worker",
         "worker left": "were on a worker whose connection ended",
         "failed": "failed",
         "stopped": "ended after the manager had sent kill",
@@ -781,14 +780,14 @@ def workers_unused(s):
 
 @rule
 def gpus_unused(s):
-    """GPUs that no task asked for."""
+    """GPUs that no task requested."""
     gpus = s.facts["sessions"].filter(pl.col("gpus") > 0)
     if not len(gpus) or s.length < SHORT_RUN or not len(s.facts["attempts"]):
         return None
     if got := how_many(s.facts["attempts"], pl.col("gpus") > 0):
         return f"{some(got, 'attempt')} got a GPU. It stands out when none did."
     return dict(
-        title="No task asked for a GPU",
+        title="No task requested a GPU",
         text=f"{part_of(len(gpus), len(s.facts['sessions']), 'worker connection')} had GPUs.",
         details=[],
         cost_core_s=0.0,
@@ -930,7 +929,7 @@ def no_success_at_the_end(s):
     ended = later["done"].count()
     says = [
         f"the last one succeeded at {duration(last)}",
-        f"{some(ended, 'task')} ended after that without success" if ended else None,
+        f"{some(ended, 'task')} failed after that" if ended else None,
         f"{count(len(later) - ended)} had not finished when the log ended" if ended < len(later) else None,
     ]
     text = listed([text for text in says if text])
@@ -948,7 +947,7 @@ def no_success_at_the_end(s):
         end=s.length,
         lines=lines(s.workflow.filter(pl.col("done") == last), "done_line"),
         page="overview",
-        card="what-happened",
+        card="run-overview",
         table=None,
         where={},
     )
@@ -972,7 +971,7 @@ def tasks_end_in_the_queue(s):
         most = int(hours.argmax())
         last = f"{most + 1} h" if 3600 * (most + 1) <= s.length else "the end of the run"
         details.append(f"The hour with the most of them, {count(hours[most])}, is from {most} h to {last}.")
-    words = {"failed": "failed", "cancelled": "had no result taken"}
+    words = {"failed": "failed", "cancelled": "had a result that was not retrieved"}
     became = [f"{count(n)} {words[name]}" for name, n in sorted(number.items(), key=lambda item: -item[1])]
     return dict(
         title=title,
@@ -985,7 +984,7 @@ def tasks_end_in_the_queue(s):
         end=waits["end"].max(),
         lines=lines(here, "done_line"),
         page="overview",
-        card="what-happened",
+        card="run-overview",
         table="waits",
         where={"ended": ["given up"], "kind": ["workflow"]},
     )

@@ -238,7 +238,7 @@ class Job:
                 raise WrongCall("--figures has no name")
         self.tables = []
         if args.tables:
-            from .server.tables import LISTS
+            from .lists import LISTS
 
             self.tables = (
                 list(LISTS)
@@ -473,7 +473,7 @@ def words_of_legends():
 
 def spoken_values(name, there):
     """The values of a filter by their words on the pages, as {word: value}."""
-    from .server.tables import WORDS
+    from .lists import WORDS
 
     words = LABELS[WORDS[name]] if name in WORDS else {}
     return {words[value][0].lower(): value for value in there if value in words}
@@ -514,21 +514,16 @@ def rows(part, name):
     """A whole list, notes on what does not follow the range or the filter, and the part that it is about."""
     import polars as pl
 
-    from .server.tables import LISTS, with_names
+    from .lists import LISTS, filters_of, whole
 
     facts, _, window, where = part
-    frame, notes = with_names(facts, name, facts[name]), []
-    _, _, begin, end = LISTS[name]
-    if window and begin:
-        frame = frame.filter((pl.col(begin) <= window[1]) & (pl.col(end).is_null() | (pl.col(end) >= window[0])))
-    elif window:
-        part = part._replace(window=None)
+    notes, known = [], filters_of(facts, name)
+    if window and not LISTS[name][2]:
+        window = None
         notes.append("This list has no times, so it is for the whole run.")
-    for column, values in where.items():
-        if column in frame.columns:
-            frame = frame.filter(pl.col(column).cast(pl.String).is_in(values))
-        else:
-            notes.append(f"This list has no {column}, so it is for everything.")
-    part = part._replace(where={by: values for by, values in where.items() if by in frame.columns})
+    notes += [f"This list has no {by}, so it is for everything." for by in where if by not in known]
+    where = {by: pl.Series(values).cast(known[by]).to_list() for by, values in where.items() if by in known}
+    frame = whole(facts, name, window, where)
     nested = [c for c, kind in frame.schema.items() if kind.is_nested()]
+    part = part._replace(window=window, where={by: part.where[by] for by in where})
     return frame.with_columns(pl.col(c).cast(pl.List(pl.String)).list.join(" ") for c in nested), notes, part

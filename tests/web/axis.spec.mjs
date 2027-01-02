@@ -54,11 +54,11 @@ async function picture(page) {
 }
 const near = (value, right, length) => expect(Math.abs(value - right) / length).toBeLessThan(0.01);
 
-test("it stands on every page that follows the window, in little height, and not on Compare", async ({page, request}) => {
+test("it stands on every page that follows the window, in little height, and not on Compare Runs", async ({page, request}) => {
   for (const name of ["overview", "tasks", "workers", "data", "explorer"]) {
     await open(page, request, `&page=${name}`);
     await expect(lanes(page)).toBeVisible();
-    await expect(page.locator(".strip .lane-name")).toHaveText(["Cores", "Waiting tasks", "Failed attempts", "Dropped workers"]);
+    await expect(page.locator(".strip .lane-name")).toHaveText(["Cores", "Queued tasks", "Failed attempts", "Disconnects"]);
     expect((await page.locator(".top").boundingBox()).height).toBeLessThanOrEqual(180);
   }
   await open(page, request, "&page=compare");
@@ -80,7 +80,7 @@ test("it asks four questions, and the window asks none of them again", async ({p
 });
 
 test("one moment stands at one place in the axis and in all charts", async ({page, request}) => {
-  for (const width of [390, 800, 1440, 2400]) for (const view of ["overview&card=timeline", "overview&card=what-happened", "workers&card=joins"]) {
+  for (const width of [390, 800, 1440, 2400]) for (const view of ["overview&card=timeline", "overview&card=run-overview", "workers&card=worker-arrivals"]) {
     await page.setViewportSize({width, height: 900});
     await open(page, request, `&page=${view}`);
     const edges = await page.evaluate(() => [document.querySelector(".strip .ground"), ...document.querySelectorAll(".card svg.time clipPath rect")].filter(r => r.width.baseVal.value).map(r => { const left = r.ownerSVGElement.getBoundingClientRect().left + r.x.baseVal.value; return [left, left + r.width.baseVal.value]; }));
@@ -113,7 +113,7 @@ test("the lane of the cores has each state with its part of the core time", asyn
   const found = await picture(page), {data} = (await metric(request, "core_states")).time, every = Object.values(found).reduce((a, b) => a + b, 0);
   expect(every).toBeGreaterThan(1000);
   for (const [name, n] of Object.entries(found)) expect.soft(Math.abs(n / every - data.share[data.state.indexOf(name)]), name).toBeLessThan(0.07);
-  await expect(lanes(page)).toHaveAttribute("aria-label", /\d+ attempts? without success and \d+ connections? dropped(, \d+ .*)?$/);
+  await expect(lanes(page)).toHaveAttribute("aria-label", /\d+ failed attempts? and \d+ disconnects?(, \d+ .*)?$/);
 });
 
 test("the mouse chooses a part, moves it, and moves its ends, and each drag is one step back", async ({page, request}) => {
@@ -363,7 +363,7 @@ test("a start and an end can be typed, and a wrong one says what does not fit", 
 });
 
 test("the clock time holds for the words, the fields, and the marks of all charts, and stays in the address", async ({page, request}) => {
-  await open(page, request, "&page=workers&card=joins&from=2&to=7");
+  await open(page, request, "&page=workers&card=worker-arrivals&from=2&to=7");
   const run = await runOf(request, ONE), clock = t => new Date(Math.floor((run.start_epoch + run.utc_offset_s + t) * 1000)).toISOString(), marks = async () => [...new Set(await page.locator(".strip .times text, .card svg .times text").allTextContents())];
   await page.getByRole("button", {name: "Clock time"}).click();
   await rested(page);
@@ -390,7 +390,7 @@ test("the clock time holds for the words, the fields, and the marks of all chart
 });
 
 test("the tooltip has the numbers under the pointer with the lowest and the highest, and the charts show the same moment", async ({page, request}) => {
-  const length = await open(page, request, "&page=workers&card=joins"), {data} = (await metric(request, "core_states")).main, tip = page.locator(".tooltip");
+  const length = await open(page, request, "&page=workers&card=worker-arrivals"), {data} = (await metric(request, "core_states")).main, tip = page.locator(".tooltip");
   const rows = data.series.map((series, n) => ({series, start: data.start[n], end: data.end[n], mean: data.mean[n], low: data.low[n], high: data.high[n]})).filter(r => r.series === "idle");
   const busy = rows.find(r => r.low !== r.high && r.low >= 0 && r.end - r.start > length / 400);
   await page.mouse.move(...await at(page, (busy.start + busy.end) / 2 / length));
@@ -398,8 +398,8 @@ test("the tooltip has the numbers under the pointer with the lowest and the high
   await expect(tip.locator("th").first()).toHaveText(/^Cores, .*% in use$/);
   const row = tip.locator("tr", {hasText: /^idle/});
   await expect(row).toContainText(`${busy.low} to ${busy.high}`);
-  await expect(tip).toContainText("attempts without success");
-  await expect(tip).toContainText(/connections dropped|connections (lost|closed|ended)/);
+  await expect(tip).toContainText("failed attempts");
+  await expect(tip).toContainText(/disconnects|connections (lost|closed|ended)/);
   expect((await tip.boundingBox()).y).toBeGreaterThan((await lanes(page).boundingBox()).y + 40);          // it does not lie over the picture
   await expect(page.locator(".card .cursor[visibility=visible]").first()).toBeAttached();
   const before = rows.find(r => data.high[data.series.indexOf("connected") + rows.indexOf(r)] === 0);
@@ -407,7 +407,7 @@ test("the tooltip has the numbers under the pointer with the lowest and the high
   await expect(tip).toContainText("No worker was connected");
   await page.mouse.move(5, 400);
   await expect(tip).toBeHidden();
-  const chart = await page.locator("#joins svg.time").first().boundingBox();
+  const chart = await page.locator("#worker-arrivals svg.time").first().boundingBox();
   await page.mouse.move(chart.x + chart.width / 2, chart.y + 30);
   await expect(page.locator(".strip .cursor")).toHaveAttribute("visibility", "visible");
 });

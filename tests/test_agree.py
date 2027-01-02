@@ -11,13 +11,13 @@ import numpy as np
 import polars as pl
 import pytest
 
+from taskvine_report import lists as tables
 from taskvine_report.cache import CachedTables
 from taskvine_report.facts import read_facts
 from taskvine_report.formatting import ENDS
 from taskvine_report.metrics import METRICS, compute
 from taskvine_report.metrics.data import FAILED_TRANSFER
 from taskvine_report.metrics.workers import WAYS
-from taskvine_report.server import tables
 from tests.logs import INVENTED, PUBLIC, REAL, there
 
 LOGS = [
@@ -166,7 +166,8 @@ def lost_files(ask):
 def core_time(use, state, column, ask):
     """Seconds of cores, which can differ by what a sum of many rows rounds away."""
     span = ask.window[1] - ask.window[0]
-    mean = ask.sum("core_use", "mean", of("series", use), table="whole")
+    line = {"lost": "failed"}.get(use, use)  # what is useful has two lines there
+    mean = None if use == "useful" else ask.sum("core_states", "mean", of("series", line), table="whole")
     return {
         "where it went": ask.sum("core_time", "core_s", None if use == "connected" else of("use", use)),
         "over time": None if mean is None else mean * span,
@@ -192,8 +193,8 @@ def attempts_at_workers(ask):
 
 
 THINGS = {
-    "attempts without success": attempts_without_success,
-    "attempts of machines without success": attempts_of_machines,
+    "failed attempts": attempts_without_success,
+    "attempts of machines failed": attempts_of_machines,
     "tasks that ended": tasks_ended,
     "waits that ended": waits_ended,
     "connections": connections,
@@ -203,7 +204,7 @@ THINGS = {
     "lost files": lost_files,
     "connected cores": functools.partial(core_time, "connected", None, "core_s"),
     "idle cores": functools.partial(core_time, "idle", ["idle"], "idle_core_s"),
-    "cores without success": functools.partial(core_time, "lost", ["failed"], "lost_core_s"),
+    "cores failed": functools.partial(core_time, "lost", ["failed"], "lost_core_s"),
     "idle cores asked for": idle_cores_asked_for,
     "attempts at the workers": attempts_at_workers,
 }

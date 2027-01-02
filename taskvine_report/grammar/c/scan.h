@@ -244,7 +244,7 @@ void count_witnesses(Scan *s, const char *text, const char *end);
 void count_witnesses_of_line(Scan *s, const char *line, const char *end);
 
 /* files.c */
-int open_file(Scan *all, File *f);
+int open_file(Scan *all, File *f, int64_t size);
 void use_part(Scan *s, const File *f, const Part *part);
 Part *cut_into_parts(const File *file, int files, int64_t size, int *parts);
 void read_until(Scan *s, const char *stop);

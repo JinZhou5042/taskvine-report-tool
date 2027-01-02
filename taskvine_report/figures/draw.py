@@ -11,6 +11,7 @@ from ..formatting import core_time, count, duration, level, natural, part_of, pe
 from ..metrics.timeline import timeline as packed
 from . import PAGE, NoRoom, NothingToDraw, look, timeline
 from . import hosts as hosts_
+from .charts import CHARTS, SHOWS
 from .lines import lines_of, reach, rows_of, stack_lines
 from .scales import BYTES, SECONDS, LogScale, Scale, log_ticks, time_ticks, value_scale
 
@@ -28,7 +29,7 @@ def figure(sheet, answer, facts, where, choice, hide):
     """Draws a figure and gives back what a reader should know about it."""
     if answer.figure.rows:
         return over_time(sheet, answer, facts, where, choice, hide)
-    more = {"hide": hide, "length": facts["run"]["duration_s"][0]} if answer.figure.lines else {}
+    more = {"hide": hide, "length": facts["run"]["duration_s"][0]} if answer.figure.row_ids else {}
     return globals()[answer.figure.draw](sheet, answer.results, *choice, **more) or []
 
 
@@ -688,7 +689,7 @@ def categories(sheet, results):
             sheet,
             0,
             "Core time by category",
-            [("succeeded", "", mark("success")), ("without success", "", mark("failed"))],
+            [("succeeded", "", mark("success")), ("failed", "", mark("failed"))],
         )
         + 1
     )
@@ -697,12 +698,12 @@ def categories(sheet, results):
             r["category"],
             f", {some(r['tasks'], 'task')}"
             + (
-                f", {count(r['failed_attempts'])} of {some(r['attempts'], 'attempt')} without success"
+                f", {count(r['failed_attempts'])} of {some(r['attempts'], 'attempt')} failed"
                 if r["failed_attempts"]
                 else ""
             ),
             core_time(r["useful_core_s"])
-            + (f", {core_time(r['lost_core_s'])} without success" if r["lost_core_s"] else ""),
+            + (f", {core_time(r['lost_core_s'])} in failed attempts" if r["lost_core_s"] else ""),
             [(r["useful_core_s"], "success"), (r["lost_core_s"], "failed")],
         )
         for r in shown.iter_rows(named=True)
@@ -745,7 +746,7 @@ def waits(sheet, results):
             + 1
         )
     if free:
-        y = labelled_bars(sheet, legend(sheet, y, look.IDLE, []) + 0.5, free, 1)
+        y = labelled_bars(sheet, legend(sheet, y, CHARTS["idle-cores"]["rows"]["idle"]["label"], []) + 0.5, free, 1)
     sheet.height = y
     return []
 
@@ -932,7 +933,6 @@ def machines(sheet, results, show, order):
     place[rows["row"].to_numpy()] = np.arange(n)
     step[place[cells["row"].to_numpy()], cells["bucket"].to_numpy()] = [hosts_.ramp_step(v) for v in cells[show]]
     inks = [f"{hosts_.RAMP[show]}@{part}/idle" for part in hosts_.FILLED]
-    from .charts import SHOWS
 
     y = legend(
         sheet,
@@ -983,7 +983,7 @@ def machines(sheet, results, show, order):
         {
             "first": "their first connection",
             "name": "their names",
-            "lost": "their core time in attempts without success, the most first",
+            "lost": "their core time in failed attempts, the most first",
         }[order],
     )
     most = rows["machines"].max()
@@ -1186,7 +1186,7 @@ def dependencies(sheet, results):
         sheet.text(x + 4, y + 8, called[n], size=look.SMALL, bold=True)
         sheet.text(x + 4, y + 16, some(about["tasks"], "task"), size=look.SMALL)
         last = (
-            f"{some(about['failed_attempts'], 'attempt')} without success"
+            f"{some(about['failed_attempts'], 'failed attempt')}"
             if about["failed_attempts"]
             else f"feeds itself, {some(own['files'], 'file')}"
             if own

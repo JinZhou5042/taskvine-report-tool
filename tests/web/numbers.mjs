@@ -25,7 +25,7 @@ class Node {
 // A chart that asks for one more row counts its work at the root of the page
 globalThis.document = {documentElement: {dataset: {}}, createElement: name => new Node(name), createElementNS: (_, name) => new Node(name)};
 const format = await import(`${web}core/format.js`);
-globalThis.fetch = async () => ({json: async () => JSON.parse(readFileSync(new URL("../../taskvine_report/style.json", import.meta.url)))});
+globalThis.fetch = async url => ({json: async () => JSON.parse(readFileSync(new URL(`../../taskvine_report/${String(url).split("/").at(-1)}`, import.meta.url)))});
 const {load: loadStyle, named} = await import(`${web}core/style.js`);
 await loadStyle("");
 const {checks, conclusions, mainNumbers, managerTime, picture} = await import(`${web}views/overview.js`), {spec: steps} = await import(`${web}views/laststeps.js`);

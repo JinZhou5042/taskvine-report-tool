@@ -60,7 +60,7 @@ include = ["taskvine_report*"]
 namespaces = false
 
 [tool.setuptools.package-data]
-taskvine_report = ["style.json", "web/**/*"]
+taskvine_report = ["style.json", "charts.json", "web/**/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

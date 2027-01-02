@@ -1,0 +1,402 @@
+{
+  "timeline": {
+    "title": "Task Execution Details",
+    "question": "What did every core do at each moment, and which attempts failed?",
+    "ask": {
+      "states": {"metric": "core_states"},
+      "reasons": {"metric": "attempts_ended", "params": {"by": "reason"}, "where": {"kind": ["workflow"]}},
+      "reasons_again": {"metric": "attempts_ended", "params": {"by": "reason"}, "where": {"kind": ["recovery"]}}
+    },
+    "choices": {
+      "rows": {"compact": "Compact", "join": "First connection", "machine": "Machine"},
+      "timeline.colours": {"state": "By result", "reason": "By reason"}
+    }
+  },
+  "run-overview": {
+    "title": "Cores, Attempts and Workers over Time",
+    "question": "What were the cores used for, when did attempts fail, and which workers left at that time?",
+    "ask": {
+      "states": {"metric": "core_states"},
+      "ended": {"metric": "attempts_ended", "params": {"by": "result"}, "where": {"kind": ["workflow"]}},
+      "workers": {"metric": "workers_connected", "what": "The numbers of workers"},
+      "queue": {"metric": "queue_ends", "where": {"kind": ["workflow"]}, "what": "Tasks that ended in the queue"},
+      "leaves": {"metric": "joins_leaves", "what": "The numbers of workers"}
+    },
+    "rows": {
+      "cores": {
+        "label": "Cores",
+        "nothing": "no worker was connected",
+        "lines": [
+          {
+            "ask": "states",
+            "mark": "stack",
+            "series": ["success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle"],
+            "optional": ["recovery", "cancelled", "unfinished", "other"],
+            "number": "share"
+          },
+          {"ask": "states", "mark": "words", "series": ["in use"], "label": "in use, lowest to highest"},
+          {"ask": "states", "mark": "line", "series": ["connected"], "dash": true, "number": "mean", "before": "mean "}
+        ]
+      },
+      "attempts": {
+        "label": "Attempts that ended",
+        "nothing": "no attempt ended",
+        "per_bucket": true,
+        "lines": [
+          {"ask": "ended", "mark": "bars", "series": ["success", "cancelled"], "optional": ["cancelled"], "number": "total"},
+          {"ask": "ended", "mark": "bars", "series": ["failed"], "below": true, "number": "total"}
+        ]
+      },
+      "queue": {
+        "label": "Tasks that ended in the queue",
+        "nothing": "no task ended in the queue",
+        "per_bucket": true,
+        "lines": [
+          {"ask": "queue", "mark": "bars", "series": ["cancelled"], "optional": true, "number": "total"},
+          {"ask": "queue", "mark": "bars", "series": ["failed"], "optional": true, "below": true, "number": "total"}
+        ]
+      },
+      "workers": {
+        "label": "Workers",
+        "nothing": "no worker was connected",
+        "lines": [
+          {"ask": "workers", "mark": "line", "series": ["connected"], "band": true, "number": "high", "before": "at most "},
+          {"ask": "leaves", "mark": "bars", "others": ["joined"], "below": true, "fallback": "failed-3", "number": "total"}
+        ]
+      }
+    }
+  },
+  "attempts-over-time": {
+    "title": "Attempts over Time",
+    "question": "How many attempts were at the workers, how did they end, and how many tasks waited?",
+    "ask": {"load": {"metric": "load"}, "stages": {"metric": "attempt_stages"}, "sent": {"metric": "attempts_sent"}},
+    "rows": {
+      "running": {
+        "label": "Attempts at the workers",
+        "nothing": "no attempt was running",
+        "lines": [
+          {
+            "ask": "load",
+            "mark": "stack",
+            "series": ["runs and succeeds", "runs and fails", "runs and is not taken", "runs and never ends", "recovery runs", "waits for retrieval"],
+            "optional": ["runs and is not taken", "runs and never ends", "recovery runs"],
+            "number": "mean"
+          },
+          {"ask": "load", "mark": "words", "series": ["at the workers"], "label": "at the workers, lowest to highest"},
+          {"ask": "load", "mark": "line", "series": ["connected cores"], "dash": true, "number": "mean"}
+        ]
+      },
+      "queue": {
+        "label": "Waiting in the queue",
+        "nothing": "no task was waiting",
+        "lines": [{"ask": "load", "mark": "stack", "series": ["queued tasks", "queued recovery"], "optional": ["queued recovery"], "number": "mean"}]
+      },
+      "stages": {
+        "label": "Attempts by stage",
+        "nothing": "no attempt was running",
+        "lines": [
+          {
+            "ask": "stages",
+            "mark": "stack",
+            "series": ["sent", "running", "ended there", "retrieval", "times not known"],
+            "optional": ["sent", "ended there", "times not known"],
+            "number": "mean"
+          }
+        ]
+      },
+      "sent": {
+        "label": "Attempts sent, those after the first below the line",
+        "nothing": "no attempt was sent",
+        "per_bucket": true,
+        "lines": [
+          {"ask": "sent", "mark": "bars", "series": ["first", "recovery"], "optional": ["recovery"], "number": "total"},
+          {"ask": "sent", "mark": "bars", "series": ["again"], "below": true, "number": "total"}
+        ]
+      }
+    }
+  },
+  "attempts-ended": {
+    "title": "Attempt Outcomes",
+    "question": "When did attempts fail, and with which reason in the log?",
+    "ask": {
+      "ended": {"metric": "attempts_ended", "params": {"by": "reason"}, "where": {"kind": ["workflow"]}},
+      "again": {"metric": "attempts_ended", "params": {"by": "result"}, "where": {"kind": ["recovery"]}}
+    },
+    "rows": {
+      "ended": {
+        "label": "Attempts",
+        "nothing": "no attempt ended",
+        "per_bucket": true,
+        "lines": [
+          {"ask": "ended", "mark": "bars", "series": ["success", "cancelled"], "optional": ["cancelled"], "number": "total"},
+          {"ask": "again", "mark": "bars", "series": ["recovery"], "optional": true, "number": "total"},
+          {"ask": "ended", "mark": "bars", "others": ["success", "cancelled"], "below": true, "fallback": "failed-3", "number": "total"},
+          {"ask": "again", "mark": "bars", "series": ["failed"], "optional": true, "below": true, "word": "recovery failed", "number": "total"}
+        ]
+      }
+    }
+  },
+  "progress": {
+    "title": "Workflow Progress",
+    "question": "How many tasks had succeeded at each time, and how long did the last ones take?",
+    "ask": {"progress": {"metric": "progress"}},
+    "rows": {"progress": {"label": "Tasks", "nothing": "there is no task"}}
+  },
+  "categories": {
+    "title": "Task Categories",
+    "question": "Which kind of task takes the core time, and which one has failed attempts?",
+    "ask": {"categories": {"metric": "categories"}}
+  },
+  "tries": {
+    "title": "Attempts per Task",
+    "question": "How often was a task sent, and which ones were sent most often?",
+    "ask": {"tries": {"metric": "tries"}}
+  },
+  "waits": {
+    "title": "Queued Tasks and Idle Cores",
+    "question": "What was the state of the run while tasks waited, and while cores were idle?",
+    "ask": {"waits": {"metric": "wait_states", "what": "The states of waiting tasks"}, "idle": {"metric": "idle_states", "what": "The states of idle cores"}}
+  },
+  "times": {
+    "title": "Task Time Distributions",
+    "question": "How long did tasks wait and run, and which of them took much longer than the others?",
+    "ask": {"spread": {"metric": "distribution"}}
+  },
+  "dependencies": {
+    "title": "File Dependencies between Categories",
+    "question": "Which kinds of tasks make the files that others need?",
+    "ask": {"feeds": {"metric": "dependencies"}}
+  },
+  "idle-cores": {
+    "title": "Idle Cores",
+    "question": "How many cores were idle, and what was the state of the run at that time?",
+    "ask": {"time": {"metric": "core_time"}, "idle": {"metric": "idle_states", "what": "The states of idle cores"}},
+    "rows": {
+      "idle": {
+        "label": "Idle cores by the state at that time, as part of all idle core time",
+        "nothing": "no core was idle",
+        "lines": [
+          {"ask": "idle", "mark": "stack", "series": ["tasks waited", "never used", "no task waited"], "number": "share"},
+          {"ask": "idle", "mark": "words", "series": ["idle"], "label": "idle, lowest to highest"}
+        ]
+      }
+    }
+  },
+  "worker-arrivals": {
+    "title": "Worker Arrivals and Departures",
+    "question": "How many workers were there, and how did they leave?",
+    "ask": {"workers": {"metric": "workers_connected"}, "leaves": {"metric": "joins_leaves"}},
+    "rows": {
+      "connected": {
+        "label": "Connected workers",
+        "nothing": "no worker was connected",
+        "lines": [{"ask": "workers", "mark": "line", "series": ["connected"], "band": true, "number": "mean", "before": "mean "}]
+      },
+      "changes": {
+        "label": "New connections, and ends below the line",
+        "nothing": "no worker connected or left",
+        "per_bucket": true,
+        "lines": [
+          {"ask": "leaves", "mark": "bars", "series": ["joined"], "number": "total"},
+          {"ask": "leaves", "mark": "bars", "others": ["joined"], "below": true, "fallback": "failed-3", "number": "total"}
+        ]
+      }
+    }
+  },
+  "host-use": {
+    "title": "Machine Usage over Time",
+    "question": "Which machine was connected, how many of its cores were in use, and how many were in failed attempts?",
+    "ask": {"map": {"metric": "machine_map"}},
+    "choices": {
+      "host-use.show": {"busy": "Cores in use", "lost": "Cores in failed attempts"},
+      "host-use.order": {"first": "First connection", "name": "Name", "lost": "Most core time in failed attempts"}
+    }
+  },
+  "lifetimes": {
+    "title": "Worker Lifetimes",
+    "question": "Did workers stay to the end, and how did their connections end?",
+    "ask": {"stays": {"metric": "lifetimes"}}
+  },
+  "disk-use": {
+    "title": "Worker Disk Usage",
+    "question": "Which part of the offered disk did the cached files take?",
+    "ask": {"disk": {"metric": "disk_use"}},
+    "rows": {
+      "disk": {
+        "label": "Files in the cache, as part of the disk",
+        "nothing": "nothing was on the disks",
+        "unit": "share",
+        "lines": [{"ask": "disk", "mark": "line", "series": ["max", "p90", "p50"], "dash": ["max"]}]
+      }
+    }
+  },
+  "throughput": {
+    "title": "Transfer Rate over Time",
+    "question": "When did data move, on which way, and did transfers wait for each other?",
+    "ask": {"rate": {"metric": "throughput", "params": {"by": "purpose"}}, "open": {"metric": "transfers_open"}},
+    "rows": {
+      "way": {"label": "{}, for each second", "nothing": "nothing moved on this way", "unit": "bytes/s"},
+      "open": {
+        "label": "Transfers under way, without those of the manager",
+        "nothing": "no transfer was under way",
+        "lines": [
+          {"ask": "open", "mark": "stack", "series": ["moving", "waiting", "fails"], "number": "mean", "before": "mean "},
+          {"ask": "open", "mark": "range", "series": ["all"], "label": "all of them, lowest to highest", "colour": "transfer"}
+        ]
+      }
+    }
+  },
+  "routes": {
+    "title": "Transfer Volume by Route",
+    "question": "How much data went which way, how fast, and what failed?",
+    "ask": {"routes": {"metric": "routes"}}
+  },
+  "peer-transfers": {
+    "title": "Transfers between Workers",
+    "question": "How many transfers between workers ended well, and how many failed?",
+    "ask": {"peers": {"metric": "peer_transfers"}},
+    "rows": {
+      "peers": {
+        "label": "Transfers, and failures below the line",
+        "nothing": "no transfer ended",
+        "per_bucket": true,
+        "lines": [
+          {"ask": "peers", "mark": "bars", "series": ["needed ok", "extra copy ok"], "optional": ["extra copy ok"], "number": "total"},
+          {
+            "ask": "peers",
+            "mark": "bars",
+            "series": ["needed failed", "extra copy failed"],
+            "optional": ["extra copy failed"],
+            "below": true,
+            "number": "total"
+          }
+        ]
+      }
+    }
+  },
+  "failed-transfers": {
+    "title": "Failed Transfers between Workers",
+    "question": "Which errors did they have, and from which machines did they come?",
+    "ask": {"peers": {"metric": "peer_transfers"}}
+  },
+  "host-matrix": {
+    "title": "Transfers by Machine Pair",
+    "question": "Between which machines did files move, how much and with which speed, and where did transfers fail?",
+    "ask": {"pairs": {"metric": "host_matrix"}},
+    "choices": {"host-matrix.show": {"speed": "Speed", "bytes": "Bytes"}}
+  },
+  "cached-bytes": {
+    "title": "Cache Usage over Time",
+    "question": "How much data was at the workers, and how much of it were further copies?",
+    "ask": {"cached": {"metric": "cached_bytes"}, "one": {"metric": "distinct_bytes"}, "copied": {"metric": "copied_bytes"}},
+    "rows": {
+      "cached": {
+        "label": "Files at the workers",
+        "nothing": "nothing was in the caches",
+        "unit": "bytes",
+        "lines": [
+          {"ask": "cached", "mark": "stack", "others": ["all"], "optional": true, "number": "mean", "before": "mean "},
+          {"ask": "cached", "mark": "words", "series": ["all"], "label": "all files, lowest to highest"},
+          {"ask": "one", "mark": "line", "series": ["one copy"], "dash": true, "number": "mean", "before": "mean "}
+        ]
+      },
+      "copied": {
+        "label": "Put into the caches since the beginning of the run",
+        "nothing": "no file had been copied",
+        "unit": "bytes",
+        "lines": [{"ask": "copied", "mark": "line", "series": ["copies", "files", "made"], "dash": ["files"], "number": "high"}]
+      }
+    }
+  },
+  "input-cache-hits": {
+    "title": "Input Cache Hits",
+    "question": "Which inputs needed no new transfer, and from where did the others come?",
+    "ask": {"hits": {"metric": "cache_hits"}}
+  },
+  "copies": {
+    "title": "Temporary File Replicas",
+    "question": "How many copies did the files have that tasks made, and when were the last ones lost?",
+    "ask": {"copies": {"metric": "copies"}, "lost": {"metric": "files_lost"}},
+    "rows": {
+      "copies": {
+        "label": "Temporary files by number of replicas",
+        "nothing": "there was no temporary file",
+        "lines": [{"ask": "copies", "mark": "stack", "series": ["0 copies", "1 copy", "2 copies", "3 or more copies"], "number": "mean", "before": "mean "}]
+      },
+      "lost": {
+        "label": "Last copies lost, and files that came back",
+        "nothing": "no file that a task made lost its last copy",
+        "per_bucket": true,
+        "lines": [
+          {"ask": "lost", "mark": "bars", "series": ["back"], "number": "total"},
+          {"ask": "lost", "mark": "bars", "series": ["lost", "at the end"], "optional": ["at the end"], "below": true, "number": "total"}
+        ]
+      }
+    }
+  },
+  "file-sizes": {
+    "title": "File Size and Speed Distributions",
+    "question": "How large are the files, and how fast do they move?",
+    "ask": {"sizes": {"metric": "distribution"}}
+  },
+  "manager": {
+    "title": "Manager Transfers and Worker Response Times",
+    "question": "How much of its time did the manager spend on files, and how long did the answers of the workers take?",
+    "ask": {"manager": {"metric": "manager"}},
+    "rows": {
+      "files": {
+        "label": "Part of the time that the manager moved files",
+        "nothing": "it moved no file",
+        "unit": "share",
+        "lines": [{"ask": "manager", "mark": "stack", "series": ["sending", "fetching"]}]
+      },
+      "answers": {
+        "label": "Time until a worker answered a check",
+        "nothing": "every answer came at once",
+        "unit": "seconds",
+        "lines": [{"ask": "manager", "mark": "line", "series": ["longest", "median"]}]
+      }
+    }
+  },
+  "manager-time": {
+    "title": "Manager Time",
+    "question": "What did the manager spend its time on, and how many tasks can it keep running?",
+    "ask": {
+      "time": {"metric": "manager_time", "what": "The time of the manager"},
+      "capacity": {"metric": "manager_capacity", "what": "The capacity of the manager"},
+      "load": {"metric": "load"}
+    },
+    "rows": {
+      "parts": {
+        "label": "Parts of its time, from the performance log",
+        "nothing": "nothing is recorded",
+        "unit": "share",
+        "lines": [
+          {
+            "ask": "time",
+            "mark": "stack",
+            "series": ["application", "choosing", "sending", "receiving", "status", "internal", "polling", "not recorded"],
+            "optional": ["choosing", "not recorded"]
+          }
+        ]
+      },
+      "capacity": {
+        "label": "Tasks that it can keep running, as TaskVine works it out in this log",
+        "nothing": "nothing is recorded",
+        "lines": [
+          {"ask": "capacity", "mark": "line", "series": ["last", "weighted", "recent"], "band": true, "number": "mean", "before": "mean "},
+          {
+            "ask": "load",
+            "mark": "line",
+            "series": ["at the workers"],
+            "dash": true,
+            "label": "attempts at the workers, from the debug log",
+            "colour": "limit",
+            "number": "mean",
+            "before": "mean "
+          }
+        ]
+      }
+    }
+  }
+}
