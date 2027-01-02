@@ -10,7 +10,7 @@ export const swatch = (colour, look = "") => h("i", {class: `swatch ${look}`, st
 
 // The colour of an attempt by what became of it, as in the timeline
 export const colourOf = a => named("core_states", a.result === "success" ? a.kind === "recovery" ? "recovery" : "success" : ["unfinished", "cancelled"].includes(a.result) ? a.result : "failed").colour;
-// An attempt ends without success, and a task fails
+// An attempt fails, and a task fails
 const ended = (a, kind) => `${called(kind, a.result)}${a.result === "failed" && a.reason ? `, ${called("reason", a.reason)}` : ""}`;
 export const became = a => ended(a, "result"), taskBecame = t => t.result === "unfinished" && t.done != null ? "result not in the log" : ended(t, "task_result");
 export const outcome = a => [swatch(colourOf(a)), " ", became(a)], taskOutcome = t => [swatch(colourOf(t)), " ", taskBecame(t)];
@@ -34,8 +34,8 @@ export const leftColour = s => s.left === null ? "neutral" : named("joins_leaves
 
 // How the attempts that ended did so, from their numbers by result
 export function howEnded({failed = 0, cancelled = 0}, all) {
-  if (!failed) return cancelled ? `${partOf(cancelled, all, "attempt")} ended with no result taken${cancelled < all ? ", and the others succeeded" : ""}` : `${partOf(all, all, "attempt")} succeeded`;
-  return `${partOf(failed, all, "attempt")} ended without success${failed < all ? `, ${percent(failed, all)}` : ""}${cancelled ? `, and ${count(cancelled)} with no result taken` : ""}`;
+  if (!failed) return cancelled ? `${partOf(cancelled, all, "attempt")} ended with the result not retrieved${cancelled < all ? ", and the others succeeded" : ""}` : `${partOf(all, all, "attempt")} succeeded`;
+  return `${partOf(failed, all, "attempt")} failed${failed < all ? `, ${percent(failed, all)}` : ""}${cancelled ? `, and ${count(cancelled)} with the result not retrieved` : ""}`;
 }
 
 // The head of the column with the lines, which must not break

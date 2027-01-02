@@ -100,7 +100,7 @@ export function families(names) {
 }
 
 // What a value of a column is called, the same in a list, in a choice of values and in the filter of the page.  The search of a list looks for these
-// words too, see WORDS in server/tables.py
+// words too, see WORDS in lists.py
 const WORDS = {reason: "attempts_ended", left_reason: "joins_leaves", state: "wait_states", result: "result", task_result: "task_result", end_reason: "end_reason", how: "how"};
 export const called = (column, value) => column in WORDS ? named(WORDS[column], value).label : value;
 

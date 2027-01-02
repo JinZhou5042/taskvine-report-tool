@@ -14,7 +14,7 @@ import pytest
 import taskvine_report
 from taskvine_report import cli
 from taskvine_report.old_options import REMOVED
-from taskvine_report.store import open_log
+from taskvine_report.store import REPLACED, open_log
 from tests import logs
 from tests.logs import PUBLIC
 
@@ -78,7 +78,7 @@ def test_old_results_stay_and_are_not_read(tmp_path):
         log.write("2026/12/29 23:00:00.00 vine_manager[1]vine: manager end\n")
     old.pop(tmp_path / "vine-logs" / "debug")
     second = open_log(tmp_path)
-    assert not first.folder.exists() and second.folder.exists()  # its own old result is replaced
+    assert (first.folder / REPLACED).exists() and second.folder.exists()  # its own old result goes later
     assert {p: p.read_bytes() for p in old} == old
 
 

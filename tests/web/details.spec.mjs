@@ -27,11 +27,11 @@ async function factsOf(page, request, name) {
   await expect.poll(async () => (await views(page)).filter(id => id.startsWith("fact-"))).toEqual(facts);
   return facts;
 }
-const PICTURE = "&card=what-happened";
+const PICTURE = "&card=run-overview";
 const state = page => page.evaluate(() => Object.fromEntries(new URLSearchParams(location.search)));
 const side = page => page.locator(".side");
 async function clickAt(page, part, how = "click") {
-  const box = await page.locator("#what-happened svg.time").first().boundingBox();
+  const box = await page.locator("#run-overview svg.time").first().boundingBox();
   await page.mouse[how](box.x + 60 + (box.width - 76) * part, box.y + 60);
 }
 
@@ -67,7 +67,7 @@ test("a double click zooms in and opens no moment", async ({page, request}) => {
 
 test("an event opens its line of the log and leads to the task, its worker and a file", async ({page, request}) => {
   await open(page, request, "&open=moment-3&around=60");
-  const event = side(page).locator(".events li").filter({hasText: "without success"}).first();
+  const event = side(page).locator(".events li").filter({hasText: "failed"}).first();
   await event.getByRole("button", {name: /^line/}).click();
   await quiet(page);
   await expect(side(page).locator(".under pre, .under .evidence").first()).toContainText("vine_manager");
@@ -121,7 +121,7 @@ test("a fact is an entry of the menu and leads to its lines", async ({page, requ
 
 test("all numbers of the run are one table, each with what it is", async ({page, request}) => {
   await open(page, request);
-  await entry(page, "All numbers").click();
+  await entry(page, "Run Statistics").click();
   await quiet(page);
   const run = (await ids(request))["恢复 one"], {data} = (await (await request.get(`/api/v2/runs/${run}/metrics/numbers`)).json()).tables.main, rows = page.locator("#main-numbers tbody tr");
   await expect(rows).toHaveCount(data.name.length);
@@ -130,7 +130,7 @@ test("all numbers of the run are one table, each with what it is", async ({page,
 
 test("the help of a card says what it counts and how long a step is", async ({page, request}) => {
   await open(page, request, PICTURE);
-  const help = page.locator("#what-happened .help"), button = page.getByRole("button", {name: "Explain Cores, attempts and workers", exact: true});
+  const help = page.locator("#run-overview .help"), button = page.getByRole("button", {name: "Explain Cores, Attempts and Workers over Time", exact: true});
   await expect(help).toBeHidden();
   await button.click();
   await quiet(page);
@@ -188,7 +188,7 @@ test("a long list gets its next rows while it is scrolled, until all of them are
 test("every list opens, also in a run without such rows", async ({page, request}) => {
   for (const name of ["恢复 one", "stopped"]) {
     await open(page, request, "&page=explorer", name);
-    for (const list of ["Tasks", "Attempts", "Workers", "Connections", "Files", "Transfers", "Libraries", "Waits", "Messages"]) {
+    for (const list of ["Tasks", "Attempts", "Workers", "Worker Connections", "Files", "Transfers", "Libraries", "Queue Waits", "Manager Messages"]) {
       await entry(page, list).click();
       await quiet(page);
       await expect(page.locator(".explorer h2")).toHaveText(list);
@@ -268,7 +268,7 @@ for (const width of [1280, 1440, 1920]) test(`a panel leaves the page its width 
 for (const part of ["", "&from=5&to=10"]) test(`a link with a number opens as many rows, ${part || "the whole run"}`, async ({page, request}) => {
   test.setTimeout(120000);
   await page.setViewportSize({width: 1440, height: 9000});
-  const links = page.locator("main a.link[title='Show these rows in Lists']:visible");
+  const links = page.locator("main a.link[title='Show these rows in Log Records']:visible");
   let looked = 0;
   for (const name of ["overview", "tasks", "workers", "data"]) {
     await open(page, request, `&page=${name}${part}`);
@@ -332,7 +332,7 @@ test("what is the same in every row stands above the table, and the result stays
   expect((await note.boundingBox()).y).toBeLessThan((await table.boundingBox()).y);
 });
 
-test("Compare begins with how the two runs ended", async ({page, request}) => {
+test("Compare Runs begins with how the two runs ended", async ({page, request}) => {
   await open(page, request, `&page=compare&other=${(await ids(request))["troubled"]}`);
   const first = page.locator("main .compared table").first();
   await expect(first).toContainText("Tasks that succeeded");

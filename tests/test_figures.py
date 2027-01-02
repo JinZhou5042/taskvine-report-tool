@@ -243,7 +243,7 @@ def test_the_terminal_says_the_same(facts):
     from taskvine_report.summary import summary
 
     text = "\n".join(summary(facts, "run"))
-    answer, *_ = figures.ask(facts, "what-happened")
+    answer, *_ = figures.ask(facts, "run-overview")
     cores = {line.label: line.text for line in lines_of(answer, rows_of(answer)[0])}
     for name, number in cores.items():
         if name != "connected" and (found := re.search(rf"^  {re.escape(name)}  +([\d.]+%)", text, re.M)):
@@ -647,7 +647,7 @@ def test_a_figure_says_what_it_leaves_out(seconds, said, sheets, tmp_path):
 
 
 def test_lines_can_be_left_out(facts, sheets):
-    _, notes = figures.make(facts, "what-happened", "png", hide=["cores.idle", "cores.nope"])
+    _, notes = figures.make(facts, "run-overview", "png", hide=["cores.idle", "cores.nope"])
     assert "idle" not in [text.strip() for *_, text in sheets[-1].texts]
     assert any("cores.nope" in note for note in notes)
     assert any('switched off, "idle".' in " ".join(text) for text in [[t for *_, t in sheets[-1].texts]])

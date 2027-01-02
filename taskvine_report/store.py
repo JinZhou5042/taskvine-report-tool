@@ -6,12 +6,17 @@ again, and so is every log after the parser has changed.
 
     KEY/meta.json           the log, when it was parsed, and a few words about each run
     KEY/lines.json          where the lines of the log are, so that any of them can be read at once
+    KEY/replaced             there since a newer result has taken its place
     KEY/0/tasks.parquet     one file for each table of the first run, then 1 for the next run in the same log
     KEY/0/answers.json.gz   what the pages begin with, for a run with many attempts
     KEY/0/timeline.bin.gz   the bars of the timeline for such a run, packed as they are sent
     failed.json             why the last parse did not work
 
-A parse is written into a folder of its own and gets its name when it is complete.  The performance log beside the debug
+A result is a picture of the log up to the size that it had, and stays true when a manager writes on.  Only a log that
+begins in another way is another log.
+
+A parse is written into a folder of its own and gets its name when it is complete.  One that is replaced stays for a
+while, since a page or an export can still read from it.  The performance log beside the debug
 log is small, so it is read each time and has no part in the results.
 """
 
@@ -46,12 +51,19 @@ from .parse import ANSWERS, BARS, LogError, write_runs
 FOLDER = ".vine-report"
 BLOCK = 1 << 20  # bytes that are hashed at a time
 PATIENCE = 2  # seconds of a search until somebody is told that it goes on
+EDGE = 1 << 16  # bytes at the beginning of a log, and where it ended, that tell whether it has only grown
+STAYS = 3600  # seconds that a result stays after a newer one has replaced it
+UNFINISHED = 86400  # seconds after which a parse that is not complete was killed
+REPLACED = "replaced"  # a file in such a result
+ROTATIONS = 5  # times that a log is read again because the manager has begun a new file meanwhile
+SIGNED = {}  # folder of a result -> the files as they are now, where this cannot be written down
 MOST_LOOKED_AT = 20  # files of a folder that are opened to see whether one is a log with another name
 NEW, OLD = "new-", "-old"  # a parse that is not complete, and a result that another one replaces
 MADE = re.compile(rf"({NEW}[0-9a-f]+|[0-9a-f]+-[0-9a-f]+)({OLD})?")  # names of the folders made here
 CODE = (  # what makes the tables, so a change of it makes older results useless
     "arrays.py",
     "cache.py",
+    "colours.py",
     "compiled.py",
     "facts",
     "failures.py",
@@ -60,11 +72,13 @@ CODE = (  # what makes the tables, so a change of it makes older results useless
     "grammar",
     "grouped_rows.py",
     "insights",
+    "lists.py",
     "metrics",
     "parse.py",
     "pool.py",
     "stages.py",
     "store.py",
+    "style.json",
 )
 
 
@@ -120,9 +134,9 @@ class Parsed:
         self.folder, self.files, self.meta = folder, files, meta  # files is empty when the log is gone
         beside = performance.beside(files)
         self.runs = [Tables(folder / str(n), beside) for n in range(len(meta["runs"]))]
-        self.version = folder.name  # changes with everything that the numbers are made from
-        if beside:
-            self.version += "-" + hashlib.blake2b(repr(signature([beside])).encode(), digest_size=4).hexdigest()
+        # Changes with everything that an answer is made from, since a browser keeps an answer for a version for ever
+        others = repr((program_version(), signature([beside]) if beside else None))
+        self.version = f"{folder.name}-{hashlib.blake2b(others.encode(), digest_size=4).hexdigest()}"
 
     def lines(self, first, last):
         """Lines of the log as they stand there, with the first line of debug.old as line 1."""
@@ -150,26 +164,46 @@ class Parsed:
         return max(first, run["first_line"]), min(after - 1, run["last_line"])
 
     def places(self):
-        """The files of the log and where their lines are, as long as the log is the one that was parsed."""
+        """The files of the log and where their lines are, as long as the log is the one that was parsed.
+
+        It can be longer now, and its first lines are where they were.  The manager can also have begun a new file, and
+        then the lines are in the file before it.
+        """
         try:
-            same = self.files and signature(self.files) == self.meta["files"]
+            if not self.files:
+                raise FileNotFoundError
+            files, parsed = log_files(self.files[-1]), self.meta["files"]
+            for first in range(len(files) - len(parsed) + 1):
+                mine = files[first : first + len(parsed)]
+                if edges(mine, parsed) == self.meta["edges"]:
+                    return mine, json.loads((self.folder / "lines.json").read_text())
         except FileNotFoundError:
-            self.files = same = []
-        if not same:
-            raise LogError(
-                "The debug log has changed since it was parsed" if self.files else "The debug log is not there any more"
-            )
-        return self.files, json.loads((self.folder / "lines.json").read_text())
+            raise LogError("The debug log is not there any more") from None
+        raise LogError("The debug log is another one than the one that was parsed")
 
 
 @functools.cache
 def parser_version():
     """Changes with every change of the code that makes the tables."""
     here = pathlib.Path(__file__).parent
+    return hash_of_code(
+        path
+        for name in CODE
+        for path in (sorted((here / name).glob("*.py")) if (here / name).is_dir() else [here / name])
+    )
+
+
+@functools.cache
+def program_version():
+    """Changes with every change of the code that makes an answer, which is all of it."""
+    here = pathlib.Path(__file__).parent
+    return hash_of_code([*sorted(here.rglob("*.py")), here / "style.json", here / "charts.json"])
+
+
+def hash_of_code(paths):
     code = hashlib.blake2b(digest_size=6)
-    for name in CODE:
-        for path in sorted((here / name).glob("*.py")) if (here / name).is_dir() else [here / name]:
-            code.update(path.read_bytes())
+    for path in paths:
+        code.update(path.read_bytes())
     for part in (compiled_scanner, native):
         code.update((part.source_hash if part else "python").encode())  # what it was made from, see setup.py
     return code.hexdigest()
@@ -185,6 +219,21 @@ def results_folder(path):
 def signature(files):
     """Size and time of the files, to see quickly that nothing has changed."""
     return [[os.path.basename(f), os.stat(f).st_size, os.stat(f).st_mtime_ns] for f in files]
+
+
+def edges(files, signed):
+    """A hash of the first bytes of each file and of the last ones before the size that it had.
+
+    It stays the same while lines are added, and reading it costs nothing.
+    """
+    total = hashlib.blake2b(digest_size=10)
+    for path, (_, size, _) in zip(files, signed, strict=True):
+        total.update(f"{size}\n".encode())
+        with open(path, "rb") as source:
+            for start in (0, max(0, size - EDGE)):
+                source.seek(start)
+                total.update(source.read(min(EDGE, size - start)))
+    return total.hexdigest()
 
 
 @functools.cache
@@ -231,7 +280,7 @@ def read_json(path):
 def stored(place):
     """The parses that are complete, the newest first, as pairs of a folder and its meta.json."""
     found = [
-        (p.parent, meta)
+        (p.parent, {**meta, "files": SIGNED.get(p.parent, meta["files"])})
         for p in place.glob("*/meta.json")
         if not p.parent.name.startswith(NEW) and (meta := read_json(p))
     ]
@@ -255,6 +304,19 @@ def peek(path):
     failed = read_json(place / "failed.json")
     if failed and failed["parser"] == parser_version() and failed["files"] == signed:
         return LogError(failed["error"])
+    return None
+
+
+def peek_version(path, version):
+    """The result with a version, also when the log has grown since, or None."""
+    try:
+        files = log_files(path)
+    except FileNotFoundError:
+        files = []
+    for folder, meta in stored(results_folder(path)):
+        if version.startswith(f"{folder.name}-") and meta["parser"] == parser_version():
+            parsed = Parsed(folder, files, meta)
+            return parsed if parsed.version == version else None
     return None
 
 
@@ -283,32 +345,57 @@ def open_log(path, again=False):
                 and meta["content"] == content(files, signed)
             ):
                 meta["files"] = signed
-                write_json(folder / "meta.json", meta)
+                try:
+                    write_json(folder / "meta.json", meta)
+                except OSError:
+                    SIGNED[folder] = signed
                 return Parsed(folder, files, meta)
-    return parse(files, signed, place)
+    for _ in range(ROTATIONS):
+        opened = same_files(files)
+        signed = signature(files)
+        with contextlib.suppress(Rotated):
+            return parse(files, signed, place, opened)
+        files = log_files(path)
+    raise LogError("The manager began a new debug log each time that this one was read")
 
 
-def parse(files, signed, place):
-    """Parses a log into the folder place and gives the result."""
+class Rotated(Exception):
+    """The manager has begun a new file while the log was read, so that the paths lead to other files."""
+
+
+def same_files(files):
+    """What tells whether the paths still lead to the same files."""
+    return [(path, os.stat(path).st_ino) for path in files]
+
+
+def parse(files, signed, place, opened):
+    """Parses a log into the folder place and gives the result.  opened is what same_files() said before."""
     since = time.time()
     temporary = temporary_folder(place)
     try:
-        runs, key = write_runs(files, temporary, lambda: content(files, signed))
+        sizes = [size for _, size, _ in signed]
+        runs, key = write_runs(files, sizes, temporary, lambda: content(files, signed))
         meta = {
             "parser": parser_version(),
             "content": key,
             "files": signed,
+            "edges": edges(files, signed),
             "parsed_at": time.time(),
             "seconds": round(time.time() - since, 3),
             "runs": runs,
         }
         write_json(temporary / "meta.json", meta)
+        if same_files(log_files(files[-1])) != opened:
+            raise Rotated
     except BaseException as error:
         shutil.rmtree(temporary, ignore_errors=True)
         if not isinstance(error, Exception) and not is_out_of_resources(error):
             with contextlib.suppress(OSError):  # it has other results
                 place.rmdir()
             raise
+        with contextlib.suppress(OSError):  # whatever went wrong, it was not with the files that are there now
+            if same_files(log_files(files[-1])) != opened:
+                raise Rotated from error
         raise LogError(failure(error, signed, place)) from error
     folder = place / f"{key}-{parser_version()}"
     replace_folder(temporary, folder)
@@ -359,22 +446,24 @@ def replace_folder(temporary, folder):
 
 
 def remove_old(place, folder):
-    """Removes older results, and what a parse that was killed has left a day ago.
+    """Removes results that were replaced some time ago, and what a parse that was killed has left.
 
     What older versions kept here stays.
     """
+    (folder / REPLACED).unlink(missing_ok=True)
     for path in place.iterdir():
-        with contextlib.suppress(FileNotFoundError):  # another process cleans up as well
-            if (
-                path.is_dir()
-                and path != folder
-                and MADE.fullmatch(path.name)
-                and (
-                    not path.name.startswith(NEW)
-                    or path.name.endswith(OLD)
-                    or time.time() - path.stat().st_mtime > 86400
-                )
-            ):
+        if path == folder or not path.is_dir() or not MADE.fullmatch(path.name):
+            continue
+        with contextlib.suppress(OSError):  # another process cleans up as well
+            if path.name.endswith(OLD):
+                over = True
+            elif path.name.startswith(NEW):
+                over = time.time() - path.stat().st_mtime > UNFINISHED
+            else:
+                if not (path / REPLACED).exists():
+                    (path / REPLACED).touch()
+                over = time.time() - (path / REPLACED).stat().st_mtime > STAYS
+            if over:
                 shutil.rmtree(path, ignore_errors=True)  # on NFS a file that someone reads stays until the next time
 
 

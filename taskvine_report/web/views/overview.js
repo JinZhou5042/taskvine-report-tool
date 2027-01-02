@@ -1,6 +1,7 @@
 // The page about the whole run, with what every core did, what happened, what its length was made of, and what stands out.
 
 import {address, get, rowsOf} from "../core/api.js";
+import {chart, row} from "../core/charts.js";
 import {h} from "../core/dom.js";
 import {inLog} from "../core/evidence.js";
 import {coreTime, count, duration, id, level, list, percent, perSecond, size, some, stamp, stamped, upper} from "../core/format.js";
@@ -8,12 +9,11 @@ import {cardLink, cards, pages, rows as rowsLink, to} from "../core/open.js";
 import {state} from "../core/state.js";
 import {named} from "../core/style.js";
 import {headline, rich} from "../core/terms.js";
-import {share} from "../core/units.js";
 import {grid} from "../marks/table.js";
 import {lastSteps, spec} from "./laststeps.js";
 import {cardOf, missing, viewOf, viewsOf} from "./page.js";
-import {BAD, FAILED, failsLater, inQueue, leavesOf, total} from "./parts.js";
-import {CORES, timeline} from "./timeline.js";
+import {BAD, FAILED, failsLater, inQueue} from "./parts.js";
+import {timeline} from "./timeline.js";
 
 // ------------------------------------------------------------------------------------------------ what stands out
 
@@ -24,7 +24,7 @@ const LOST = ["workers_lost", "workers_reconnect", "tasks_fail"];
 
 export const conclusions = {
   id: "what-stands-out",
-  title: "What stands out",
+  title: "Key Findings",
   question: "Which facts of this run stand out?",
   about: ["Failed tasks come first, and then the largest share.  The share is the core time that a fact is about, as part of the core time of all connected workers.  The same core time can count in several facts.  A fact that is about no core time has the share of its own kind instead, such as the transfers between machines.  It stands behind the others when that is less than half.", "At each moment the tasks that wait ask for some cores, and up to that many of the idle ones are counted.  A task counts with the cores that it got when it was sent, and one that was never sent with one core.  No line of the log says this.", "The log does not say why something happened, and this report does not say it either."],
   whole: true,
@@ -56,7 +56,7 @@ export function factsOf(run) {
 // What was looked for without finding it, and the checks of the log itself
 export const checks = {
   id: "checks",
-  title: "Other checks",
+  title: "Rules and Log Checks",
   question: "What else was looked for, and does the log agree with itself?",
   whole: true,
   ask: {found: {metric: "conclusions", whole: true, all: true}},
@@ -71,59 +71,31 @@ function tables(run, checked) {
 // --------------------------------------------------------------------------------------------------- the picture
 
 export const picture = {
-  id: "what-happened",
-  title: "Cores, attempts and workers",
-  question: "What were the cores used for, when did attempts end without success, and which workers left at that time?",
-  ask: {
-    states: {metric: "core_states"},
-    ended: {metric: "attempts_ended", params: {by: "result"}, where: {kind: ["workflow"]}},
-    queue: {metric: "queue_ends", where: {kind: ["workflow"]}, what: "Tasks that ended in the queue"},
-    workers: {metric: "workers_connected", what: "The numbers of workers"}, leaves: {metric: "joins_leaves", what: "The numbers of workers"},
-  },
-  leads: [["attempts", FAILED, "attempts without success", true], ["sessions", {}, "connections of workers"], ["transfers", {result: BAD}, "failed transfers", true]],
+  ...chart("run-overview"),
+  leads: [["attempts", FAILED, "failed attempts", true], ["sessions", {}, "connections of workers"], ["transfers", {result: BAD}, "failed transfers", true]],
   tell: ({states, ended, queue}) => [queue.counted ? `${inQueue(queue)}.` : null, failsLater(rowsOf(states.tables.time).find(r => r.state === "failed")?.core_s > 0, ended)].filter(Boolean).join("  ") || null,
-  rows: ({queue}) => [
-    {...CORES, height: 168},
-    {id: "attempts", label: "Attempts that ended", perBucket: true, height: 112, nothing: "no attempt ended", lines: [
-      {ask: "ended", series: "success", mark: "bars", number: total("ended", "success")},
-      {ask: "ended", series: "cancelled", mark: "bars", optional: true, number: total("ended", "cancelled")},
-      {ask: "ended", series: "failed", mark: "bars", side: -1, number: total("ended", "failed")},
-    ]},
-    // Most runs have none of these, and then the row is not there
-    ...(queue.counted ? [{id: "queue", label: "Tasks that ended in the queue", perBucket: true, height: 70, nothing: "no task ended in the queue", lines: ["cancelled", "failed"].map(series => ({ask: "queue", series, mark: "bars", side: series === "failed" ? -1 : 1, optional: true, number: total("queue", series)}))}] : []),
-    {id: "workers", label: "Workers", height: 112, nothing: "no worker was connected", lines: ({leaves}) => [
-      {ask: "workers", series: "connected", mark: "line", band: true, number: ({workers}) => `at most ${count(highest(workers, "connected"))}`},
-      ...leavesOf(leaves),
-    ]},
-  ],
+  // Most runs have no task that ended in the queue, and then its row is not there
+  rows: ({queue}) => Object.entries({cores: 168, attempts: 112, queue: 70, workers: 112}).filter(([name]) => name !== "queue" || queue.counted).map(([name, height]) => row("run-overview", name, height)),
 };
-
-const highest = ({tables: {whole: {data}}}, series) => data.high[data.series.indexOf(series)];
 
 // --------------------------------------------------------------------------------------------------- the manager
 
-const OF_MANAGER = ["application", "choosing", "sending", "receiving", "status", "internal", "polling", "not recorded"];
-
 // Only a run with a performance log beside its debug log has it
 export const managerTime = {
-  id: "manager-time",
-  title: "Time of the manager",
-  question: "What did the manager spend its time on, and how many tasks can it keep running?",
+  ...chart("manager-time"),
   about: ["Polling and waiting is the time in which the manager looked for news of the workers and waited for it.  It is the closest that the log has to idle time."],
-  ask: {time: {metric: "manager_time", what: "The time of the manager"}, capacity: {metric: "manager_capacity", what: "The capacity of the manager"}, load: {metric: "load"}},
   tell: ({time}) => { const [most] = rowsOf(time.tables.time).filter(r => r.spent_s > 0).sort((p, q) => q.spent_s - p.spent_s); return most ? `${upper(named("manager_time", most.series).label)} took ${percent(most.share)} of the time of the manager, ${duration(most.spent_s)}.` : null; },
   rows: ({time}) => !time.tables.time.data.spent_s.some(v => v > 0) ? [] : [
-    {id: "parts", label: "Parts of its time, from the performance log", height: 190, unit: share, nothing: "nothing is recorded", lines: OF_MANAGER.map(series => ({ask: "time", series, mark: "stack", optional: ["choosing", "not recorded"].includes(series), number: ({time}) => { const r = rowsOf(time.tables.time).find(r => r.series === series); return `${percent(r.share)}, ${duration(r.spent_s)}`; }}))},
-    {id: "capacity", label: "Tasks that it can keep running, as TaskVine works it out in this log", height: 130, nothing: "nothing is recorded", lines: [...["last", "weighted", "recent"].map(series => ({ask: "capacity", series, mark: "line", number: meanOf("capacity", series)})), {ask: "load", series: "at the workers", label: "attempts at the workers, from the debug log", colour: "limit", mark: "line", dash: true, number: meanOf("load", "at the workers")}]},
+    row("manager-time", "parts", 190, {number: ({time}, name) => { const r = rowsOf(time.tables.time).find(r => r.series === name); return `${percent(r.share)}, ${duration(r.spent_s)}`; }}),
+    row("manager-time", "capacity", 130),
   ],
 };
-const meanOf = (ask, series) => results => { const {data} = results[ask].tables.whole; return `mean ${level(data.mean[data.series.indexOf(series)])}`; };
 
 // --------------------------------------------------------------------------------------------------- all numbers
 
 export const mainNumbers = {
   id: "main-numbers",
-  title: "All numbers",
+  title: "Run Statistics",
   question: "How large was the run, and what came out of it?",
   whole: true,
   ask: {numbers: {metric: "numbers", whole: true, all: true}},

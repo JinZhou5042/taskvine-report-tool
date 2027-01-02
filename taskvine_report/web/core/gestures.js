@@ -10,7 +10,7 @@ const LISTS = {
   "With the fingers": [["Two fingers apart", "zoom in"], ["Tap", "opens what a click opens, and shows the meaning of a dotted word"], ["Drag sideways", "moves the time on a chart, and chooses a time range on the axis at the top"], ["Drag up or down", "moves the page"], ["Drag a handle", "moves this end of the range at the top"]],
   "With the keys, on a chart that has the focus": [["← →", "read the values along the time"], ["↑ ↓", "go from row to row in a picture with rows"], ["Enter", "opens what the pointer is at"], ["+ and -", "zoom in and out"], ["0", "goes back to the whole run"], ["Shift and ← →", "move the time range"], ["Shift and ↑ ↓", "move the rows, when they are enlarged"]],
   "Names of colours and lines": [["Click", "shows only this line, and again all of them"], ["Ctrl and click", "switches a line off and on"]],
-  "Everywhere": [["/", "goes to the search in Lists"], ["← → ↑ ↓", "go through a row of buttons, the names of a chart and the rows of a table"], ["Escape", "stops a drag, and closes a list or the panel at the side"], ["Ctrl and click", "opens a link in a new tab"]],
+  "Everywhere": [["/", "goes to the search in Log Records"], ["← → ↑ ↓", "go through a row of buttons, the names of a chart and the rows of a table"], ["Escape", "stops a drag, and closes a list or the panel at the side"], ["Ctrl and click", "opens a link in a new tab"]],
 };
 
 export function gestures() {

@@ -32,7 +32,7 @@ LAB = (
     (0.0259040371, 0.7827717662, -0.8086757660),
 )
 # The metrics whose colours lie on each other or side by side in one picture
-TOGETHER = ("core_use", "core_states", "attempts_ended", "last_steps", "joins_leaves", "load", "phases", "machine_map")
+TOGETHER = ("core_states", "attempts_ended", "last_steps", "joins_leaves", "load", "phases", "machine_map")
 
 
 def times(matrix, vector):
@@ -96,14 +96,14 @@ def test_words_on_a_colour_can_be_read():
 
 
 def test_one_colour_has_one_meaning():
-    """Amber is only for what waits for the manager, and no result taken has a colour that nothing else has."""
+    """Amber is only for what waits for the manager, and result not retrieved has a colour that nothing else has."""
     said = {}
     for names in STYLE["names"].values():
         for words, colour, *_ in names.values():
             said.setdefault(colour, set()).add(words)
     assert all("waiting" in words.lower() for words in said["waiting"]), said["waiting"]
-    assert all("no result taken" in words for words in said["cancelled"]), said["cancelled"]
-    assert not any("no result taken" in words for colour in set(said) - {"cancelled"} for words in said[colour])
+    assert all("not retrieved" in words for words in said["cancelled"]), said["cancelled"]
+    assert not any("not retrieved" in words for colour in set(said) - {"cancelled"} for words in said[colour])
 
 
 def test_colours_are_mixed_with_the_card():

@@ -52,7 +52,7 @@ behind  vine_report --debug-logs run1 --export
   -f timeline,progress -w two                               two figures over both columns
   -f timeline --from 1h --to 2h30min                        a part of the run
   -f times:waiting --where category=hist                    waiting times of one category
-  -f timeline,what-happened --hide idle                     two figures without their idle cores
+  -f timeline,run-overview --hide idle                     two figures without their idle cores
   --csv                                                     only the numbers of all figures, as csv files
   --tables tasks,attempts                                   whole lists, with a row for each task and each attempt
 """

@@ -1,5 +1,5 @@
-/* The loops of rows.py that need the result of an earlier row, so that Polars and NumPy cannot do them at once.
- * Every array comes in as a buffer of 8 byte numbers without gaps, and rows.py says what each function does. */
+/* The work on rows that Polars and NumPy cannot do at once, for facts/replicas.py and grammar/strings.py.  Every array
+ * comes in as a buffer of 8 byte numbers without gaps. */
 
 #define PY_SSIZE_T_CLEAN
 #include <Python.h>
@@ -215,65 +215,7 @@ static PyTypeObject TextsType = {
 	PyVarObject_HEAD_INIT(NULL, 0).tp_name = "taskvine_report._rows.Texts", .tp_basicsize = sizeof(Texts), .tp_flags = Py_TPFLAGS_DEFAULT,
 	.tp_new = texts_new, .tp_dealloc = (destructor)texts_free, .tp_methods = texts_methods};
 
-/* How often there is each change from one of a few states to another, and the word that stands with each number, or None when
- * a number is no state or has two words. */
-static PyObject *changes(PyObject *self, PyObject *args)
-{
-	enum { STATES = 16 };
-	Py_buffer b[4];
-	int states, good = 1;
-	if (!PyArg_ParseTuple(args, "y*y*y*y*i", &b[0], &b[1], &b[2], &b[3], &states)) return NULL;
-	int64_t count[STATES * STATES] = {0}, word[STATES];
-	const int64_t n = b[0].len / 8, *old = b[0].buf, *new = b[1].buf;
-	const int32_t *said_old = b[2].buf, *said_new = b[3].buf;
-	PyObject *out = NULL;
-	if (states < 1 || states > STATES || b[1].len != n * 8 || b[2].len != n * 4 || b[3].len != n * 4) {
-		PyErr_SetString(PyExc_ValueError, "the columns differ in length or there are too many states");
-		goto done;
-	}
-	for (int i = 0; i < STATES; i++) word[i] = -1;
-	Py_BEGIN_ALLOW_THREADS
-	for (int64_t i = 0; i < n; i++) {
-		if ((uint64_t)old[i] >= (uint64_t)states || (uint64_t)new[i] >= (uint64_t)states) { good = 0; break; }
-		if (word[old[i]] != said_old[i]) { if (word[old[i]] != -1) { good = 0; break; } word[old[i]] = said_old[i]; }
-		if (word[new[i]] != said_new[i]) { if (word[new[i]] != -1) { good = 0; break; } word[new[i]] = said_new[i]; }
-		count[old[i] * states + new[i]]++;
-	}
-	Py_END_ALLOW_THREADS
-	out = good ? Py_BuildValue("(y#y#)", (char *)count, (Py_ssize_t)states * states * 8, (char *)word, (Py_ssize_t)states * 8) : Py_NewRef(Py_None);
-done:
-	for (int i = 0; i < 4; i++) PyBuffer_Release(&b[i]);
-	return out;
-}
-
-/* For changes in the order of their tasks, the number of tasks, of changes that do not begin where the last one of the task
- * ended, and of first ones that do not begin with the state 0. */
-static PyObject *chain(PyObject *self, PyObject *args)
-{
-	Py_buffer b[3];
-	if (!PyArg_ParseTuple(args, "y*y*y*", &b[0], &b[1], &b[2])) return NULL;
-	const int64_t n = b[0].len / 8, *task = b[0].buf, *old = b[1].buf, *new = b[2].buf;
-	int64_t tasks = 0, broken = 0, late = 0;
-	PyObject *out = NULL;
-	if (b[1].len != b[0].len || b[2].len != b[0].len) PyErr_SetString(PyExc_ValueError, "the columns differ in length");
-	else {
-		Py_BEGIN_ALLOW_THREADS
-		for (int64_t i = 0; i < n; i++) {
-			const int first = !i || task[i] != task[i - 1];
-			tasks += first;
-			if (first) late += old[i] != 0;
-			else broken += old[i] != new[i - 1];
-		}
-		Py_END_ALLOW_THREADS
-		out = Py_BuildValue("(LLL)", (long long)tasks, (long long)broken, (long long)late);
-	}
-	for (int i = 0; i < 3; i++) PyBuffer_Release(&b[i]);
-	return out;
-}
-
 static PyMethodDef methods[] = {
-	{"changes", changes, METH_VARARGS, "How often there is each change of a state."},
-	{"chain", chain, METH_VARARGS, "Whether each change of a state begins where the last one ended."},
 	{"copies", copies, METH_VARARGS, "The copies of files at workers, from what was brought, reported, deleted and asked for."},
 	{NULL, NULL, 0, NULL}};
 static struct PyModuleDef module = {PyModuleDef_HEAD_INIT, "_rows", NULL, -1, methods, NULL, NULL, NULL, NULL};

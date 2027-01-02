@@ -59,7 +59,7 @@ def windows(facts):
 
 
 def raw(path):
-    """Transfers between workers and the ends of connections, read with a few patterns.
+    """Transfers between Workers and the ends of connections, read with a few patterns.
 
     This shares no code with the package.
     """
@@ -158,7 +158,7 @@ def test_idle_states_are_the_idle_cores(facts):
         main, whole = (levels.filter((pl.col("series") == "idle") == is_sum) for is_sum in (False, True))
         assert near(main["core_s"].sum(), idle)
         close = lambda x, y: np.allclose(x, y, atol=1e-6 * max(1, facts["sessions"]["cores"].sum() or 1))
-        theirs = rows(facts, "core_use", window=window).filter(pl.col("series") == "idle")
+        theirs = rows(facts, "core_states", window=window).filter(pl.col("series") == "idle")
         both = main.group_by("start").agg(pl.col("mean").sum()).join(theirs.select("start", idle="mean"), "start")
         assert close(both["mean"], both["idle"])
         # Their sum has its own lowest and highest value, which no sum of those of the parts gives

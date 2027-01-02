@@ -1,6 +1,7 @@
 // The page about workers and machines.
 
 import {rowsOf} from "../core/api.js";
+import {chart, row} from "../core/charts.js";
 import {h, s} from "../core/dom.js";
 import {brief, coreTime, count, duration, id, level, often, partOf, percent, size, some, times, stamp} from "../core/format.js";
 import {isHidden, legend} from "../core/legend.js";
@@ -11,34 +12,26 @@ import {link, machineLink, rows as rowsLink, show} from "../core/open.js";
 import {key, shade} from "../core/ramp.js";
 import {picked} from "../core/state.js";
 import {ink, named} from "../core/style.js";
-import {share as shares} from "../core/units.js";
 import {here} from "../core/window.js";
 import {dots, nearest, ratioScale} from "../marks/dots.js";
 import {heatmap, stepOf} from "../marks/heatmap.js";
 import {bar, bars, grid} from "../marks/table.js";
 import {viewsOf} from "./page.js";
-import {IDLE, leavesOf, total, lowHigh} from "./parts.js";
 import {gone, LOG, unplanned} from "./words.js";
 
 const pickOf = (result, series, column, name = "whole") => { const {data} = result.tables[name]; return data[column][data.series.indexOf(series)]; };
-const during = name => ({idle}) => { const row = rowsOf(idle.tables.time).find(r => r.state === name); return percent(row?.share ?? 0); };
 
 // ---------------------------------------------------------------------------------------------------------- idle cores
 
 export const cores = {
-  id: "cores", room: 290,
-  title: "Idle cores",
-  question: "How many cores were idle, and what was the state of the run at that time?",
+  ...chart("idle-cores"), room: 290,
   about: ["The state of idle cores is worked out from what was connected, in use and waiting at each time, and no line of the log says it."],
-  ask: {time: {metric: "core_time"}, idle: {metric: "idle_states", what: "The states of idle cores"}},
   tell: ({time}) => {
     const by = Object.fromEntries(rowsOf(time.tables.main).map(r => [r.use, r])), all = rowsOf(time.tables.main).reduce((sum, r) => sum + r.core_s, 0);
     if (!all) return `No worker was connected ${here()}.`;
     return `Of ${coreTime(all)}, ${percent(by.idle?.share ?? 0)} were idle.`;
   },
-  rows: ({time}) => !rowsOf(time.tables.main).some(r => r.core_s > 0) ? [] : [
-    {id: "idle", label: IDLE, height: 160, nothing: "no core was idle", lines: ["tasks waited", "never used", "no task waited"].map(series => ({ask: "idle", series, mark: "stack", number: during(series)})).concat(lowHigh("idle", "idle", "idle, lowest to highest"))},
-  ],
+  rows: ({time}) => rowsOf(time.tables.main).some(r => r.core_s > 0) ? [row("idle-cores", "idle", 160)] : [],
 };
 
 // ------------------------------------------------------------------------------------------------- workers that come and go
@@ -48,22 +41,16 @@ const before = n => n ? `${some(n, "worker")} ${n === 1 ? "was" : "were"} connec
 // A worker that connects again makes another connection
 export const came = (workers, times) => !times ? "no worker connected" : `${some(workers, "worker")} connected ${workers === times ? times === 1 ? "once" : "once each" : often(times)}`;
 export const joins = {
-  id: "joins", room: 420,
-  title: "Workers connected and left",
-  question: "How many workers were there, and how did they leave?",
+  ...chart("worker-arrivals"), room: 420,
   about: ["Lost means that reading from the worker or sending to it failed, and that the log gives no other reason.  Read errors, timeouts and workers that stopped without a notice are all among them."],
-  ask: {workers: {metric: "workers_connected"}, leaves: {metric: "joins_leaves"}},
   leads: [["sessions", {}, "connections"]],
   tell: ({workers, leaves}) => !(pickOf(workers, "connected", "high") > 0) ? `No worker was connected ${here()}.` : `${before(leaves.tables.whole.data.before[0])}${came(leaves.tables.whole.data.workers[0], leaves.tables.totals.data.count[0])}, and at most ${count(pickOf(workers, "connected", "high"))} ${pickOf(workers, "connected", "high") === 1 ? "was" : "were"} connected at the same time.`,
-  rows: ({workers, leaves}) => !(pickOf(workers, "connected", "high") > 0) ? [] : [
-    {id: "connected", label: "Connected workers", height: 110, nothing: "no worker was connected", lines: [{ask: "workers", series: "connected", mark: "line", band: true, number: ({workers}) => `mean ${level(pickOf(workers, "connected", "mean"))}`}]},
-    {id: "changes", label: "New connections, and ends below the line", perBucket: true, height: 130, nothing: "no worker connected or left", lines: [{ask: "leaves", series: "joined", mark: "bars", number: total("leaves", "joined")}, ...leavesOf(leaves)]},
-  ],
+  rows: ({workers}) => pickOf(workers, "connected", "high") > 0 ? [row("worker-arrivals", "connected", 110), row("worker-arrivals", "changes", 130)] : [],
 };
 
 export const together = {
   id: "together", room: 130,
-  title: "Workers lost together",
+  title: "Workers Lost Together",
   question: "Which machines lost three or more connections within 10 s?",
   about: ["The log has each connection alone.  That they ended together is worked out from the times."],
   ask: {leaves: {metric: "joins_leaves"}},
@@ -81,7 +68,7 @@ export const together = {
 
 export const reconnects = {
   id: "reconnects", room: 130,
-  title: "Workers that connected again",
+  title: "Worker Reconnections",
   question: "Which workers connected more than once, and for how long were they away?",
   about: ["The manager closes a connection after repeated failed transfers, after tasks that the worker gave back, for the run time of a task, and when a worker gives no sign of life.  A worker ends its connection when it uses more disk or memory than it offered, at the end of its time, and after a signal.  A worker is the same when it has the same id."],
   ask: {again: {metric: "reconnects"}},
@@ -101,7 +88,7 @@ export const reconnects = {
 
 // ---------------------------------------------------------------------------------------------------- machines over time
 
-const ORDERS = {first: "First connection", name: "Name", lost: "Most without success"}, SHOWS = {busy: "Cores in use", lost: "Cores in attempts without success"}, STEPS = 5;
+const {"host-use.order": ORDERS, "host-use.show": SHOWS} = chart("host-use").choices, STEPS = 5;
 const ramp = {busy: "neutral", lost: "failed"}, part = step => [0, 0.28, 0.46, 0.64, 0.82, 1][step];
 const fillOf = (what, step) => step ? shade(ramp[what], part(step), "idle") : ink("idle");
 const LABELS = ["none", "up to 25%", "up to 50%", "up to 75%", "more", "all"];
@@ -115,17 +102,13 @@ const heightOf = (n, most) => n * (n > 220 ? 2 : Math.max(n <= 60 ? 14 : 3, Math
 const spanOf = ({start, end}, n) => { const exact = Math.min(1, (end[n] - start[n]) / 5); return `${stamp(start[n], exact)} to ${stamp(end[n], exact)}`; };
 
 export const map = {
-  id: "host-use", room: 700,
-  title: "Machines over time",
-  question: "Which machine was connected, how many of its cores were in use, and how many were in attempts without success?",
+  ...chart("host-use", {map: {params: () => ({order: picked("host-use.order", ORDERS)})}}), room: 700,
   label: "Machines",
-  choices: {"host-use.show": SHOWS, "host-use.order": ORDERS},
-  ask: {map: {metric: "machine_map", params: () => ({order: picked("host-use.order", ORDERS)})}},
   again: ["pick"],
   nothing: "No worker was connected.",
   tell: ({map}) => {
     const rows = rowsOf(map.tables.rows), worst = rows.reduce((p, q) => q.lost_core_s > (p?.lost_core_s ?? 0) ? q : p, null);
-    return !rows.length ? null : worst ? `In the whole run ${worst.machines > 1 ? `the machines from ${worst.first} to ${worst.last}` : worst.first} had the most core time in attempts without success, ${coreTime(worst.lost_core_s)}, with ${some(worst.sessions, "connection")}.` : "No attempt ended without success at any of the machines.";
+    return !rows.length ? null : worst ? `In the whole run ${worst.machines > 1 ? `the machines from ${worst.first} to ${worst.last}` : worst.first} had the most core time in failed attempts, ${coreTime(worst.lost_core_s)}, with ${some(worst.sessions, "connection")}.` : "No attempt failed at any of the machines.";
   },
   height: ({map}) => heightOf(rowsIn(map).length, 480),
   above: ({map}) => {
@@ -147,8 +130,8 @@ export const map = {
         const {bucket, cell: k} = found, row = rows[found.row];
         return {box: found.box, open: row.machines === 1 ? () => show("machine", row.first) : null,
           tip: {title: nameOf(row, end), lines: [spanOf(at, bucket)], groups: [{rows: k < 0 ? [{label: "no worker was connected", text: ""}] : [
-            {label: "connected cores", text: level(cells.cores[k])}, {label: "in use", colour: "neutral", text: cells.busy[k] === null ? "unknown" : percent(cells.busy[k])}, {label: "in attempts without success", colour: "failed", text: cells.lost[k] === null ? "unknown" : percent(cells.lost[k]), off: !cells.lost[k]},
-            {label: "connections", text: count(cells.sessions[k])}, {label: "attempts without success", text: count(cells.failed[k]), off: !cells.failed[k]}]}, {label: "Whole run", rows: [{label: "connections", text: count(row.sessions)}, {label: "core time without success", text: coreTime(row.lost_core_s)}]}]}};
+            {label: "connected cores", text: level(cells.cores[k])}, {label: "in use", colour: "neutral", text: cells.busy[k] === null ? "unknown" : percent(cells.busy[k])}, {label: "in failed attempts", colour: "failed", text: cells.lost[k] === null ? "unknown" : percent(cells.lost[k]), off: !cells.lost[k]},
+            {label: "connections", text: count(cells.sessions[k])}, {label: "failed attempts", text: count(cells.failed[k]), off: !cells.failed[k]}]}, {label: "Whole run", rows: [{label: "connections", text: count(row.sessions)}, {label: "core time in failed attempts", text: coreTime(row.lost_core_s)}]}]}};
       },
     };
   },
@@ -190,30 +173,30 @@ export const byWorker = (what, {question, write = level, step: words = twoDigits
     };
   },
 });
-export const running = byWorker("running", {id: "worker-running", title: "Running attempts by worker", question: "How many attempts ran at each worker at each time?", about: ["Only attempts of which the log has the start at the worker are in it.  An attempt that was given back or whose worker was gone mostly has none."]});
-export const unfetched = byWorker("retrieval", {id: "worker-retrieval", title: "Attempts waiting for the manager by worker", question: "At which workers did finished attempts wait until the manager took their result?"});
+export const running = byWorker("running", {id: "worker-running", title: "Running Attempts by Worker", question: "How many attempts ran at each worker at each time?", about: ["Only attempts of which the log has the start at the worker are in it.  An attempt that was forsaken or whose worker had disconnected mostly has none."]});
+export const unfetched = byWorker("retrieval", {id: "worker-retrieval", title: "Attempts Waiting Retrieval by Worker", question: "At which workers did finished attempts wait until the manager took their result?"});
 
 // ------------------------------------------------------------------------------------------------------- list of machines
 
-// Core time in an attempt without success counts where it was spent, and the attempt where it ended
+// Core time in a failed attempt counts where it was spent, and the attempt where it ended
 const endsLater = r => !r.failed && r.lost_core_s > 0;
 export const machines = {
   id: "machines", room: 560,
   title: "Machines",
-  question: "How much core time of each machine was in attempts without success, and how long did its tasks take?",
+  question: "How much core time of each machine was in failed attempts, and how long did its tasks take?",
   ask: {hosts: {metric: "hosts"}},
-  leads: [["workers", {}, "workers"], ["sessions", {}, "connections"], ["attempts", {result: ["failed"]}, "attempts without success", true]],
+  leads: [["workers", {}, "workers"], ["sessions", {}, "connections"], ["attempts", {result: ["failed"]}, "failed attempts", true]],
   tell: ({hosts}) => {
     const rows = rowsOf(hosts.tables.main), lost = rows.filter(r => r.failed), later = rows.filter(endsLater).length, slow = rows.filter(r => r.slowness > 1.5).length;
-    return rows.length ? `${lost.length ? `${rows.length === 1 ? `This machine had ${some(rows[0].failed, "attempt")}` : `${partOf(lost.length, rows.length, "machine")} had attempts`} without success.` : "No attempt ended without success at any of the machines."}${later ? `  ${count(later)} ${lost.length ? "more " : ""}had core time in attempts that ended without success later.` : ""}${slow ? `  ${some(slow, "machine")} took more than 1.5 times the mean of ${slow === 1 ? "its" : "their"} categories.` : ""}` : `No worker was connected ${here(hosts)}.`;
+    return rows.length ? `${lost.length ? `${rows.length === 1 ? `This machine had ${some(rows[0].failed, "failed attempt")}` : `${partOf(lost.length, rows.length, "machine")} had failed attempts`}.` : "No attempt failed at any of the machines."}${later ? `  ${count(later)} ${lost.length ? "more " : ""}had core time in failed attempts later.` : ""}${slow ? `  ${some(slow, "machine")} took more than 1.5 times the mean of ${slow === 1 ? "its" : "their"} categories.` : ""}` : `No worker was connected ${here(hosts)}.`;
   },
   draw: ({hosts}) => {
     const rows = rowsOf(hosts.tables.main), most = Math.max(...rows.map(r => r.core_s), 1e-9), worst = Math.max(...rows.map(r => r.failed), 1), end = domain(rows.map(r => r.host)), left = Math.max(...rows.map(r => r.sessions), 1);
     return !rows.length ? null : grid({rows, sort: "machines.sort", first: "-lost_core_s", columns: [
       {name: "Machine", left: true, by: "host", cell: r => machineLink(r.host, shorten(r.host, end))},
-      {name: "Core time", left: true, by: "core_s", cell: r => bar([{value: r.lost_core_s, colour: "failed"}, {value: r.used_core_s, colour: "success"}, {value: r.other_core_s, colour: "other"}, {value: r.idle_core_s, colour: "idle"}], most, coreTime(r.core_s))}, {name: "without success", colour: "failed", about: "Core time in attempts that ended without success", by: "lost_core_s", cell: r => coreTime(r.lost_core_s)}, {name: "idle", colour: "idle", about: "Core time that no attempt used", by: "idle_core_s", cell: r => coreTime(r.idle_core_s)},
+      {name: "Core time", left: true, by: "core_s", cell: r => bar([{value: r.lost_core_s, colour: "failed"}, {value: r.used_core_s, colour: "success"}, {value: r.other_core_s, colour: "other"}, {value: r.idle_core_s, colour: "idle"}], most, coreTime(r.core_s))}, {name: "failed", colour: "failed", about: "Core time in failed attempts", by: "lost_core_s", cell: r => coreTime(r.lost_core_s)}, {name: "idle", colour: "idle", about: "Core time that no attempt used", by: "idle_core_s", cell: r => coreTime(r.idle_core_s)},
       ...(rows.some(r => r.other_core_s) ? [{name: "other attempts", colour: "other", about: "Core time in attempts that the filter leaves out", by: "other_core_s", cell: r => coreTime(r.other_core_s)}] : []),
-      {name: "Attempts", by: "attempts", cell: r => count(r.attempts)}, {name: "Attempts without success", left: true, by: "failed", cell: r => bar([{value: r.failed, colour: "failed"}], worst, r.failed ? rowsLink("attempts", {host: [r.host], result: ["failed"]}, `${count(r.failed)}${r.failed_recovery ? `, ${r.failed_recovery === r.failed ? "all" : count(r.failed_recovery)} of recovery tasks` : ""}`, undefined, true, true) : endsLater(r) ? "0, ended later" : "0")},
+      {name: "Attempts", by: "attempts", cell: r => count(r.attempts)}, {name: "Failed attempts", left: true, by: "failed", cell: r => bar([{value: r.failed, colour: "failed"}], worst, r.failed ? rowsLink("attempts", {host: [r.host], result: ["failed"]}, `${count(r.failed)}${r.failed_recovery ? `, ${r.failed_recovery === r.failed ? "all" : count(r.failed_recovery)} of recovery tasks` : ""}`, undefined, true, true) : endsLater(r) ? "0, ended later" : "0")},
       {name: "Connections", left: true, by: "sessions", cell: r => bar([{value: r.lost + r.closed + r.stopped + r.unknown, colour: "failed"}, {value: r.sessions - r.lost - r.closed - r.stopped - r.unknown, colour: "harmless"}], left, rowsLink("sessions", {host: [r.host]}, `${count(r.sessions)}, ${unplanned(r)}`, undefined, true))},
       {name: "Run time", about: "Against the mean of its categories", by: "slowness", cell: r => r.slowness === null ? "" : times(r.slowness)}]});
   },
@@ -229,11 +212,8 @@ const howLong = stays => {
 };
 const placesOf = ({main: {data}}, x, y) => data.connected.map((t, n) => [x(t), y(data.lifetime[n])]);
 export const stays = {
-  id: "lifetimes", room: 420,
-  title: "How long workers stayed",
-  question: "Did workers stay to the end, and how did their connections end?",
+  ...chart("lifetimes"), room: 420,
   label: "Length of each connection, at the moment when it began",
-  ask: {stays: {metric: "lifetimes"}},
   nothing: ({stays}) => stays.tables.groups.rows ? howLong(stays) : "No worker was connected.",
   height: () => 260,
   tell: ({stays}) => howLong(stays),
@@ -273,7 +253,7 @@ const untilTheEnd = (length, a, b, x, y) => Array.from({length: 101}, (_, n) => 
 const WRITE = {cores: level, bytes: size, GPUs: level}, TITLE = {cores: "Cores", memory: "Memory", disk: "Disk", GPUs: "GPUs"};
 export const resources = {
   id: "resources", room: 400,
-  title: "What the workers offered",
+  title: "Worker Resources",
   question: "Did the attempts ask for the memory, the disk and the GPUs that were there?",
   ask: {resources: {metric: "resources"}},
   tell: ({resources}) => {
@@ -282,7 +262,7 @@ export const resources = {
   },
   draw: ({resources}, {run}) => {
     const rows = rowsOf(resources.tables.main).filter(r => r.sessions), [never] = rowsOf(resources.tables.never);
-    return !rows.length ? null : [grid({title: "Mean over the time", rows, columns: [
+    return !rows.length ? null : [grid({title: "Mean Worker Resources", rows, columns: [
       {name: "Resource", left: true, cell: r => TITLE[r.resource]}, {name: "Offered", cell: r => WRITE[r.unit](r.offered)}, {name: "Given to attempts", cell: r => r.given === null ? "unknown" : WRITE[r.unit](r.given)},
       {name: "Share", left: true, cell: r => r.share === null ? "" : bar([{value: r.share, colour: "success"}], 1, percent(r.share))}, {name: "Attempts that got some", cell: r => r.given === null ? "unknown" : count(r.attempts)}]}),
       rows.some(r => r.given === null) ? h("p", {class: "quiet"}, "A function call runs inside of its library, and the log does not say how much memory and disk it had.") : null,
@@ -296,13 +276,13 @@ export const columnsOf = names => ({tables: {main: {data}}}) => new Map(names.ma
 // Below this part in use a picture of the disks says nothing that the sentence does not
 const LEAST_OF_A_DISK = 0.01;
 export const disk = {
-  id: "disk-use", room: 400,
-  title: "Disks of the workers",
-  question: "Which part of the offered disk did the cached files take?",
+  ...chart("disk-use", {disk: {lines: columnsOf(["max", "p90", "p50"])}}), room: 400,
   about: ["Only files in the cache count, and the size of the disk is what the worker offered.  What tasks wrote into their own folders is not in it."],
-  ask: {disk: {metric: "disk_use", lines: columnsOf(["max", "p90", "p50"])}},
   tell: ({disk}) => { const [r] = rowsOf(disk.tables.fullest); return r ? !(r.share > 0) ? `Nothing was on the disks ${here()}.` : [`The highest share was ${percent(r.share)} of ${size(r.disk_bytes)}, on `, machineLink(r.host, brief(r.host, 26)), " at ", link("moment", r.time, stamp(r.time)), "."] : "The log does not say how large the disks were."; },
-  rows: ({disk}) => !rowsOf(disk.tables.fullest).some(r => r.share >= LEAST_OF_A_DISK) ? [] : [{id: "disk", label: "Files in the cache, as part of the disk", height: 190, unit: shares, nothing: "nothing was on the disks", lines: ["max", "p90", "p50"].map(series => ({ask: "disk", series, mark: "line", dash: series === "max", number: ({disk}) => { const known = disk.tables.main.data[series].filter(v => v !== null); const most = known.length ? percent(Math.max(...known)) : null; return most && (series === "p90" ? most.replace("less than ", "") : most.startsWith("less") ? most : `at most ${most}`); }}))}],
+  rows: ({disk}) => !rowsOf(disk.tables.fullest).some(r => r.share >= LEAST_OF_A_DISK) ? [] : [row("disk-use", "disk", 190, {number: ({disk}, name) => {
+    const known = disk.tables.main.data[name].filter(v => v !== null), most = known.length ? percent(Math.max(...known)) : null;
+    return most && (name === "p90" ? most.replace("less than ", "") : most.startsWith("less") ? most : `at most ${most}`);
+  }})],
 };
 
 export const workers = run => viewsOf(run, null, [machines, map, running, unfetched, joins, stays, together, reconnects, cores, resources, disk]);

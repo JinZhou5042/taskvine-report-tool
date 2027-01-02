@@ -8,7 +8,7 @@ import test from "node:test";
 const web = "../../taskvine_report/web/";
 globalThis.d3 = createRequire(import.meta.url)(`${web}vendor/d3.min.js`);
 const read = path => readFileSync(new URL(`${web}${path}`, import.meta.url), "utf8");
-globalThis.fetch = async () => ({json: async () => JSON.parse(readFileSync(new URL("../../taskvine_report/style.json", import.meta.url)))});
+globalThis.fetch = async url => ({json: async () => JSON.parse(readFileSync(new URL(`../../taskvine_report/${String(url).split("/").at(-1)}`, import.meta.url)))});
 const style = await import(`${web}core/style.js`);
 await style.load("");
 const {howEnded, unplanned, taskBecame, became} = await import(`${web}views/words.js`);
@@ -21,17 +21,17 @@ const {came} = await import(`${web}views/workers.js`);
 test("how attempts ended, for none, one and all", () => {
   assert.equal(howEnded({}, 8), "All 8 attempts succeeded");
   assert.equal(howEnded({}, 1), "The only attempt succeeded");
-  assert.equal(howEnded({failed: 2}, 8), "2 of 8 attempts ended without success, 25%");
-  assert.equal(howEnded({failed: 8}, 8), "All 8 attempts ended without success");
-  assert.equal(howEnded({failed: 689, cancelled: 474}, 3895434), "689 of 3,895,434 attempts ended without success, 0.018%, and 474 with no result taken");
-  assert.equal(howEnded({cancelled: 3}, 9), "3 of 9 attempts ended with no result taken, and the others succeeded");
+  assert.equal(howEnded({failed: 2}, 8), "2 of 8 attempts failed, 25%");
+  assert.equal(howEnded({failed: 8}, 8), "All 8 attempts failed");
+  assert.equal(howEnded({failed: 689, cancelled: 474}, 3895434), "689 of 3,895,434 attempts failed, 0.018%, and 474 with the result not retrieved");
+  assert.equal(howEnded({cancelled: 3}, 9), "3 of 9 attempts ended with the result not retrieved, and the others succeeded");
 });
 
-test("a task and an attempt with no result taken have the same words", () => {
-  assert.equal(taskBecame({result: "cancelled", kind: "workflow"}), "no result taken");
-  assert.equal(became({result: "cancelled", kind: "workflow"}), "no result taken");
+test("a task and an attempt whose result was not retrieved have the same words", () => {
+  assert.equal(taskBecame({result: "cancelled", kind: "workflow"}), "result not retrieved");
+  assert.equal(became({result: "cancelled", kind: "workflow"}), "result not retrieved");
   assert.equal(taskBecame({result: "failed", reason: null}), "failed");
-  assert.equal(became({result: "failed", reason: null}), "without success");
+  assert.equal(became({result: "failed", reason: null}), "failed");
 });
 
 test("every way in which a connection ends is in one group", () => {
@@ -65,7 +65,7 @@ test("the Explorer keeps the result and the status also when all rows have the s
 });
 
 test("the page knows the cards of every file with cards, so that each link has a title", () => {
-  const main = read("main.js"), withCards = readdirSync(new URL(`${web}views/`, import.meta.url)).filter(name => /^export const \w+ = \{\n  id: "/m.test(read(`views/${name}`)));
+  const main = read("main.js"), withCards = readdirSync(new URL(`${web}views/`, import.meta.url)).filter(name => /^export const \w+ = \{\n  (id: "|\.\.\.chart\()/m.test(read(`views/${name}`)));
   const named = `${main.match(/for \(const made of \[(.*?)\]/)[1]}, ${main.match(/cards\[(\w+)\.spec\.id\]/)[1]}`;
   assert.ok(withCards.length >= 4);
   for (const name of withCards) assert.ok(named.includes(`${name.replace(".js", "")}Cards`), name);

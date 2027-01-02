@@ -44,12 +44,12 @@ parsed.lines(120, 125)              # lines of the log as they stand there, a li
 | `Parsed.meta` | `parser`, `content` (hash of the log), `files` (name, bytes, and time of change in ns of each file), `parsed_at` (seconds since 1970), `seconds` (time of the parse), and `runs`, which has for each run `start_epoch`, `utc_offset_s`, `duration_s`, `complete`, `version`, `tasks`, `succeeded`, `attempts`, `failed_attempts`, `workers`, `checks_ok`, `headline`. The numbers of tasks and attempts are without recovery. |
 | `Parsed.files` | The files of the log, empty when the log is gone. The tables can still be read then. |
 | `Parsed.folder` | The folder of the result. Its name changes when the log or the parser changes. |
-| `Parsed.version` | Changes when the folder or the performance log changes, which is read each time and not kept in the results. |
-| `Parsed.lines(first, last)` | Raises `LogError` when the log is gone or has changed since it was parsed. |
+| `Parsed.version` | Changes with the folder, the performance log, which is read each time and not kept in the results, and the code of this program. |
+| `Parsed.lines(first, last)` | The lines that the log had when it was parsed, also when it has grown since. Raises `LogError` when the log is gone or is another one. |
 
 The results are in `RUN/.vine-report/KEY/`, beside `vine-logs` and never in it. `meta.json` and `lines.json` stand in
 `KEY`, and `KEY/0/` has one Parquet file for each table of the first run. A result gets its name when it is complete.
-Only the newest one is kept, so a reader that finds its folder gone calls `open_log` again. `failed.json` beside the
+One that a newer one has replaced stays for an hour, so that a reader can finish. `failed.json` beside the
 folders has the `error` of the last parse that did not work.
 
 ## Time, units, and missing values
@@ -198,7 +198,7 @@ Filters.
         """## Conclusions
 
 `insights` has one row for each rule that found something, `outlook` has the headline, and
-`critical_path` has the chain of steps before the end. A rule stays silent when its evidence is thin, so an empty table
+`critical_path` has the critical path. A rule stays silent when its evidence is thin, so an empty table
 means that nothing stands out. The costs of two rules can overlap and must not be added. A rule names the page to open, the table with the
 rows it is about, and a filter for them. The filter names columns of that table, which are not always filters of a metric.
 """,

@@ -286,8 +286,8 @@ def test_whole_lists(run):
 
 def test_two_managers_in_one_log(tmp_path):
     copied(INVENTED / "two-managers", tmp_path / "two")
-    assert exported([str(tmp_path / "two"), "-f", "what-happened"]) == 0
-    assert set(files(tmp_path / "two" / "figures")) == {"run-1/what-happened.pdf", "run-2/what-happened.pdf"}
+    assert exported([str(tmp_path / "two"), "-f", "run-overview"]) == 0
+    assert set(files(tmp_path / "two" / "figures")) == {"run-1/run-overview.pdf", "run-2/run-overview.pdf"}
 
 
 def test_the_list(capsys):
@@ -325,7 +325,7 @@ def start(*call, **more):
     )
 
 
-@pytest.mark.parametrize("call", [["--export", "-f", "progress,tries,cores"], ["--summary"], ["--export", "--list"]])
+@pytest.mark.parametrize("call", [["--export", "-f", "progress,tries,idle-cores"], ["--summary"], ["--export", "--list"]])
 def test_a_closed_pipe_ends_only_the_words(run, call):
     store.open_log(run)
     process = start("--debug-logs", run, *call)
@@ -333,7 +333,7 @@ def test_a_closed_pipe_ends_only_the_words(run, call):
     assert process.stderr.read() == "" and process.wait(60) == 0
     process.stderr.close()
     if "-f" in call:
-        assert {p.stem for p in (run / "figures").iterdir()} == {"progress", "tries", "cores"}
+        assert {p.stem for p in (run / "figures").iterdir()} == {"progress", "tries", "idle-cores"}
 
 
 SLOW = """
@@ -380,30 +380,30 @@ def test_ctrl_c_leaves_nothing_behind(run, call, slow):
 def test_a_line_has_one_name_for_all_figures(run, capsys):
     """The word of the legend is enough, and the names of the row and of the figure may stand before it."""
     facts = store.open_log(run).runs[0]
-    for name in ("idle", "cores.idle", "what-happened.cores.idle", "Idle"):
-        assert exported([str(run), "-f", "what-happened", "-t", "svg", "--hide", name]) == 0
+    for name in ("idle", "cores.idle", "run-overview.cores.idle", "Idle"):
+        assert exported([str(run), "-f", "run-overview", "-t", "svg", "--hide", name]) == 0
         assert "Notes" not in capsys.readouterr().out
-        hidden, _ = figures.make(facts, "what-happened", "svg", hide=["cores.idle"], run="run")
-        assert (run / "figures" / "what-happened-without-cores.idle.svg").read_bytes() == hidden
+        hidden, _ = figures.make(facts, "run-overview", "svg", hide=["cores.idle"], run="run")
+        assert (run / "figures" / "run-overview-without-cores.idle.svg").read_bytes() == hidden
     exported(
         [
             str(run),
             "-f",
-            "what-happened",
+            "run-overview",
             "-t",
             "svg",
             "--hide",
-            "sent or finished, waiting",
+            "dispatched or waiting retrieval",
             "--hide",
             "idle,lost",
         ]
     )
     assert "None of these" not in capsys.readouterr().out.partition("--hide lost")[0]  # a comma in the word of a line
-    assert exported([str(run), "-f", "what-happened,tries,timeline", "--hide", "cores.idle"]) == 0
+    assert exported([str(run), "-f", "run-overview,tries,timeline", "--hide", "cores.idle"]) == 0
     said = capsys.readouterr().out
-    assert "--hide cores.idle.  These figures have it, what-happened and timeline" in said
+    assert "--hide cores.idle.  These figures have it, run-overview and timeline" in said
     made = set((run / "figures").iterdir())
-    assert exported([str(run), "-f", "what-happened", "-t", "png", "--hide", "cores.idl"]) == 1
+    assert exported([str(run), "-f", "run-overview", "-t", "png", "--hide", "cores.idl"]) == 1
     assert "None of these figures has a line cores.idl.  Did you mean cores.idle" in capsys.readouterr().err
     assert set((run / "figures").iterdir()) == made
 
@@ -416,7 +416,9 @@ def test_lines_with_a_comma_in_their_name_stand_between_commas():
 
 
 def test_the_words_of_the_page_are_understood(run, capsys):
-    assert exported([str(run), "-f", "progress", "--where", "reason=worker gone", "-t", "svg", "-t", "png"]) == 0
+    assert (
+        exported([str(run), "-f", "progress", "--where", "reason=worker disconnected", "-t", "svg", "-t", "png"]) == 0
+    )
     made = {path.name for path in (run / "figures").iterdir()}
     assert exported([str(run), "-f", "progress", "--where", "reason=worker lost", "-t", "svg,png"]) == 0
     assert {path.name for path in (run / "figures").iterdir()} == made and len(made) == 2
@@ -428,13 +430,13 @@ def test_the_words_of_the_page_are_understood(run, capsys):
 
 
 def test_a_narrow_figure_says_that_words_are_cut(run, capsys):
-    assert exported([str(run), "-f", "cores", "-w", "2"]) == 0
+    assert exported([str(run), "-f", "idle-cores", "-w", "2"]) == 0
     assert "words do not fit into 2 inches.  One column has 3.33, and two have 7" in capsys.readouterr().out
-    assert exported([str(run), "-f", "cores"]) == 0 and "do not fit" not in capsys.readouterr().out
+    assert exported([str(run), "-f", "idle-cores"]) == 0 and "do not fit" not in capsys.readouterr().out
 
 
 def test_a_list_has_one_name_and_never_that_of_a_figure(run):
-    from taskvine_report.server.tables import LISTS
+    from taskvine_report.lists import LISTS
 
     alone, together = run / "alone", run / "together"
     exported([str(run), "--tables", "all", "--out", str(alone)])
@@ -445,9 +447,28 @@ def test_a_list_has_one_name_and_never_that_of_a_figure(run):
     assert set(files(together)) == set(files(alone)) | set(figures_)
 
 
+@pytest.mark.parametrize("window", [None, (0.2, 0.8)])
+def test_an_exported_list_has_the_rows_of_the_page(run, window):
+    """The export left out a filter by machine for transfers, and took other edges of a time range."""
+    from taskvine_report import lists
+
+    facts = store.open_log(run).runs[0]
+    length = facts["run"]["duration_s"][0]
+    window = window and tuple(round(part * length, 2) for part in window)
+    for name in lists.LISTS:
+        known = lists.filters_of(facts, name)
+        for host in facts["sessions"]["host"].unique():
+            where = {"host": [host]} if "host" in known else {}
+            frame, notes, _ = export.rows(figures.Part(facts, "", window, {"host": [host]}), name)
+            page = lists.page(facts, name, window, where)
+            assert len(frame) == page["matched"] and bool(notes) == (not where or bool(window and name == "task_files"))
+            assert frame.columns == [column["name"] for column in page["columns"]]
+    assert "host" in lists.filters_of(facts, "transfers")
+
+
 def test_paths_are_checked_before_the_work(run, capsys):
     for wrong, code, words in (
-        ("cores", 2, "-f cores"),
+        ("idle-cores", 2, "-f idle-cores"),
         ("times:waiting", 2, "-f times:waiting"),
         ("nowhere", 1, "nothing at"),
     ):
@@ -522,7 +543,7 @@ def test_the_timeline_says_what_reaches_out_of_the_range(run):
         words = [word for word, is_out in (("before", start < a), ("after", end > b)) if is_out]
         assert out == (" and ".join(words) or None)
     assert part["reaches_out"].drop_nulls().len() and whole["reaches_out"].null_count() == len(whole)
-    assert {"without success"} <= set(whole["state"]) and "worker gone" in set(whole["reason"])
+    assert {"failed"} <= set(whole["state"]) and "worker disconnected" in set(whole["reason"])
 
 
 def test_the_name_of_the_run_stands_in_the_picture_when_asked(run, client):
@@ -620,7 +641,7 @@ def test_a_slow_figure_is_stopped_and_nobody_waits_for_it(client, monkeypatch):
     address, begin = f"/api/v2/runs/{client.run}/figures/", time.monotonic()
     assert client.get(address + "timeline").status_code == 202
     # The pages get their answers, a second figure waits for its turn, and there is one process
-    assert client.get(f"/api/v2/runs/{client.run}/metrics/core_use").status_code == 200
+    assert client.get(f"/api/v2/runs/{client.run}/metrics/core_states").status_code == 200
     assert client.get(address + "progress").status_code == 202 and time.monotonic() - begin < 2
     drawer = client.application.config["DRAWER"]
     assert len(drawer.waiting) == 2 and [t.name for t in threading.enumerate()].count("figures") == 1

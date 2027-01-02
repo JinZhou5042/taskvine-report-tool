@@ -7,12 +7,13 @@ import re
 import polars as pl
 import pytest
 
+from taskvine_report import lists as tables
 from taskvine_report.facts import read_facts
 from taskvine_report.insights import RULES, derive
+from taskvine_report.insights.conclusions import checked_rules
 from taskvine_report.metrics import compute
-from taskvine_report.server import tables
 from taskvine_report.summary import summary
-from tests.logs import REAL, SMALL, there
+from tests.logs import PUBLIC, REAL, SMALL, there
 from tests.simulate import Log
 from tests.test_texts import WORDS
 
@@ -401,7 +402,7 @@ SPEAKS = {
         "12 of 16 connections never got a task",
         "Half of them were connected for 1 min 39 s or longer, and the longest for 1 min 39 s.",
     ),
-    "gpus_unused": (gpus_for_nothing, "No task asked for a GPU", "All 4 worker connections had GPUs."),
+    "gpus_unused": (gpus_for_nothing, "No task requested a GPU", "All 4 worker connections had GPUs."),
     "results_wait": (
         slow_fetching,
         "Finished attempts held 43% of the core time",
@@ -415,12 +416,12 @@ SPEAKS = {
     "no_success_at_the_end": (
         no_success_after_half,
         "No task succeeded in the last 5 min 11 s",
-        "The last one succeeded at 4 min 51 s and 100 tasks ended after that without success.",
+        "The last one succeeded at 4 min 51 s and 100 tasks failed after that.",
     ),
     "tasks_end_in_the_queue": (
         tasks_never_sent,
         "100 of 1,044 tasks ended in the queue",
-        "No worker had them at that time, and 100 had no result taken.",
+        "No worker had them at that time, and 100 had a result that was not retrieved.",
     ),
     "tasks_fail": (
         tasks_exit,
@@ -537,7 +538,7 @@ def test_rule_is_silent(name, tmp_path):
             recovery_wave,
             "files_lost",
             [
-                "16 attempts of them were sent, and none ended without success.",
+                "16 attempts of them were sent, and none failed.",
                 "Before that, 16 last copies were on a worker whose connection ended.",
             ],
         ),
@@ -583,7 +584,7 @@ def test_failed_tasks_come_first(tmp_path):
     assert out["insights"]["share_of"][0] == "tasks" and out["insights"]["share"][0] == pytest.approx(20 / 964)
     assert out["outlook"]["headline"][0].startswith(
         "944 of 964 tasks succeeded, and 20 failed. The log says of each failed task that the command ended with a "
-        "status other than 0, which is an exit code or a signal number. 2.1% of the attempts ended without success. "
+        "status other than 0, which is an exit code or a signal number. 2.1% of the attempts failed. "
     )
 
 
@@ -606,7 +607,8 @@ def test_the_headline_has_every_task(tmp_path):
 
     out = insights(case, tmp_path)
     assert out["outlook"]["headline"][0].startswith(
-        "4 of 10 tasks succeeded, 3 failed, 1 had no result taken, and 2 had not finished when the log ended. "
+        "4 of 10 tasks succeeded, 3 failed, 1 had a result that was not retrieved, "
+        "and 2 had not finished when the log ended. "
     )
 
 
@@ -785,15 +787,12 @@ def test_path_follows_files_and_failures(tmp_path):
     [
         (
             "trijet",
-            "All 5,534 tasks succeeded. 22% of the attempts ended without success. 50% of the core time was idle.",
+            "All 5,534 tasks succeeded. 22% of the attempts failed. 50% of the core time was idle.",
             ["cores_idle", "long_tail", "workers_lost", "workers_unused", "files_lost", "gpus_unused", "slow_sources"],
         ),
         (
             "lpc",
-            (
-                "All 377 tasks succeeded. 95% of the attempts ended without success. No transfer between "
-                "different addresses worked."
-            ),
+            ("All 377 tasks succeeded. 95% of the attempts failed. No transfer between different addresses worked."),
             [
                 "peer_transfers_fail",
                 "workers_gone_at_once",
@@ -830,3 +829,15 @@ def test_one_number_for_one_thing(name, task, failed):
                 row["rows"] == tables.page(Facts(out), row["table"], where=json.loads(row["where"]) or None)["matched"]
             ), row["rule"]
         assert all(host in row["text"] + row["details"] for host in json.loads(row["hosts"]))
+
+
+def test_a_rule_that_has_counted_says_what_it_counted():
+    """12 transfers, all of them failed, were told as too few to look at."""
+    facts = read_facts(there(PUBLIC / "fork-lose-worker"))[0]
+    told = "12 of 12 transfers failed. It stands out from 20 failed transfers and 10% of all on."
+    facts = {
+        **derive(facts),
+        "outlook": pl.DataFrame({"headline": [""], "below": [json.dumps({"peer_transfers_fail": told})]}),
+    }
+    row = checked_rules(facts).row(by_predicate=pl.col("rule") == "peer_transfers_fail", named=True)
+    assert (row["state"], row["why"]) == ("below the limit", told)

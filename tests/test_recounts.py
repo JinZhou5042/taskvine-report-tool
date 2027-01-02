@@ -8,8 +8,8 @@ import pytest
 
 from taskvine_report.cache import CachedTables
 from taskvine_report.facts import read_facts
+from taskvine_report.lists import about_workers
 from taskvine_report.metrics import compute
-from taskvine_report.server.tables import about_workers
 from tests.logs import EXAMPLES, INVENTED, LARGE, PUBLIC, there
 
 LOGS = [

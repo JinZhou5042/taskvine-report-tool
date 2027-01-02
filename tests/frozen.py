@@ -27,9 +27,9 @@ os.environ.setdefault("POLARS_MAX_THREADS", "2")
 
 import polars as pl  # noqa: E402
 
+from taskvine_report.lists import LISTS  # noqa: E402
 from taskvine_report.metrics import METRICS  # noqa: E402
 from taskvine_report.server import create_app  # noqa: E402
-from taskvine_report.server.tables import LISTS  # noqa: E402
 from taskvine_report.store import LogError, open_log  # noqa: E402
 from taskvine_report.summary import summary  # noqa: E402
 
@@ -94,9 +94,9 @@ def answers(folder):
             found = client.get(f"/api/v2/runs/{name}{question}")
             text = found.get_data()
             text = text.hex() if question == "/timeline" else text.decode("utf-8", "replace")
-            out[f"{number}{question}"] = f"{found.status_code} " + text.replace(parsed.folder.name, "VERSION").replace(
-                ids[0], "RUN"
-            )
+            out[f"{number}{question}"] = f"{found.status_code} " + text.replace(parsed.version, "VERSION").replace(
+                parsed.folder.name, "VERSION"
+            ).replace(ids[0], "RUN")
         out[f"{number} summary"] = "\n".join(summary(facts, "RUN"))
     out["compare"] = client.get(f"/api/v2/compare?a={ids[0]}&b={ids[-1]}").get_data(as_text=True)
     return out

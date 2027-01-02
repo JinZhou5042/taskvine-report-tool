@@ -11,7 +11,7 @@ const state = {new: "Not read yet.  A click reads it", reading: "It is being rea
 // An old or cut log must not look like a healthy run
 const limits = run => [run.complete || run.headline.includes("log stops") ? null : "The log stops without an end of the manager.", run.checks_ok ? null : "Some numbers in this log do not agree with each other."].filter(Boolean);
 
-const said = run => run.state === "ready" ? [h("p", {}, run.headline), h("p", {class: "quiet"}, `${clock(run, 0)} ${zone(run)}, ${duration(run.duration_s)}, ${run.failed_attempts ? `${count(run.failed_attempts)} of ${count(run.attempts)} attempts without success` : some(run.attempts, "attempt")}`), limits(run).map(text => h("p", {class: "quiet"}, text))]
+const said = run => run.state === "ready" ? [h("p", {}, run.headline), h("p", {class: "quiet"}, `${clock(run, 0)} ${zone(run)}, ${duration(run.duration_s)}, ${run.failed_attempts ? `${count(run.failed_attempts)} of ${count(run.attempts)} attempts failed` : some(run.attempts, "attempt")}`), limits(run).map(text => h("p", {class: "quiet"}, text))]
   : h("p", {class: "quiet"}, run.error || `${state[run.state]}${run.bytes && run.state === "new" ? `, ${size(run.bytes)}` : ""}.`);
 
 // go(run) gives what the address has for a run, and nothing for one that cannot be chosen

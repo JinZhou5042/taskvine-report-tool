@@ -10,7 +10,7 @@ import types
 
 import pytest
 
-from taskvine_report import cli, parse, store
+from taskvine_report import cli, grammar, parse, store
 from taskvine_report.facts import read_facts
 from taskvine_report.facts.schema import BESIDE, TABLES
 from taskvine_report.insights import derive
@@ -90,9 +90,13 @@ def test_a_new_log_or_parser_replaces_the_result(run, monkeypatch):
     with open(run / "vine-logs" / "debug", "a") as log:
         log.write("2026/12/29 19:09:59.00 vine_manager[1601600]vine: workers connections -- known: 0, connecting: 0\n")
     new = open_log(run).folder.name
-    assert new != old and keys(run) == [new]
+    assert new != old and sorted(keys(run)) == sorted([old, new])  # somebody can still read the old one
+    marked = run / ".vine-report" / old / store.REPLACED
+    os.utime(marked, (1, 1))
+    open_log(run, again=True)
+    assert keys(run) == [new]
     monkeypatch.setattr(store, "parser_version", lambda: "newparser")
-    assert open_log(run).folder.name.endswith("-newparser") and len(keys(run)) == 1
+    assert open_log(run).folder.name.endswith("-newparser")
 
 
 def test_a_change_in_c_makes_another_parser(monkeypatch):
@@ -181,7 +185,9 @@ def test_missing_logs_and_folders(run, tmp_path):
     assert parsed.lines(3, 7) == text[2:7] and parsed.lines(len(text) - 1, len(text) + 50) == text[-2:]
     with open(run / "vine-logs" / "debug", "a") as log:
         log.write("x\n")
-    with pytest.raises(LogError, match="has changed"):
+    assert parsed.lines(1, 2) == text[:2]  # a log that has grown still has them
+    (run / "vine-logs" / "debug").write_text("\n".join(text[1:]))
+    with pytest.raises(LogError, match="another one"):
         parsed.lines(1, 2)
     (run / "vine-logs" / "debug").unlink()
     gone = open_log(run)
@@ -408,3 +414,63 @@ def test_the_ssh_command_names_the_user_of_the_server(monkeypatch):
     for error in (OSError, KeyError):
         monkeypatch.setattr(cli.getpass, "getuser", lambda error=error: (_ for _ in ()).throw(error("no name")))
         assert cli.address_for_ssh() == "head.example.org"
+
+
+def test_a_result_opens_where_nobody_can_write(run):
+    """The new times of a copied log were written down, which ended in an error in a folder of somebody else."""
+    place, debug = open_log(run).folder, run / "vine-logs" / "debug"
+    os.utime(debug, (1, 1))
+    place.chmod(0o555)
+    try:
+        assert open_log(run).folder == place
+    finally:
+        place.chmod(0o755)
+
+
+def test_only_the_part_of_a_log_that_was_there_is_read(run):
+    """What a manager writes while its log is read belongs to the next reading."""
+    debug = run / "vine-logs" / "debug"
+    data = debug.read_bytes()
+    size = data.index(b"\n", len(data) // 2) + 1
+    for engine in (None, grammar.reference.scan):
+        found = grammar.scan([debug], engine, [size])
+        assert found.lines == data[:size].count(b"\n")
+
+
+def test_a_log_that_is_rotated_while_it_is_read(run, monkeypatch):
+    """The manager gives the file another name and begins a new one, and the log is read again with both."""
+    debug = run / "vine-logs" / "debug"
+    text = debug.read_bytes().splitlines(keepends=True)
+    half = len(text) // 2
+    debug.write_bytes(b"".join(text[:half]))
+    write, calls = store.write_runs, []
+
+    def rotates(*args):
+        out = write(*args)
+        if not calls:
+            debug.rename(debug.with_name("debug.old"))
+            debug.write_bytes(b"".join(text[half:]))
+        calls.append(1)
+        return out
+
+    monkeypatch.setattr(store, "write_runs", rotates)
+    parsed = open_log(run)
+    assert len(calls) == 2 and len(parsed.files) == 2
+    assert parsed.lines(1, len(text)) == [line.decode().rstrip("\n") for line in text]
+
+
+def test_the_lines_are_there_after_the_log_was_rotated(run):
+    debug = run / "vine-logs" / "debug"
+    parsed = open_log(run)
+    lines = parsed.lines(1, 9)
+    debug.rename(debug.with_name("debug.old"))
+    debug.write_text("2026/02/23 10:49:01.09 vine_manager[1234]vine: a new file\n")
+    assert parsed.lines(1, 9) == lines
+    assert store.peek_version(run, parsed.version).lines(1, 9) == lines
+
+
+def test_a_copied_result_is_known_where_nobody_can_write(run, monkeypatch):
+    folder, debug = open_log(run).folder, run / "vine-logs" / "debug"
+    os.utime(debug, (1, 1))
+    monkeypatch.setattr(store, "write_json", lambda *_: (_ for _ in ()).throw(OSError("read only")))
+    assert store.peek(run) is None and open_log(run).folder == folder and store.peek(run).folder == folder

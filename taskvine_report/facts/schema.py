@@ -125,9 +125,9 @@ TABLES = {
         "reason": ("text", "how it failed, see reasons"),
         "exit_code": ("int", "exit code or signal number of the last attempt that ended by itself"),
         "attempts": ("int", "times it was sent"),
-        "failed_attempts": ("int", "attempts without success"),
+        "failed_attempts": ("int", "failed attempts"),
         "waited_s": ("s", "time in the queue, all attempts together"),
-        "lost_s": ("s", "time spent in attempts without success, from the dispatch until the manager had given each "
+        "lost_s": ("s", "time spent in failed attempts, from the dispatch until the manager had given each "
                         "of them up"),
         "end_time": ("time", "deadline that the program gave"),
         "wall_time_limit_s": ("float", "longest run time that the program allowed"),
@@ -281,7 +281,7 @@ TABLES = {
         "start": ("time", "start of the row"),
         "end": ("time", "end of the row"),
         "cores": ("float", "cores in this state"),
-        "state": ("text", "sent and not started, running, retrieving for finished and waiting for the manager, "
+        "state": ("text", "sent and not started, running, retrieving for waiting retrieval, "
                           "idle.  A lost attempt counts as running"),
         "attempt": ("int", "attempts.attempt, null when idle"),
         "kind": ("text", "workflow or recovery, null when idle"),
@@ -337,19 +337,19 @@ TABLES = {
         "found": ("text", "what was found"),
         "tables": ("text", "tables that cannot be trusted when it does not hold, joined with commas"),
     }),
-    "critical_path": ("The chain of steps before the end of the run, from the last task back to the start.  The "
+    "critical_path": ("The critical path of the run, from the last task back to the start.  The "
                       "rows follow each other without a gap from 0 to the end of the run.", {
         "step": ("int", "number of the step"),
         "attempt": ("int", "attempts.attempt, null when no attempt is part of the step"),
         "task": ("int", "tasks.task"),
         "session": ("int", "sessions.session"),
         "what": ("text", "not submitted yet, waiting, sent, running, retrieving, lost for an attempt without "
-                         "success, cancelled for one with no result taken, after the last task, no task ended"),
+                         "success, cancelled for a result not retrieved, after the last task, no task ended"),
         "state": ("text", "for a wait, waits.state"),
         "start": ("time", "start of the step"),
         "end": ("time", "end of the step"),
     }),
-    "insights": ("What stands out in the run, failed tasks first and then the largest share.  A share is of the core "
+    "insights": ("Key Findings in the run, failed tasks first and then the largest share.  A share is of the core "
                  "time.  A row that is about no core time has the share of its own kind, and stands behind the others "
                  "when that is less than half.  A row states facts of the log.", {
         "rank": ("int", "1 for what comes first"),
@@ -384,12 +384,12 @@ TABLES = {
 }
 # fmt: on
 
-# Reasons of attempts without success and tasks, and what they mean
+# Reasons of failed attempts and tasks, and what they mean
 REASONS = {
-    "worker lost": "its worker was gone before the task ended",
+    "worker lost": "its worker had disconnected before the task ended",
     "forsaken": "the worker gave the task back without a result",
     "send failed": "the manager could not send the task to the worker",
-    "output not fetched": "it finished, but its worker was gone before the manager had the result",
+    "output not fetched": "it finished, but its worker had disconnected before the manager had the result",
     "exit code": "the command ended with a status other than 0, which is an exit code or a signal number",
     "signal": "the command was killed by a signal",
     "input missing": "an input could not be read, fetched, made or sent",

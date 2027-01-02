@@ -1,8 +1,8 @@
-# TaskVine Report Tool
+# <img src="https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/taskvine_report/web/logo.svg" alt="" width="40"> TaskVine Report Tool
 
 This tool reads the debug log of a [TaskVine](https://ccl.cse.nd.edu/software/taskvine/) run and shows what stands out in it. It states facts, says how much core time each of them touches, and shows the lines of the log behind them. What the log does not say it does not guess.
 
-![The page Run, with what every core did](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/overview.png)
+![The page Overview, with what every core did](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/overview.png)
 
 ## Install
 
@@ -30,9 +30,9 @@ The older commands are part of it now. `vine_parse` is `vine_report --parse`, an
 A log is read when you open it for the first time, so `--parse` is never needed. `vine_report --help` shows all options, and `vine_report --export --list` all figures.
 
 ```bash
-vine_report --debug-logs RUN --export -f timeline,cores -w two        # two figures over both columns of a paper
+vine_report --debug-logs RUN --export -f timeline,idle-cores -w two        # two figures over both columns of a paper
 vine_report --debug-logs RUN --export -f timeline --from 1h --to 2h   # a part of the run
-vine_report --debug-logs RUN --export -f what-happened --hide idle    # without a line, by its word in the legend
+vine_report --debug-logs RUN --export -f run-overview --hide idle    # without a line, by its word in the legend
 vine_report --debug-logs RUN --export --csv                           # only the numbers behind the figures, as csv files
 vine_report --debug-logs RUN --export --csv --format pdf              # the numbers and the figures
 vine_report --debug-logs RUN --export --tables all                    # only the lists of tasks, attempts, workers, files and more
@@ -56,12 +56,12 @@ Nothing is loaded from the internet, neither by the server nor by the pages.
 
 | Page | Questions |
 |---|---|
-| Run | How the tasks ended, what every core did, where the core time went, what the manager spent its time on, and what stands out |
+| Overview | How the tasks ended, what every core did, where the core time went, what the manager spent its time on, and the key findings |
 | Tasks | How attempts ended and with which reason in the log, what the state was while tasks waited, and how long things took |
 | Workers | When workers came and went, how long tasks took on each machine, how connections ended, and how much of their disks the files took |
-| Data | What was moved, from where and how fast, which files had no copy left, and what the recovery tasks took |
-| Lists | All tasks, attempts, workers, files, transfers and events that can be searched and sorted, with the lines of the log |
-| Compare | What is different between two runs |
+| Files | What was moved, from where and how fast, which files had no copy left, and what the recovery tasks took |
+| Log Records | All tasks, attempts, workers, files, transfers and events that can be searched and sorted, with the lines of the log |
+| Compare Runs | What is different between two runs |
 
 Drag over the axis at the top, and all pages show only that part of the run. In every chart over time Ctrl and the wheel zoom in and out around the pointer, and a drag moves what is shown. In Task Execution Details the rows grow too, until each core and each attempt can be seen. A double click or two fingers zoom in as well, and Whole run at the top goes back. Click on a chart to see the state of the cluster at that moment, and click on a task, a worker or a file, in a chart or in a list, to see its details with the lines of the log. The address of a page has everything that you chose, so it can be sent to someone else.
 
@@ -69,7 +69,7 @@ Drag over the axis at the top, and all pages show only that part of the run. In 
 
 ![The page Workers](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/workers.png)
 
-![The page Data](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/data.png)
+![The page Files](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/data.png)
 
 ![Two runs beside each other](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/compare.png)
 
@@ -77,11 +77,11 @@ Drag over the axis at the top, and all pages show only that part of the run. In 
 
 ## What is read and what is written
 
-The file `debug` is read, together with its older parts when TaskVine has split it. When TaskVine has written a file `performance` beside it, the card Time of the manager on the page Run shows from it what the manager spent its time on. It is the only thing that comes from this file, and everything else comes from `debug`. The logs `transactions` and `taskgraph` are never read. Nothing is ever written into `vine-logs`.
+The file `debug` is read, together with its older parts when TaskVine has split it. When TaskVine has written a file `performance` beside it, the card Manager Time on the page Overview shows from it what the manager spent its time on. It is the only thing that comes from this file, and everything else comes from `debug`. The logs `transactions` and `taskgraph` are never read. Nothing is ever written into `vine-logs`.
 
-The results are kept in the folder `.vine-report` beside `vine-logs`. You can delete it at any time, and the log is read again when you need it. A log that has grown is read again by itself. When you cannot write beside a log, copy the log to a folder of your own.
+The results are kept in the folder `.vine-report` beside `vine-logs`. You can delete it at any time, and the log is read again when you need it. A log that has grown is read again when you open it. When you cannot write beside a log, copy the log to a folder of your own. A log that somebody else has read before can be opened without that.
 
-A log that was cut off, that has damaged lines, or that belongs to a manager that is still running can be read as well. The pages say what is missing. What the log does not say is shown as unknown.
+A log that was cut off, that has damaged lines, or that belongs to a manager that is still running can be read as well. You then see the run up to the moment at which you opened it, and a reload goes on from there. The pages say what is missing. What the log does not say is shown as unknown.
 
 ## Help
 

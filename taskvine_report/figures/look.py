@@ -17,8 +17,6 @@ MORE_FONTS = (
     "Droid Sans",
 )  # for letters that these do not have
 FONT_FILES = ("arial", "liberationsans-", "droidsansfallback", "notosanscjk")
-# The same split of the idle cores in two figures, with the same whole
-IDLE = "Idle cores by the state at that time, as part of all idle core time"
 STRIPES = 12  # stripes of a texture in each inch across
 
 

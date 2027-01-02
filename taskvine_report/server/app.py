@@ -25,7 +25,8 @@
                                               where, format, width, choice, hide
 
 v is the version of the parsed log that a page was opened with.  An answer for a version never changes, so the browser
-keeps it.  When the log has changed the answer is 409, and the page opens the run again.
+keeps it.  A log that has only grown still has its answers.  When the result of this version is not there any more the
+answer is 409, and the page opens the run again.
 """
 
 import gzip
@@ -40,19 +41,21 @@ import threading
 import traceback
 from urllib.parse import urlencode
 
+import polars as pl
 from flask import Blueprint, Flask, Response, current_app, redirect, request
 
+from .. import lists
 from ..cache import make_once
 from ..colours import read_style, words_on
 from ..compare import compare
 from ..metrics import METRICS, as_json, columns_used, compute, question_key, sources
 from ..metrics.timeline import timeline
 from ..store import LogError
-from . import details, figures, tables
+from . import details, figures
 from .runs import Changed, Reading, Runs, Unknown
 
 WEB = pathlib.Path(__file__).resolve().parents[1] / "web"
-STYLE = WEB.parent / "style.json"
+SHARED = [WEB.parent / name for name in ("style.json", "charts.json")]  # the figures read them too
 MOST_LINES, LONGEST_LINE = 500, 20_000
 POLICY = (
     "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; "
@@ -163,7 +166,7 @@ def one_run(run):
                 "log_there": bool(parsed.files),
                 "log_bytes": sum(f[1] for f in parsed.meta["files"]),
                 "headline": facts["outlook"]["headline"][0],
-                "open_tasks": facts["tasks"]["done"].null_count(),
+                "open_tasks": facts["tasks"].filter(pl.col("kind") == "workflow")["done"].null_count(),
                 "checks": facts["checks"].to_dicts(),
                 "performance": len(facts["performance"]) > 0,
             }
@@ -230,12 +233,12 @@ def insights(run):
 
 @api.get("/runs/<run>/tables/<table>")
 def rows(run, table):
-    if table not in tables.LISTS:
+    if table not in lists.LISTS:
         return problem(404, "unknown_table", f"There is no list {table}")
 
     def use(_, facts):
         return answer(
-            tables.page(
+            lists.page(
                 facts,
                 table,
                 window(facts["run"]["duration_s"][0]),
@@ -254,12 +257,12 @@ def rows(run, table):
 
 @api.get("/runs/<run>/values/<table>/<column>")
 def values(run, table, column):
-    if table not in tables.LISTS:
+    if table not in lists.LISTS:
         return problem(404, "unknown_table", f"There is no list {table}")
     return with_facts(
         run,
         lambda _, facts: answer(
-            tables.values(
+            lists.values(
                 facts,
                 table,
                 column,
@@ -412,7 +415,7 @@ class Web:
     def look(self):
         with self.lock:
             paths = {p.relative_to(WEB).as_posix(): p for p in sorted(WEB.rglob("*")) if p.suffix[1:] in TYPES} | {
-                "style.json": STYLE
+                path.name: path for path in SHARED
             }
             seen = [(name, stat.st_mtime_ns, stat.st_size) for name, path in paths.items() if (stat := path.stat())]
             if seen != self.seen:
@@ -443,10 +446,13 @@ def style_sheet(style):
 
 def index():
     version, files = current_app.config["WEB"].look()
-    early = "".join(
-        f'<link rel="modulepreload" href="/web/{version}/{name}">\n'
-        for name in files
-        if name.endswith(".js") and not name.startswith("vendor/")
+    early = (
+        "".join(
+            f'<link rel="modulepreload" href="/web/{version}/{name}">\n'
+            for name in files
+            if name.endswith(".js") and not name.startswith("vendor/")
+        )
+        + f'<link rel="preload" href="/web/{version}/charts.json" as="fetch" crossorigin>\n'
     )
     text = (WEB / "index.html").read_text().replace("{{web}}", f"/web/{version}").replace("{{early}}", early)
     return Response(text, mimetype="text/html", headers={"Cache-Control": "no-store"})
@@ -510,7 +516,7 @@ def create_app(paths, host="127.0.0.1"):
         Reading, lambda e: answer({"state": "reading", "seconds": e.seconds, "bytes": e.size, "ahead": e.ahead}, 202)
     )
     app.register_error_handler(
-        Changed, lambda e: problem(409, "changed", "The log has changed since the page was opened")
+        Changed, lambda e: problem(409, "changed", "The result that the page was opened with is not there any more")
     )
     app.register_error_handler(LogError, lambda e: problem(422, "log", str(e)))
     app.register_error_handler(ValueError, lambda e: problem(400, "bad_request", str(e)))

@@ -11,12 +11,12 @@ export const TERMS = [
   ["closed after failed transfers", /\bclosed after (?:repeated )?failed transfers\b/i, "The manager closed the connection after 5 failed transfers in a row from the worker, or 10 to it.  These are the limits of 7.15 and 7.16."],
   ["told to disconnect", /\btold to disconnect\b/i, "The manager told the worker to disconnect.  It does so when it shuts down."],
   ["asked to leave when idle", /\basked to leave when idle\b/i, "The worker asked to leave after a time without tasks, and the manager agreed."],
-  ["given back by the worker", /\b(?:given back by the worker|gave back)\b/i, "The worker gave the task back without a result.  TaskVine calls this forsaken."],
-  ["worker gone", /\bworker gone\b/i, "The connection to the worker had ended before the task did."],
-  ["status not 0", /\bstatus not 0\b/i, "The command ended with an exit code other than 0 or by a signal.  The log has one number for both.  A forked function call has 256 times its exit code there."],
-  ["copy that no task asked for", /\bcop(?:y|ies) that no task asked for\b/i, "A copy that the manager wants by itself.  That no task needed it is worked out from the inputs of the next tasks at that worker."],
+  ["forsaken by the worker", /\b(?:forsaken by the worker|gave back|forsaken)\b/i, "The worker gave the task back without a result."],
+  ["worker disconnected", /\bworker disconnected\b/i, "The connection to the worker had ended before the task did."],
+  ["nonzero exit code", /\bnonzero exit code\b/i, "The command ended with an exit code other than 0 or by a signal.  The log has one number for both.  A forked function call has 256 times its exit code there."],
+  ["replication copy", /\breplication(?: cop(?:y|ies))?\b/i, "A copy that the manager wants by itself.  That no task needed it is worked out from the inputs of the next tasks at that worker."],
   ["attempt", /\battempts?\b/i, "One time that a task was sent to a worker.  After an attempt without a result the task goes back into the queue, and the next time that it is sent is its next attempt."],
-  ["no result taken", /\bno result taken\b/i, "The manager moved the task to its end after it had sent kill, or without the line that follows on a result."],
+  ["result not retrieved", /\bresult not retrieved\b/i, "The manager moved the task to its end after it had sent kill, or without the line that follows on a result."],
   ["core time", /\bcore time\b|\bcore h\b/i, "Cores multiplied by time.  One core for two hours and two cores for one hour are both 2 core h."],
 ];
 

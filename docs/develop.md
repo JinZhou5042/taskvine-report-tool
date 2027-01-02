@@ -26,6 +26,11 @@ reason when it cannot use the file. Only `read_performance` in `store.py` catche
 no figure of it and nothing is said. The file is small, so it is read each time and its table is not kept with the results.
 `Parsed.version` changes when it grows, and the pages open the run again.
 
+A parsed log is a snapshot. Only the bytes that were there at the start of the parse are read, and `meta.json` has the size
+of each file and a hash of its two edges up to there. So a log that has grown still fits its result, and only its first
+part is used. The pages take a new snapshot when they are opened again, and a page that is open stays on its own. A result
+that a newer one has replaced stays for an hour, and the next parse after that removes it.
+
 ## The layers
 
 Each part imports only from itself and from the parts below it. `tests/test_layers.py` fails when one does not. A new
@@ -40,6 +45,7 @@ the tables.
 | `first_answers.py` | makes the answers for the first screens while a large log is parsed |
 | `insights` | finds what stands out |
 | `metrics` | the numbers of every chart |
+| `lists.py` | the rows of a list with a filter, a search and an order, for the pages, the findings and the csv files |
 | `facts` | the tables, `docs/contract.md` lists them |
 | `grammar` | knows each message of the log |
 | `stages.py` | runs functions as soon as everything is there that they need |
@@ -182,7 +188,7 @@ python scripts/write_contract.py
 python -m pytest -q tests/test_temperatures.py tests/test_grammar.py tests/test_contract.py tests/test_facts.py
 ```
 
-All of these pass now. A list in Lists shows only the columns that it names, and `docs/pages.md` says how to add
+All of these pass now. A list in Log Records shows only the columns that it names, and `docs/pages.md` says how to add
 one there.
 
 ### Step 3, a new metric

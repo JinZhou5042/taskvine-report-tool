@@ -22,7 +22,7 @@ from .load import core_rows, ledger, workflow_rows
 
 QUANTITIES = {
     "execution": ("s", "time an attempt that succeeded ran at the worker, by its end"),
-    "time until lost": ("s", "time from the dispatch of an attempt without success to its failure, by its end"),
+    "time until lost": ("s", "time from the dispatch of a failed attempt to its failure, by its end"),
     "waiting": ("s", "length of a wait in the queue, by its end"),
     "retrieval": ("s", "time a finished attempt waited until the manager had its result, by its end"),
     "response": ("s", "time from the submission of a task to its result, by its end"),
@@ -228,7 +228,7 @@ def in_order(rows, most):
     )
 
 
-# An attempt without success has no time of running, so it stands beside the others with the time until it was lost
+# A failed attempt has no time of running, so it stands beside the others with the time until it was lost
 BESIDE = {"execution": ("execution", "time until lost")}
 
 
@@ -317,7 +317,7 @@ def phase_times(facts, a, b, where):
 
 
 @metric(
-    "Which kind of task takes the time, or has attempts without success?",
+    "Which kind of task takes the time, or has failed attempts?",
     (
         "Workflow tasks that ended in the time range, and attempts that ended in it.  Core time is the part inside "
         "of it.  Recovery tasks have their own columns."
@@ -335,8 +335,8 @@ def phase_times(facts, a, b, where):
             "p50_s": ("s", "median time at the worker, attempts that succeeded"),
             "p99_s": ("s", "99th percentile of the same"),
             "useful_core_s": ("core s", "attempts that succeeded"),
-            "lost_core_s": ("core s", "attempts without success"),
-            "cancelled_core_s": ("core s", "attempts with no result taken"),
+            "lost_core_s": ("core s", "failed attempts"),
+            "cancelled_core_s": ("core s", "attempts whose result was not retrieved"),
             "recovery_core_s": ("core s", "all attempts of recovery tasks, which are in no other column"),
             "recovery": ("tasks", "recovery tasks of this category that ended in the time range"),
         }

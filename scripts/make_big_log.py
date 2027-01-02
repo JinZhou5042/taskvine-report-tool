@@ -15,7 +15,7 @@ TOKEN = re.compile(
     rb"|(?:temp-rnd-|rnd-)(?P<name>[a-z]{15})\b"
     rb"|(?:\b[Tt]ask |: kill |: send_stdout |: stdout |library-update |^tag |^complete [\d -]+ )(?P<task>\d+)"
     rb"|complete (?:\d+ ){4}(?P<began>\d+) (?P<ended>\d+) \d+ (?P<done>\d+)$"
-    rb"|(?P<uuid>\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b)"
+    rb"|(?P<uuid>\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b)"
 )
 
 

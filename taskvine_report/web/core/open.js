@@ -60,7 +60,7 @@ const at = window => window === undefined ? {} : {from: window?.[0] ?? null, to:
 // window is a pair of seconds, null for the whole run, or left out to keep the one that is chosen.  keep leaves the filter of the page.
 // ended is true for a number of things that ended in the window, and else it is of all that touch it
 export function rows(list, where, text, window, keep = false, ended = false) {
-  return to({page: "explorer", ...(keep ? {} : {where: {}}), find: {list, pick: where, ...(ended ? {ended} : {})}, ...at(window)}, {title: "Show these rows in Lists"}, text, over(window));
+  return to({page: "explorer", ...(keep ? {} : {where: {}}), find: {list, pick: where, ...(ended ? {ended} : {})}, ...at(window)}, {title: "Show these rows in Log Records"}, text, over(window));
 }
 
 // An attempt in the timeline, with everything about it beside the page

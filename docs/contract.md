@@ -25,12 +25,12 @@ parsed.lines(120, 125)              # lines of the log as they stand there, a li
 | `Parsed.meta` | `parser`, `content` (hash of the log), `files` (name, bytes, and time of change in ns of each file), `parsed_at` (seconds since 1970), `seconds` (time of the parse), and `runs`, which has for each run `start_epoch`, `utc_offset_s`, `duration_s`, `complete`, `version`, `tasks`, `succeeded`, `attempts`, `failed_attempts`, `workers`, `checks_ok`, `headline`. The numbers of tasks and attempts are without recovery. |
 | `Parsed.files` | The files of the log, empty when the log is gone. The tables can still be read then. |
 | `Parsed.folder` | The folder of the result. Its name changes when the log or the parser changes. |
-| `Parsed.version` | Changes when the folder or the performance log changes, which is read each time and not kept in the results. |
-| `Parsed.lines(first, last)` | Raises `LogError` when the log is gone or has changed since it was parsed. |
+| `Parsed.version` | Changes with the folder, the performance log, which is read each time and not kept in the results, and the code of this program. |
+| `Parsed.lines(first, last)` | The lines that the log had when it was parsed, also when it has grown since. Raises `LogError` when the log is gone or is another one. |
 
 The results are in `RUN/.vine-report/KEY/`, beside `vine-logs` and never in it. `meta.json` and `lines.json` stand in
 `KEY`, and `KEY/0/` has one Parquet file for each table of the first run. A result gets its name when it is complete.
-Only the newest one is kept, so a reader that finds its folder gone calls `open_log` again. `failed.json` beside the
+One that a newer one has replaced stays for an hour, so that a reader can finish. `failed.json` beside the
 folders has the `error` of the last parse that did not work.
 
 ## Time, units, and missing values
@@ -65,8 +65,8 @@ folders has the `error` of the last parse that did not work.
 | [`rounds`](#rounds) | Reports about the main loop of the manager or a worker, vine-graph only. |
 | [`notices`](#notices) | Warnings, settings, notes of the program, and lines that no rule knows. |
 | [`checks`](#checks) | Checks that run on every parse. |
-| [`critical_path`](#critical_path) | The chain of steps before the end of the run, from the last task back to the start. The rows follow each other without a gap from 0 to the end of the run. |
-| [`insights`](#insights) | What stands out in the run, failed tasks first and then the largest share. A share is of the core time. A row that is about no core time has the share of its own kind, and stands behind the others when that is less than half. A row states facts of the log. |
+| [`critical_path`](#critical_path) | The critical path of the run, from the last task back to the start. The rows follow each other without a gap from 0 to the end of the run. |
+| [`insights`](#insights) | Key Findings in the run, failed tasks first and then the largest share. A share is of the core time. A row that is about no core time has the share of its own kind, and stands behind the others when that is less than half. A row states facts of the log. |
 | [`outlook`](#outlook) | One row with the run in short. |
 | [`performance`](#performance) | One row for each row of the performance log that TaskVine writes beside the debug log, empty when there is none of this manager. The lengths are all that there was since the start, and each is raised only when what it counts has ended. |
 
@@ -173,9 +173,9 @@ One row for each task. Libraries are in their own table.
 | `reason` | text |  | how it failed, see reasons |
 | `exit_code` | int |  | exit code or signal number of the last attempt that ended by itself |
 | `attempts` | int |  | times it was sent |
-| `failed_attempts` | int |  | attempts without success |
+| `failed_attempts` | int |  | failed attempts |
 | `waited_s` | s | s | time in the queue, all attempts together |
-| `lost_s` | s | s | time spent in attempts without success, from the dispatch until the manager had given each of them up |
+| `lost_s` | s | s | time spent in failed attempts, from the dispatch until the manager had given each of them up |
 | `end_time` | time | s since the start | deadline that the program gave |
 | `wall_time_limit_s` | float |  | longest run time that the program allowed |
 | `max_tries` | int |  | tries allowed, vine-graph only and only after a lost worker |
@@ -345,7 +345,7 @@ Every core of every session at every moment, each in one state. Core seconds are
 | `start` | time | s since the start | start of the row |
 | `end` | time | s since the start | end of the row |
 | `cores` | float |  | cores in this state |
-| `state` | text |  | sent and not started, running, retrieving for finished and waiting for the manager, idle. A lost attempt counts as running |
+| `state` | text |  | sent and not started, running, retrieving for waiting retrieval, idle. A lost attempt counts as running |
 | `attempt` | int |  | attempts.attempt, null when idle |
 | `kind` | text |  | workflow or recovery, null when idle |
 | `result` | text |  | result of the attempt, null when idle |
@@ -428,7 +428,7 @@ Checks that run on every parse.
 
 ### critical_path
 
-The chain of steps before the end of the run, from the last task back to the start. The rows follow each other without a gap from 0 to the end of the run.
+The critical path of the run, from the last task back to the start. The rows follow each other without a gap from 0 to the end of the run.
 
 | Column | Type | Unit | Meaning |
 |---|---|---|---|
@@ -436,14 +436,14 @@ The chain of steps before the end of the run, from the last task back to the sta
 | `attempt` | int |  | attempts.attempt, null when no attempt is part of the step |
 | `task` | int |  | tasks.task |
 | `session` | int |  | sessions.session |
-| `what` | text |  | not submitted yet, waiting, sent, running, retrieving, lost for an attempt without success, cancelled for one with no result taken, after the last task, no task ended |
+| `what` | text |  | not submitted yet, waiting, sent, running, retrieving, lost for an attempt without success, cancelled for a result not retrieved, after the last task, no task ended |
 | `state` | text |  | for a wait, waits.state |
 | `start` | time | s since the start | start of the step |
 | `end` | time | s since the start | end of the step |
 
 ### insights
 
-What stands out in the run, failed tasks first and then the largest share. A share is of the core time. A row that is about no core time has the share of its own kind, and stands behind the others when that is less than half. A row states facts of the log.
+Key Findings in the run, failed tasks first and then the largest share. A share is of the core time. A row that is about no core time has the share of its own kind, and stands behind the others when that is less than half. A row states facts of the log.
 
 | Column | Type | Unit | Meaning |
 |---|---|---|---|
@@ -509,10 +509,10 @@ Reasons of failed attempts and tasks, in `reason`.
 
 | Reason | Meaning |
 |---|---|
-| `worker lost` | its worker was gone before the task ended |
+| `worker lost` | its worker had disconnected before the task ended |
 | `forsaken` | the worker gave the task back without a result |
 | `send failed` | the manager could not send the task to the worker |
-| `output not fetched` | it finished, but its worker was gone before the manager had the result |
+| `output not fetched` | it finished, but its worker had disconnected before the manager had the result |
 | `exit code` | the command ended with a status other than 0, which is an exit code or a signal number |
 | `signal` | the command was killed by a signal |
 | `input missing` | an input could not be read, fetched, made or sent |
@@ -727,7 +727,7 @@ Table `whole`
 
 ### categories
 
-**Which kind of task takes the time, or has attempts without success?** Workflow tasks that ended in the time range, and attempts that ended in it. Core time is the part inside of it. Recovery tasks have their own columns.
+**Which kind of task takes the time, or has failed attempts?** Workflow tasks that ended in the time range, and attempts that ended in it. Core time is the part inside of it. Recovery tasks have their own columns.
 
 Reads `tasks`, `attempts`, `core_ledger`, `cluster`. Filters `host`, `worker`.
 
@@ -745,8 +745,8 @@ Table `main`
 | `p50_s` | s | median time at the worker, attempts that succeeded |
 | `p99_s` | s | 99th percentile of the same |
 | `useful_core_s` | core s | attempts that succeeded |
-| `lost_core_s` | core s | attempts without success |
-| `cancelled_core_s` | core s | attempts with no result taken |
+| `lost_core_s` | core s | failed attempts |
+| `cancelled_core_s` | core s | attempts whose result was not retrieved |
 | `recovery_core_s` | core s | all attempts of recovery tasks, which are in no other column |
 | `recovery` | tasks | recovery tasks of this category that ended in the time range |
 
@@ -767,7 +767,7 @@ Table `main`
 
 ### conclusions
 
-**What stands out in this run, and how much core time does it touch?** One row for each rule that found something, failed tasks and a run that ends without success first, and then the largest share, where one about no core time has the share of its own kind and stands behind the others when that is less than half. The same core time can count in several of them, and the shares do not add up. The rows are facts of the log, and where the log does not say why, neither does this list. This is about the whole run, and the time range has no effect.
+**Key Findings in this run, and how much core time does it touch?** One row for each rule that found something, failed tasks and a run that failed first, and then the largest share, where one about no core time has the share of its own kind and stands behind the others when that is less than half. The same core time can count in several of them, and the shares do not add up. The rows are facts of the log, and where the log does not say why, neither does this list. This is about the whole run, and the time range has no effect.
 
 Reads `insights`, `outlook`, `core_ledger`, `sessions`, `workers`, `tasks`, `attempts`, `transfers`, `libraries`, `notices`. No filters.
 
@@ -906,33 +906,6 @@ Table `main`
 | `share` | fraction | part of all connected core time |
 | `recovery_core_s` | core s | of this, recovery tasks |
 | `queued_core_s` | core s | idle only, the part for which a task was in the queue. A task counts with the cores that it got when it was sent, and one that was never sent with one core, as the log does not state its request |
-| `library_core_s` | core s | idle only, cores of a started library that ran no call |
-
-### core_use
-
-**How were the cores used over time?** Cores in each use, as the mean over each step with the lowest and highest value.
-
-Reads `core_ledger`. Filters `kind`, `category`, `host`, `worker`, `result`, `reason`.
-
-Table `main`
-
-| Column | Unit | Meaning |
-|---|---|---|
-| `start` | s | start of the step |
-| `end` | s | end of the step |
-| `series` |  | useful, lost, cancelled, unfinished, waiting, idle as in core_time, in use for the first five together, connected for all of them, and with a filter other for attempts that the filter leaves out |
-| `mean` | cores | mean over time |
-| `low` | cores | lowest value |
-| `high` | cores | highest value |
-
-Table `whole`
-
-| Column | Unit | Meaning |
-|---|---|---|
-| `series` |  | useful, lost, cancelled, unfinished, waiting, idle as in core_time, in use for the first five together, connected for all of them, and with a filter other for attempts that the filter leaves out |
-| `mean` | cores | mean over time in the time range |
-| `low` | cores | lowest value in the time range |
-| `high` | cores | highest value in the time range |
 
 ### dependencies
 
@@ -1018,7 +991,7 @@ Reads `attempts`, `tasks`, `waits`, `files`, `transfers`. Filters `kind`, `categ
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `what` | `'execution'` | execution in s is the time an attempt that succeeded ran at the worker, by its end, time until lost in s is the time from the dispatch of an attempt without success to its failure, by its end, waiting in s is the length of a wait in the queue, by its end, retrieval in s is the time a finished attempt waited until the manager had its result, by its end, response in s is the time from the submission of a task to its result, by its end, input size in bytes is the size of files that came from the program or a url, by their first copy, output size in bytes is the size of files that tasks made, by their first copy, retention in s is the time a temporary file had at least one copy, by its first copy, other retention in s is the time a file that is not temporary had at least one copy, by its first copy, most copies in copies is the largest number of copies of a file at the same time, by its first copy, transfer speed in bytes/s is the speed of transfers between workers that took at least 1 ms, by their end |
+| `what` | `'execution'` | execution in s is the time an attempt that succeeded ran at the worker, by its end, time until lost in s is the time from the dispatch of a failed attempt to its failure, by its end, waiting in s is the length of a wait in the queue, by its end, retrieval in s is the time a finished attempt waited until the manager had its result, by its end, response in s is the time from the submission of a task to its result, by its end, input size in bytes is the size of files that came from the program or a url, by their first copy, output size in bytes is the size of files that tasks made, by their first copy, retention in s is the time a temporary file had at least one copy, by its first copy, other retention in s is the time a file that is not temporary had at least one copy, by its first copy, most copies in copies is the largest number of copies of a file at the same time, by its first copy, transfer speed in bytes/s is the speed of transfers between workers that took at least 1 ms, by their end |
 | `scale` | `'log'` | log for bars of equal ratio, linear for bars of equal width |
 | `group` | `None` | only this group |
 
@@ -1137,12 +1110,11 @@ Table `whole`
 | `back` | files | of these, that had a copy again in the time range |
 | `back_later` | files | of these, that had a copy again only after the time range |
 | `back_p50_s` | s | median time until they had a copy again |
-| `back_max_s` | s | longest |
 | `at_end` | files | lost after the last attempt |
 
 ### host_matrix
 
-**Which machine sends to which, and how well?** Transfers between workers by their end, for each pair of machines.
+**Which machine sends to which, and how well?** Transfers between Workers by their end, for each pair of machines.
 
 Reads `transfers`, `sessions`. No filters.
 
@@ -1170,7 +1142,7 @@ Table `machines`
 
 ### host_transfers
 
-**How much did each machine send and receive, with which speed, and how many of its transfers failed?** Transfers between workers by their end, for each machine, and files from the manager.
+**How much did each machine send and receive, with which speed, and how many of its transfers failed?** Transfers between Workers by their end, for each machine, and files from the manager.
 
 Reads `transfers`, `sessions`, `source_skips`. Filters `host`, `worker`.
 
@@ -1219,7 +1191,7 @@ Table `main`
 | `failed` | attempts | failed |
 | `failed_recovery` | attempts | of these, of recovery tasks |
 | `core_s` | core s | connected |
-| `lost_core_s` | core s | in attempts without success |
+| `lost_core_s` | core s | in failed attempts |
 | `used_core_s` | core s | in all other attempts that pass the filter |
 | `other_core_s` | core s | in attempts that the filter leaves out |
 | `idle_core_s` | core s | idle |
@@ -1262,7 +1234,6 @@ Table `time`
 | `state` |  | as series in main |
 | `core_s` | core s | idle core time |
 | `share` | fraction | part of the idle core time |
-| `of_all` | fraction | part of all connected core time |
 
 ### joins_leaves
 
@@ -1305,7 +1276,7 @@ Table `together`
 
 ### last_steps
 
-**Which steps lead to the last task of the run?** The chain of steps before the end, from the last task back to the start. Each step began when the one before it was over.
+**Which steps lead to the last task of the run?** The critical path, from the last task back to the start. Each step began when the one before it was over.
 
 Reads `critical_path`, `outlook`, `tasks`, `attempts`, `sessions`, `waits`, `task_files`, `files`, `replicas`. No filters.
 
@@ -1437,13 +1408,13 @@ Table `whole`
 
 ### machine_map
 
-**Which machines were busy, idle, or gone, and where did attempts end without success?** Core time of each machine in each step. A row has no cell for a step in which it had no worker. The order of the rows is that of the whole run, so it does not change with the time range.
+**Which machines were busy, idle, or gone, and where did attempts fail?** Core time of each machine in each step. A row has no cell for a step in which it had no worker. The order of the rows is that of the whole run, so it does not change with the time range.
 
 Reads `core_ledger`, `sessions`, `attempts`. Filters `host`, `worker`.
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `order` | `'first'` | first by the first worker of the run, name by name, lost by the core time in attempts without success, the most first |
+| `order` | `'first'` | first by the first worker of the run, name by name, lost by the core time in failed attempts, the most first |
 | `most` | `300` | rows. With more machines than that, neighbours share a row |
 
 Table `main`
@@ -1454,7 +1425,7 @@ Table `main`
 | `bucket` |  | times.bucket |
 | `cores` | cores | connected, mean over the step |
 | `busy` | fraction | part of the connected core time held by attempts |
-| `lost` | fraction | part held by attempts without success |
+| `lost` | fraction | part held by failed attempts |
 | `sessions` | sessions | open in the step |
 | `failed` | attempts | failed in the step |
 
@@ -1475,7 +1446,7 @@ Table `rows`
 | `first` |  | its machine, or the first of them |
 | `last` |  | the last of them |
 | `sessions` | sessions | connections in the whole run |
-| `lost_core_s` | core s | in attempts without success, whole run |
+| `lost_core_s` | core s | in failed attempts, whole run |
 
 ### manager
 
@@ -1511,7 +1482,6 @@ Table `rounds`
 | `time` | s | end of the reported period |
 | `longest_s` | s | longest round of the main loop |
 | `step` |  | its longest step |
-| `step_s` | s | time of that step |
 
 ### manager_capacity
 
@@ -1589,7 +1559,7 @@ Table `now`
 
 | Column | Unit | Meaning |
 |---|---|---|
-| `what` |  | workers, machines, connected cores, workers with all cores in use, some cores in use, no core in use, attempts sent, running, retrieving, tasks waiting, transfers |
+| `what` |  | workers, machines, connected cores, workers with all cores in use, some cores in use, no core in use, attempts in each state of the table running, tasks waiting, transfers |
 | `value` |  | how many at the moment, null when the log does not say it |
 
 Table `cores`
@@ -1622,9 +1592,9 @@ Table `around`
 
 | Column | Unit | Meaning |
 |---|---|---|
-| `what` |  | attempt failed, task failed in the queue, worker left, transfer failed, library failed, recovery task submitted, message, worker joined, attempt sent, attempt succeeded, attempt cancelled, task ended in the queue for one with no result taken, task submitted, and only as numbers attempt finished, transfer asked for, transfer worked, transfer without an answer, library sent, library started, library ended, file deleted |
+| `what` |  | attempt failed, task failed in the queue, worker left, transfer failed, library failed, recovery task submitted, message, worker joined, attempt sent, attempt succeeded, attempt cancelled, task ended in the queue for a result not retrieved, task submitted, and only as numbers attempt finished, transfer asked for, transfer worked, transfer without an answer, library sent, library started, library ended, file deleted |
 | `text` |  | the reason, for a transfer its route, null when there is none to tell |
-| `hurts` |  | an end without success, a failed transfer or a connection that ended |
+| `hurts` |  | a failed attempt, a failed transfer or a connection that ended |
 | `count` |  | in the seconds around the moment |
 
 Table `events`
@@ -1667,7 +1637,7 @@ Table `running`
 | `try` |  | number of the try |
 | `category` |  | category |
 | `kind` |  | workflow or recovery |
-| `state` |  | sent, running, retrieving |
+| `state` |  | as in attempt_stages |
 | `since` | s | when it was sent |
 | `cores` | cores | held |
 | `result` |  | how it will end |
@@ -1707,7 +1677,7 @@ Table `main`
 
 | Column | Unit | Meaning |
 |---|---|---|
-| `name` |  | length for from the start of the manager to its last line, tasks for tasks of the workflow, without recovery, attempts for times a task of the workflow was sent, workers for worker processes, each counted once, connections for connections of workers, machines for machines with a worker, addresses for different addresses of these machines, fewer than the machines when several names belong to one of them, mean cores for connected cores, as the mean over the run, core time for core seconds of all connected cores, data to workers for bytes that were moved to workers by transfers that worked, tasks for each second for tasks that succeeded, divided by the length of the run, data for each task for bytes moved to workers by transfers that worked, divided by all tasks, time without workers for time with no worker connected, of the whole run, useful for core time in attempts that succeeded, recovery included, of all core time, lost for core time in attempts without success, of all core time, cancelled for core time in attempts with no result taken, of all core time, waiting for core time of finished attempts that waited for the manager, of all core time, idle for core time without an attempt, of all core time, unfinished for core time in attempts without an end, of all core time, idle cores asked for for idle core time that the tasks waiting at the same moment asked for, of all idle core time, recovery for core time of recovery tasks, of all core time, succeeded for tasks that succeeded, of all tasks, failed tasks for tasks that failed, of all tasks, tasks with no result taken for tasks whose result the manager never took, of all tasks, tasks without an end for tasks that have no end in the log, of all tasks, failed attempts for attempts without success, of all attempts, attempts for each task for attempts divided by the tasks that were sent, worker lost for attempts whose worker was gone before they ended, of all attempts, forsaken for attempts that the worker gave back without a result, of all attempts, other failures for attempts without success for any other reason, of all attempts, lost connections for connections that were lost, of all that ended, closed connections for connections that the manager closed by a rule, of all that ended, stopped workers for connections whose worker stopped at a limit or a signal, of all that ended, unused connections for connections that never got a task or a library, of all connections, connections for each worker for connections divided by workers, running time for median time that an attempt of the workflow ran, longest running times for time within which 99% of the attempts of the workflow ran, time in the queue for median wait of workflow tasks in the queue, time to begin for median time from the dispatch of an attempt of the workflow to its begin at the worker, time to fetch for median time from the end of an attempt of the workflow to its result at the manager, failed peer transfers for transfers between workers that failed or whose worker left, of all that ended, data from other workers for bytes that came from other workers, of all bytes moved to workers, inputs already there for inputs of attempts that needed no new transfer, of all inputs, last tenth for time from when 90% of the tasks had ended until all had, of the time until all had, for 20 tasks or more, end in lost attempts for time of the attempts without success in the chain of steps before the end, of the whole run |
+| `name` |  | length for from the start of the manager to its last line, tasks for tasks of the workflow, without recovery, attempts for times a task of the workflow was sent, workers for worker processes, each counted once, connections for connections of workers, machines for machines with a worker, addresses for different addresses of these machines, fewer than the machines when several names belong to one of them, mean cores for connected cores, as the mean over the run, core time for core seconds of all connected cores, data to workers for bytes that were moved to workers by transfers that worked, tasks for each second for tasks that succeeded, divided by the length of the run, data for each task for bytes moved to workers by transfers that worked, divided by all tasks, time without workers for time with no worker connected, of the whole run, useful for core time in attempts that succeeded, recovery included, of all core time, lost for core time in failed attempts, of all core time, cancelled for core time in attempts whose result was not retrieved, of all core time, waiting for core time of finished attempts that waited for the manager, of all core time, idle for core time without an attempt, of all core time, unfinished for core time in attempts without an end, of all core time, idle cores asked for for idle core time that the tasks waiting at the same moment asked for, of all idle core time, recovery for core time of recovery tasks, of all core time, succeeded for tasks that succeeded, of all tasks, failed tasks for tasks that failed, of all tasks, tasks whose result was not retrieved for tasks whose result the manager never took, of all tasks, tasks without an end for tasks that have no end in the log, of all tasks, failed attempts for failed attempts, of all attempts, attempts for each task for attempts divided by the tasks that were sent, worker lost for attempts whose worker had disconnected before they ended, of all attempts, forsaken for attempts that the worker gave back without a result, of all attempts, other failures for failed attempts for any other reason, of all attempts, lost connections for connections that were lost, of all that ended, closed connections for connections that the manager closed by a rule, of all that ended, stopped workers for connections whose worker stopped at a limit or a signal, of all that ended, unused connections for connections that never got a task or a library, of all connections, connections for each worker for connections divided by workers, running time for median time that an attempt of the workflow ran, longest running times for time within which 99% of the attempts of the workflow ran, time in the queue for median wait of workflow tasks in the queue, time to begin for median time from the dispatch of an attempt of the workflow to its begin at the worker, time to fetch for median time from the end of an attempt of the workflow to its result at the manager, failed peer transfers for transfers between workers that failed or whose worker left, of all that ended, data from other workers for bytes that came from other workers, of all bytes moved to workers, inputs already there for inputs of attempts that needed no new transfer, of all inputs, last tenth for time from when 90% of the tasks had ended until all had, of the time until all had, for 20 tasks or more, end in lost attempts for time of the failed attempts in the critical path, of the whole run |
 | `group` |  | size, cores, tasks, workers, times, data, end |
 | `unit` |  | count, s, cores, core s, bytes, number, share |
 | `value` |  | the number, null when the log does not say it or when there is nothing to divide by |
@@ -1741,7 +1711,7 @@ Table `main`
 
 ### peer_transfers
 
-**Do transfers between workers work?** Transfers between workers by their end.
+**Do transfers between workers work?** Transfers between Workers by their end.
 
 Reads `transfers`, `sessions`. Filters `host`, `worker`.
 
@@ -1821,7 +1791,7 @@ Table `main`
 | `time` | s | moment |
 | `success` | tasks | had succeeded then |
 | `failed` | tasks | had failed then |
-| `cancelled` | tasks | had ended with no result taken then |
+| `cancelled` | tasks | had ended with the result not retrieved then |
 
 Table `marks`
 
@@ -1976,10 +1946,7 @@ Table `main`
 | `bytes` | bytes | of those that worked |
 | `seconds` | s | time of those from the start of the fetch to its end, all added |
 | `p50_speed` | bytes/s | median speed of those that took at least 1 ms |
-| `p10_speed` | bytes/s | a tenth of these had less |
-| `waited_p50_s` | s | median time from the request to the start of the fetch, null for a transfer of the manager, which begins at once |
 | `waited_max_s` | s | longest of these times |
-| `took_p50_s` | s | median time from the start of the fetch to its end, with the time to connect |
 | `took_max_s` | s | longest |
 
 ### task_graph
@@ -2000,7 +1967,7 @@ Table `nodes`
 | `task` | id | tasks.task |
 | `category` |  | category, null for a task that was never sent |
 | `result` |  | success, failed, cancelled, or null for a task without an end |
-| `failed_attempts` | attempts | without success |
+| `failed_attempts` | attempts | failed |
 | `recoveries` | tasks | recovery tasks that made its files again |
 | `ran_s` | s | how long its attempt with success ran, null when there is none |
 | `steps` |  | from the task in the middle |
@@ -2084,7 +2051,7 @@ Table `groups`
 | `tasks` | tasks | in it |
 | `files` | files | that one of its tasks made and another one reads |
 | `succeeded` | tasks | with success |
-| `failed_attempts` | attempts | without success |
+| `failed_attempts` | attempts | failed |
 | `created` | s | first submission |
 | `done` | s | last end of a task, null when none ended |
 | `task` | id | its task that was submitted first |
@@ -2278,7 +2245,7 @@ Table `whole`
 ## Conclusions
 
 `insights` has one row for each rule that found something, `outlook` has the headline, and
-`critical_path` has the chain of steps before the end. A rule stays silent when its evidence is thin, so an empty table
+`critical_path` has the critical path. A rule stays silent when its evidence is thin, so an empty table
 means that nothing stands out. The costs of two rules can overlap and must not be added. A rule names the page to open, the table with the
 rows it is about, and a filter for them. The filter names columns of that table, which are not always filters of a metric.
 
@@ -2288,7 +2255,7 @@ rows it is about, and a filter for them. The filter names columns of that table,
 | `checkpoints_fail` | Requests for a checkpoint that failed. |
 | `workers_gone_at_once` | Moments when at least half of the workers were gone at once while tasks were left. |
 | `workers_lost` | Worker connections that were lost. |
-| `workers_reconnect` | Workers that connected again and again. |
+| `workers_reconnect` | Worker Reconnections and again. |
 | `cores_idle` | Connected cores that were idle. |
 | `long_tail` | The time that the last 10% of the tasks took. |
 | `files_lost` | Recovery tasks, which make files that no worker has any more. |
@@ -2296,7 +2263,7 @@ rows it is about, and a filter for them. The filter names columns of that table,
 | `slow_machines` | Machines where tasks took at least twice the mean of their category. |
 | `slow_sources` | Machines that sent files with less than a tenth of the median speed. |
 | `workers_unused` | Connections that never got a task. |
-| `gpus_unused` | GPUs that no task asked for. |
+| `gpus_unused` | GPUs that no task requested. |
 | `results_wait` | Finished attempts whose result the manager had not taken yet. |
 | `tasks_too_big` | What the manager wrote about tasks that fit no connected worker. |
 | `tasks_fail` | Tasks that failed. |

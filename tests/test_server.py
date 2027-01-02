@@ -18,13 +18,14 @@ import polars as pl
 import pytest
 
 from taskvine_report import first_answers, store
+from taskvine_report import lists as tables
 from taskvine_report.facts import read_facts
 from taskvine_report.metrics import METRICS, as_json, compute
 from taskvine_report.metrics.timeline import timeline
-from taskvine_report.server import create_app, tables
+from taskvine_report.server import create_app
 from taskvine_report.server.app import WEB
-from taskvine_report.server.runs import size_of
-from taskvine_report.store import open_log
+from taskvine_report.server.runs import Reading, Runs, size_of
+from taskvine_report.store import LogError, open_log
 from tests.logs import INVENTED, PUBLIC, SMALL, copied, there
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -124,30 +125,85 @@ def test_a_log_that_cannot_be_read(client):
     assert runs(client)["empty"]["state"] == "failed"
 
 
-def test_a_log_that_grows(tmp_path):
+def test_a_log_that_grows(tmp_path, monkeypatch):
     """Answers belong to one version of the log.
 
-    A page with an old version is told so, and an old answer is never given as new.
+    A page goes on with the version that it was opened with, and its lines are still there.
     """
     log = tmp_path / "vine-logs"
     log.mkdir()
     lines = (LOGS / RUN / "vine-logs" / "debug").read_bytes().splitlines(keepends=True)
     (log / "debug").write_bytes(b"".join(lines[: len(lines) // 2]))
+    monkeypatch.setattr("taskvine_report.server.runs.FRESH", 0)
     client = create_app([tmp_path]).test_client()
     (entry,) = client.get("/api/v2/runs").json["runs"]
     address = f"/api/v2/runs/{entry['id']}"
     old = opened(client, entry["id"]).json
-    assert "immutable" in client.get(f"{address}/metrics/core_time?v={old['version']}").headers["Cache-Control"]
+    answer = client.get(f"{address}/metrics/core_time?v={old['version']}")
+    old_time = answer.json
+    assert "immutable" in answer.headers["Cache-Control"]
     (log / "debug").write_bytes(b"".join(lines))
     assert (
         client.get(f"{address}/metrics/core_time?v={old['version']}").status_code == 200
     )  # the page can go on with what it shows
     new = opened(client, entry["id"]).json
     assert new["version"] != old["version"] and new["run"]["lines"] > old["run"]["lines"]
-    answer = client.get(f"{address}/metrics/core_time?v={old['version']}")
+    times = [client.get(f"{address}/metrics/core_time?v={one['version']}").json for one in (old, new)]
+    assert times[0] == old_time != times[1]
+    text = [line.decode().rstrip("\n") for line in lines[2:4]]
+    for one in (old, new):
+        assert client.get(f"{address}/lines?v={one['version']}&first=3&last=4").json["lines"] == text
+    answer = client.get(f"{address}/metrics/core_time?v=another-one-1")
     assert answer.status_code == 409 and answer.headers["Cache-Control"] == "no-store"
+    (log / "debug").write_bytes(b"".join(lines[5:]))  # this is another log
+    assert client.get(f"{address}/lines?v={old['version']}&first=3").status_code == 410
     os.remove(log / "debug")
     assert client.get(address).json["log_there"] is False
+
+
+def test_a_log_that_is_written_to_all_the_time(tmp_path):
+    """Each reading found a log that had grown since, and read it again for ever."""
+    log = tmp_path / "vine-logs" / "debug"
+    log.parent.mkdir()
+    data = (LOGS / RUN / "vine-logs" / "debug").read_bytes()
+    log.write_bytes(data[: len(data) // 2])
+    runs = Runs([tmp_path])
+    (run,) = runs.look()
+    for n in range(200):
+        with open(log, "ab") as out:
+            out.write(data[len(data) // 2 + 100 * n :][:100])
+        try:
+            parsed, _ = runs.current(run)
+            break
+        except Reading:
+            time.sleep(0.05)
+    else:
+        raise AssertionError("it is never ready")
+    assert parsed.meta["files"][0][1] < log.stat().st_size and parsed.lines(1, 1)
+    assert runs.current(run)[0] is parsed  # whoever else waited for it gets the same
+    log.write_bytes(b"no log")
+    runs.read_now.clear()
+    with pytest.raises(LogError):
+        opened_run(runs, run)
+    log.write_bytes(data)  # the good log is not told to be the bad one
+    assert runs.list()[0]["error"] is None
+
+
+def opened_run(runs, run):
+    for _ in range(200):
+        try:
+            return runs.current(run)
+        except Reading:
+            time.sleep(0.05)
+    raise AssertionError("it is never ready")
+
+
+def test_a_known_run_does_not_wait_for_a_search(folder, monkeypatch):
+    runs = Runs([folder])
+    run = next(iter(runs.look()))
+    runs.looked = 0
+    monkeypatch.setattr("taskvine_report.server.runs.find_logs", lambda *_: pytest.fail("it searched"))
+    runs.find(run)
 
 
 def test_no_thread_left(folder, tmp_path, monkeypatch):
@@ -295,7 +351,7 @@ def test_search_sort_and_pages(client, run):
     failed = facts["attempts"].filter(pl.col("result") == "failed")
     assert ask(where=json.dumps({"result": ["failed"]}))["matched"] == len(failed)
     given_back = facts["attempts"].filter(pl.col("reason") == "forsaken")
-    assert ask(search="given back by the worker")["matched"] >= len(given_back)  # the words that the list shows
+    assert ask(search="forsaken by the worker")["matched"] >= len(given_back)  # the words that the list shows
     assert ask(search="no such text")["matched"] == 0 and ask(search=".*")["matched"] == 0
 
 
@@ -705,9 +761,9 @@ def test_a_large_run_has_its_first_answers_in_a_file(tmp_path, monkeypatch):
     )
     assert (
         get("attempts_ended?by=result")["where"] == {}
-        and get("core_use?from=1")["window"][0] == 1
+        and get("disk_use?from=1")["window"][0] == 1
         and get("machine_map?order=name")["params"]["order"] == "name"
-        and asked == ["attempts_ended", "core_use", "machine_map"]
+        and asked == ["attempts_ended", "disk_use", "machine_map"]
     )
 
 

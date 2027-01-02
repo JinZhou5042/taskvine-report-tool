@@ -48,14 +48,14 @@ def test_the_main_numbers_are_those_of_the_terminal(name):
         f"{formatting.count(n['attempts']['value'])}  {formatting.count(n['failed attempts']['part'])} without "
         f"success, {formatting.percent(n['failed attempts']['value'], 1)}"
     )
-    for state, said in (("success", "succeeded"), ("failed", "without success"), ("idle", "idle")):
+    for state, said in (("success", "succeeded"), ("failed", "failed"), ("idle", "idle")):
         part = compute(facts, "core_states").tables["time"].row(by_predicate=pl.col("state") == state, named=True)
         assert line(said).startswith(formatting.percent(part["share"], 1)), state
-    assert line("without success").startswith(formatting.percent(n["lost"]["value"], 1))
+    assert line("failed").startswith(formatting.percent(n["lost"]["value"], 1))
     reasons = line("reasons")
     assert (
-        f"worker gone {formatting.count(n['worker lost']['part'])}" in reasons
-        and f"given back by the worker {formatting.count(n['forsaken']['part'])}" in reasons
+        f"worker disconnected {formatting.count(n['worker lost']['part'])}" in reasons
+        and f"forsaken by the worker {formatting.count(n['forsaken']['part'])}" in reasons
     )
     assert sum(n[x]["part"] for x in ("worker lost", "forsaken", "other failures")) == n["failed attempts"]["part"]
     assert abs(sum(n[x]["value"] for x in ("useful", "lost", "waiting", "idle", "unfinished")) - 1) < 1e-9
@@ -102,7 +102,7 @@ def test_trijet_against_lpc():
     assert found["sentence"] == (
         "trijet took 8 h 56 min. All 5,534 tasks succeeded. lpc took 34 min 1 s. All 377 tasks succeeded. In trijet "
         "0.5% of the connections to workers were closed by the manager, in lpc 100%. In trijet 0.7% of the transfers "
-        "between workers failed, in lpc 95%. In trijet 22% of the attempts ended without success, in lpc 95%."
+        "between workers failed, in lpc 95%. In trijet 22% of the attempts failed, in lpc 95%."
     )
     # Every number is the one of the run alone
     for side, facts in (("a", a), ("b", b)):

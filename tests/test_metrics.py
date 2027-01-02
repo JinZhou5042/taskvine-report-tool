@@ -53,7 +53,7 @@ def test_recovery_tasks_stand_apart(facts):
 
 # What can be added up over windows side by side, as metric -> table, names of the rows, columns
 SUMS = {
-    "core_time": ("main", ["use"], ["core_s", "recovery_core_s", "queued_core_s", "library_core_s"]),
+    "core_time": ("main", ["use"], ["core_s", "recovery_core_s", "queued_core_s"]),
     "attempts_ended": ("main", ["series"], ["count"]),
     "joins_leaves": ("main", ["series"], ["count"]),
     "wait_states": ("main", ["state"], ["seconds", "waits"]),
@@ -242,10 +242,10 @@ def test_the_cores_in_use_have_their_own_lowest_and_highest_number(tmp_path):
     (facts,) = read_facts(log.write(tmp_path, 10))
 
     def levels(series, *window):
-        whole = compute(facts, "core_use", window).tables["whole"]
+        whole = compute(facts, "core_states", window).tables["whole"]
         return whole.filter(pl.col("series") == series).select("low", "high").row(0)
 
-    assert [levels(name, 2, 8) for name in ("useful", "in use", "connected")] == [(0, 1), (1, 2), (4, 4)]
+    assert [levels(name, 2, 8) for name in ("success", "in use", "connected")] == [(0, 1), (1, 2), (4, 4)]
     assert levels("in use", 2, 10) == (0, 2)
 
 
@@ -254,10 +254,17 @@ def test_different_ways_to_the_same_number(facts):
     length = facts["run"]["duration_s"][0]
     time = {row["use"]: row["core_s"] for row in compute(facts, "core_time").tables["main"].iter_rows(named=True)}
     width = pl.col("end") - pl.col("start")
-    use = compute(facts, "core_use").tables["main"].group_by("series").agg((pl.col("mean") * width).sum()).rows()
-    sums = {**time, "connected": sum(time.values()), "in use": sum(time.values()) - time["idle"]}
-    for name, value in use:
-        assert abs(value - sums[name]) <= 1e-6 * max(1, sums["connected"])
+    use = dict(
+        compute(facts, "core_states").tables["main"].group_by("series").agg((pl.col("mean") * width).sum()).rows()
+    )
+    sums = {
+        **{name: time[name] for name in ("idle", "cancelled", "unfinished")},
+        "failed": time["lost"],
+        "connected": sum(time.values()),
+        "in use": sum(time.values()) - time["idle"],
+    }
+    for name, value in sums.items():
+        assert abs(value - use[name]) <= 1e-6 * max(1, sums["connected"])
     machines = compute(facts, "machine_map")
     machines = (
         machines.tables["main"]
@@ -352,9 +359,9 @@ def test_the_whole_window(facts):
     length = facts["run"]["duration_s"][0]
     window = (0.21 * length, 0.83 * length)
     held = dict(compute(facts, "core_time", window).tables["main"].select("use", "core_s").iter_rows())
-    whole = {r["series"]: r for r in compute(facts, "core_use", window).tables["whole"].iter_rows(named=True)}
-    for use, core_s in held.items():
-        assert whole[use]["mean"] * (window[1] - window[0]) == pytest.approx(core_s, abs=1e-3)
+    whole = {r["series"]: r for r in compute(facts, "core_states", window).tables["whole"].iter_rows(named=True)}
+    for use, name in (("idle", "idle"), ("lost", "failed"), ("cancelled", "cancelled"), ("unfinished", "unfinished")):
+        assert whole[name]["mean"] * (window[1] - window[0]) == pytest.approx(held[use], abs=1e-3)
     assert whole["connected"]["mean"] * (window[1] - window[0]) == pytest.approx(sum(held.values()), abs=1e-3)
     by_reason, by_result = (
         compute(facts, "attempts_ended", window, by=by).tables["totals"] for by in ("reason", "result")

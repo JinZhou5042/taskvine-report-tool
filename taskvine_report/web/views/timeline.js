@@ -1,13 +1,14 @@
 // The timeline of all attempts, which is the main chart.  The rows of the workers are painted by marks/timeline_worker.js beside the page.
 
 import {rowsOf} from "../core/api.js";
+import {chart, row, shareOf} from "../core/charts.js";
 import {busy, whileLoading} from "../core/card.js";
 import {choice} from "../core/choice.js";
 import {h, put, s} from "../core/dom.js";
-import {brief, count, duration, id, level, percent, some, stamp} from "../core/format.js";
+import {brief, count, duration, id, level, some, stamp} from "../core/format.js";
 import {opened, show} from "../core/open.js";
 import {point, pointAgain, pointsAt} from "../core/pointer.js";
-import {change, listen, picked as chosenOf, ROWS, state} from "../core/state.js";
+import {change, listen, picked as chosenOf, state} from "../core/state.js";
 import {buttons} from "../core/more.js";
 import {called} from "../core/names.js";
 import {isHidden, legend} from "../core/legend.js";
@@ -19,19 +20,10 @@ import {follow, here, keyed, openMoment, shown} from "../core/window.js";
 import {atOnePlace} from "./attempt.js";
 import {engineOf} from "../marks/engine.js";
 import {groupOf, REASONS} from "../marks/timeline.js";
-import {FAILED, IN_USE, lowHigh} from "./parts.js";
+import {FAILED} from "./parts.js";
 
 export const STATES = ["success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle"];
-export const shareOf = name => ({states}) => { const {data} = states.tables.time, n = data.state.indexOf(name); return percent(n < 0 ? 0 : data.share[n]); };
-
-// The cores in each state, with the numbers of the whole window
-export const CORES = {id: "cores", label: "Cores", nothing: "no worker was connected", lines: [
-  ...STATES.map(series => ({ask: "states", series, mark: "stack", optional: ["recovery", "cancelled", "unfinished", "other"].includes(series), number: shareOf(series)})),
-  lowHigh("states", "in use", IN_USE),
-  {ask: "states", series: "connected", mark: "line", dash: true, number: ({states: {tables: {whole: {data}}}}) => `mean ${level(data.mean[data.series.indexOf("connected")])}`},
-]};
-
-const COLOURS = {state: "By result", reason: "By reason"};
+const {rows: ROWS, "timeline.colours": COLOURS} = chart("timeline").choices;
 export const byReason = () => chosenOf("timeline.colours", COLOURS) === "reason";
 
 // How many attempts there are for each reason with a colour, those of recovery tasks apart
@@ -43,17 +35,12 @@ export function reasonsOf({reasons, reasons_again: again}) {
 }
 
 export const timeline = {
-  id: "timeline",
-  title: "Task Execution Details",
-  choices: {rows: ROWS, "timeline.colours": COLOURS},
-  question: "What did every core do at each moment, and which attempts ended without success?",
-  ask: {states: {metric: "core_states"},
-    reasons: {metric: "attempts_ended", params: {by: "reason"}, where: {kind: ["workflow"]}}, reasons_again: {metric: "attempts_ended", params: {by: "reason"}, where: {kind: ["recovery"]}}},
+  ...chart("timeline"),
   about: ["Ctrl and the wheel, a double click or two fingers zoom in, and then a drag moves the picture.  Whole run above it goes back.", "A row is as high as its cores, and these are sorted by what they do.  An empty place is no worker.  In the compact order the next worker takes the place of one that left, and a thin dark line stands between the two where no gap can be seen.  With fewer workers, such as one machine in the filter, every core has a row."],
-  leads: [["attempts", FAILED, "attempts without success", true, ({reasons}) => reasonsOf({reasons, reasons_again: reasons}).length > 0]],
+  leads: [["attempts", FAILED, "failed attempts", true, ({reasons}) => reasonsOf({reasons, reasons_again: reasons}).length > 0]],
   redraw: "pick", rows: [],
   // A part that paints has its numbers in the table as the rows of other charts have them
-  numbers: [CORES],
+  numbers: [row("run-overview", "cores")],
   part: attempts,
 };
 
@@ -153,7 +140,7 @@ export function attempts(run, chart) {
     numbers = results;
     names.classList.remove("one-line");
     const reasons = byReason(), of = results.states.tables.time.data.state;
-    const states = STATES.filter(name => !(reasons && name === "failed") && of.includes(name) && (!["recovery", "cancelled", "unfinished", "other"].includes(name) || shareOf(name)(results) !== "0%")).map(name => ({series: name, ...named("core_states", name), mark: "stack", text: shareOf(name)(results)}));
+    const states = STATES.filter(name => !(reasons && name === "failed") && of.includes(name) && (!["recovery", "cancelled", "unfinished", "other"].includes(name) || shareOf(results.states, name) !== "0%")).map(name => ({series: name, ...named("core_states", name), mark: "stack", text: shareOf(results.states, name)}));
     const lines = [...(reasons ? reasonsOf(results) : []), ...states].map(line => ({...line, off: isHidden(`${chart}.cores.${line.series}`)}));
     put(names, lines.length ? legend([...lines, ...(borders ? [{label: "next worker", mark: "tick", colour: "limit"}] : [])], `${chart}.cores`) : null);
   }
@@ -273,7 +260,7 @@ export function attempts(run, chart) {
     if (!a) return {title: cores ? "Idle" : "No worker", colour: cores ? "idle" : null, lines: [`at ${stamp(time, exact)}`], groups: [{rows: [...(workers > 1 ? place.slice(1) : place), ...load]}]};
     const long = a.end - a.sent, title = {
       success: `Succeeded, ran ${duration(a.stopped - a.began)}`, recovery: `Recovery that succeeded, ran ${duration(a.stopped - a.began)}`,
-      failed: `${a.kind === "recovery" ? "Recovery, " : ""}${a.result === "cancelled" ? "No result taken" : "Without success"} after ${duration(long)}${a.reason ? `, ${called("reason", a.reason)}` : ""}`, unfinished: `Had no end after ${duration(long)}`}[a.state];
+      failed: `${a.kind === "recovery" ? "Recovery, " : ""}${a.result === "cancelled" ? "Result not retrieved" : "Failed"} after ${duration(long)}${a.reason ? `, ${called("reason", a.reason)}` : ""}`, unfinished: `Had no end after ${duration(long)}`}[a.state];
     const part = now !== "waiting" ? null : time >= a.finished ? `finished, waited ${duration(a.end - a.finished)} for the manager` : `sent, began after ${duration(a.began - a.sent)}`;
     return {title, colour: named("core_states", now === "other" ? "other" : a.state === "failed" && byReason() ? groupOf(a.reason) : a.state).colour, lines: part ? [part] : [], groups: [{rows: [
       {label: "Task", text: `${id(a.task)}, attempt ${count(a.try)} of ${count(a.tries)}`}, {label: "Category", text: brief(a.category, 34)}, {label: "Machine", text: a.host}, {label: "Worker", text: id(a.worker)},
