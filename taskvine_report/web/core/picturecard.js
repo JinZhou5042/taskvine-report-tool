@@ -1,13 +1,13 @@
 // A card with one picture over time whose height means something else than a number, such as machines below each other or a
 // time on its own scale.  It has the axis, the pointer, the keys and the window of all other plots.
 //
-//   ask, again, tell, table    as in core/datacard.js
+//   ask, again, tell    as in core/datacard.js
 //   label      the heading of the picture, and above(results) gives what stands beside it
 //   height     (results, width) => pixels
 //   paint      (results, {x, height, run}) => {nodes, left, hit, step}
 //                nodes  the picture, left the texts in the margin, step the distance of the rows for the keys
 //                hit    (time, x, y) => null or {tip, box, open}, where tip goes to the tooltip, box is [x, y, width, height] and a click calls open
-//   below      (run) => {node, stop}, drawn once below the picture
+//   below      (run) => {node, stop}, drawn once below the picture, and after(results) gives what stands below it with every answer
 //   nothing    the sentence when paint gives null, because there is nothing to draw in this window, or a function of the results
 
 import {asking} from "./asking.js";
@@ -20,19 +20,17 @@ import {listen} from "./state.js";
 import {AXIS} from "./timecard.js";
 import * as tooltip from "./tooltip.js";
 import {follow, isWhole, keyed, openMoment, shown} from "./window.js";
-import {grid} from "../marks/table.js";
 
 let clips = 0;
 
 export function pictureCard(spec, run) {
-  const frame = card({...spec, run, metrics: Object.values(spec.ask).map(a => a.metric), onTable: spec.table ? () => fill() : null, onAgain: () => asked.load()});
+  const frame = card({...spec, run, metrics: Object.values(spec.ask).map(a => a.metric), onAgain: () => asked.load()});
   const clip = `picture-${++clips}`, room = s("rect", {y: 0}), axes = s("g", {}), picture = s("g", {"clip-path": `url(#${clip})`}), left = s("g", {class: "values"}), times = s("g", {}), layer = s("g", {}), cursor = s("line", {class: "cursor", y1: 0, visibility: "hidden"});
   const marked = s("rect", {class: "marked", visibility: "hidden"});
   const svg = s("svg", {class: "time", tabindex: 0, role: "img", "aria-roledescription": "chart, arrow keys move the pointer, enter opens what is there"}, s("clipPath", {id: clip}, room), axes, picture, s("g", {"clip-path": `url(#${clip})`}, layer), left, times, marked, cursor);
-  const caption = h("figcaption", {}), figure = h("figure", {}, caption, svg), below = spec.below?.(run);
-  put(frame.plot, figure, below?.node);
+  const caption = h("figcaption", {}), figure = h("figure", {}, caption, svg), below = spec.below?.(run), after = h("div", {});
+  put(frame.plot, figure, below?.node, after);
   let results = null, loaded = null, x = null, height = 0, wide = 0, drawn = null, at = null;
-  const fill = () => { if (results) put(frame.table, spec.table(results).map(grid)); };
 
   function paint() {
     const width = frame.node.firstElementChild.clientWidth;
@@ -45,7 +43,7 @@ export function pictureCard(spec, run) {
     frame.note(notesOf(results));
     frame.node.classList.toggle("old", loaded !== String(isWhole() ? null : window));
     figure.hidden = !drawn;
-    if (!frame.table.hidden) fill();
+    put(after, spec.after?.(results));
     if (!drawn) {
       // Nothing of the last window stays behind, also not where nobody sees it
       for (const node of [caption, axes, picture, left, times]) node.replaceChildren();

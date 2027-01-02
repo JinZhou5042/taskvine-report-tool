@@ -44,11 +44,7 @@ export function spreads({quantities, ask = {}, after, ...card}) {
   return {...card,
     each: words,
     ask: {...Object.fromEntries(names.map(name => [name, {metric: "distribution", params: {what: name}, what: () => words()[name]}])), ...ask},
-    draw: (results, {run, width}) => [names.map(name => spread(run, name, results[name], width)), after?.(results)],
-    table: results => names.map(name => {
-      const {label, write, bars} = of(results[name], name);
-      return {title: label, rows: bars, columns: [{name: "from", cell: r => r.low === null ? "" : write(r.low)}, {name: "to", cell: r => write(r.high)}, {name: "count", cell: r => count(r.count)}]};
-    })};
+    draw: (results, {run, width}) => [names.map(name => spread(run, name, results[name], width)), after?.(results)]};
 }
 
 export const tooShort = n => `took less than one step of the clock of the log, and ${n === 1 ? "is" : "are"} not in the plot`;

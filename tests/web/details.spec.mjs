@@ -242,8 +242,7 @@ for (const [width, height] of [[390, 844], [1100, 800], [1920, 1080]]) {
 for (const width of [1280, 1440, 1920]) test(`a panel leaves the page its width and the clicked row in its place, ${width}`, async ({page, request}) => {
   await page.setViewportSize({width, height: 800});
   await open(page, request, "&card=last-steps");
-  await page.locator("#last-steps").getByRole("button", {name: "Table", exact: true}).click();
-  const link = page.locator("#last-steps .table a[data-key^='task-']").last();
+  const link = page.locator("#last-steps table a[data-key^='task-']").last();
   await link.scrollIntoViewIfNeeded();
   await link.click();
   await expect(side(page).locator("table").first()).toBeVisible();

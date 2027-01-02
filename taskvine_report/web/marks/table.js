@@ -5,8 +5,9 @@ import {h, put} from "../core/dom.js";
 import {tellApart, wholeNames} from "../core/names.js";
 import {pick, state} from "../core/state.js";
 import {ink} from "../core/style.js";
+import {count} from "../core/format.js";
 
-const FEW = 14, CHUNK = 60;              // rows without a limit of the height, and rows that are made at once
+const FEW = 14, CHUNK = 60, PAPER = 600;  // rows without a limit of the height, rows that are made at once, and the most of a print
 
 const isBar = cell => Boolean(cell?.classList?.contains("inbar"));
 // Only a number with its unit, such as 163 GiB, and not a number in a sentence
@@ -71,8 +72,14 @@ export function grid({title, columns, rows, nothing = "nothing in this time rang
   more(begin);
   box.addEventListener("scroll", () => { while (done < order.length && box.scrollHeight - box.clientHeight - box.scrollTop < 400) more(); }, {passive: true});
   wholeNames(box);
-  const stop = printing(() => { if (!box.isConnected) stop(); else if (document.documentElement.classList.contains("on-paper")) while (done < order.length) more(); });
-  return h("div", {class: "grid-of"}, heading, box);
+  const rest = h("p", {class: "quiet", hidden: true}), stop = printing(() => {
+    if (!box.isConnected) { stop(); return; }
+    const paper = document.documentElement.classList.contains("on-paper");
+    while (paper && done < Math.min(order.length, PAPER)) more();
+    rest.hidden = !paper || done >= order.length;
+    rest.textContent = `${count(order.length - done)} more rows are on the page.`;
+  });
+  return h("div", {class: "grid-of"}, heading, box, rest);
 }
 
 // parts are [{value, colour, hatched}] beside each other, most is the value of a full bar, and text stands behind it

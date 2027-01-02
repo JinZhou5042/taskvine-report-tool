@@ -61,7 +61,7 @@ An area shows the mean of each step, and a mean hides what happens within it. So
 the highest value. In transfers under way a line with the mark `range` draws them as a veil above the mean, one shape over the
 whole time, and a `line` with `band` has the veil on both sides. Where a stack has the parts of a total, such as the cores, a
 veil would change colours that have a meaning. There the mark `words` draws nothing, and the two values stand in the legend
-without a sign, in the tooltip and in the table.
+without a sign, in the tooltip.
 
 When one single step of bars is at least 2.5 times as high as the second highest, the axis ends a little above the second
 one. The bar is then cut, with a gap across it and its number beside it. A step that is shorter than the others, which is
@@ -77,7 +77,7 @@ moments with a text. `part` of the chart is a function of the run that draws som
 axis and with the same pointer. The timeline is the only one so far.
 
 The card does the rest. It loads and cancels, draws at once with the old numbers when the window changes and again with
-the new ones, and has the legend, the pointer, the keys, the table, the explanation, the things left out, and the failed
+the new ones, and has the legend, the pointer, the keys, the explanation, the things left out, and the failed
 checks. A filter that a metric does not have is named below the chart.
 
 ## A chart without a time axis
@@ -91,7 +91,6 @@ export const waits = {
   ask: {waits: {metric: "wait_states"}},        // params can be a function, and again names the state after which it is asked again
   tell: ({waits}) => "one sentence",
   draw: ({waits}, {run, width}) => "an element or a list of them",
-  table: ({waits}) => [{title, rows, columns}], // for Table in the menu, can be left out when the chart is a table
 };
 ```
 
@@ -150,7 +149,7 @@ A card that is made with `card()` itself gives `run` to it, like the others do. 
 ## More forms, first used by the pages about workers and data
 
 * `rows` of a chart over time can be a function of the answers. When it gives an empty list the card has only its sentence, which is better than an empty plot.
-* `unit` of a row is for values that are no counts. `core/units.js` has `bytes`, `speed`, `seconds` and `share`, each with the axis, the texts beside it, and the way in which the tooltip and the table write a value.
+* `unit` of a row is for values that are no counts. `core/units.js` has `bytes`, `speed`, `seconds` and `share`, each with the axis, the texts beside it, and the way in which the tooltip writes a value.
 * `pictureCard` of `core/picturecard.js` is for a picture over time whose height is no number, such as the machines below each other. It has the axis, the pointer, the keys and the window of the other plots. The top of the file says what the chart has to give.
 * A small choice of one card stands in the address as `pick=card.choice:value`. `buttons` in `core/more.js` draws the buttons, `picked` in `core/state.js` reads the choice, and `again: ["pick"]` asks or draws again after it. A choice that is not known is the first one.
 * `byWorker` of `views/workers.js` is a picture of one quantity of the metric `worker_map`, with a row for each worker. `marks/heatmap.js` draws the cells for it and for the machines over time.
@@ -285,7 +284,7 @@ A chart has one place. A chart that says nothing for a run is one sentence. So t
 
 `missing(run, needs)` of `views/page.js` says what a whole run does not have, such as a worker. The page then has this sentence alone. It reads `counts`, which the answer about a run has, so nothing else is asked.
 
-The header of a card has its title, Table, Export and a circled i. Export and the explanation are made with `popup` of `core/popup.js`, which closes with Escape, with its button and with a click beside it. The question of a card stands in the explanation, and the sentence above the title is `tell`. Nothing opens or closes inside a card, and nothing explains a button.
+The header of a card has its title, Export and a circled i. Tables stand on the card below their chart, so nothing has to be clicked to be seen. The numbers of every step of a chart over time are in the tooltip and in the csv file of Export. Export and the explanation are made with `popup` of `core/popup.js`, which closes with Escape, with its button and with a click beside it. The question of a card stands in the explanation, and the sentence above the title is `tell`. Nothing opens or closes inside a card, and nothing explains a button.
 
 What a page shows is in the state of `core/state.js`, which is the address. Read it with `state()`, change it with
 `change({...})`, and hear of changes with `listen`. A new kind of choice needs a name in `EMPTY`, `fromSearch` and
