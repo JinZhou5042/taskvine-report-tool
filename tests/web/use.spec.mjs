@@ -192,7 +192,7 @@ for (const key of [null, "Shift"]) test(`Escape stops a drag${key ? " that choos
 // ------------------------------------------------------------------------------------------------- links, focus, places
 
 test("pages and things are links that open in a new tab, and a plain click stays here", async ({page, context, request}) => {
-  await open(page, request, "&page=explorer&from=1&to=9");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D&from=1&to=9");
   const workers = pages(page).getByRole("link", {name: "Workers"});
   // The browser of the tests sometimes opens no tab for the middle button, also on a page that has nothing but a link.  So the click only
   // has to reach the browser, and the address is opened in a tab by hand
@@ -241,10 +241,14 @@ test("the focus stays where it was, goes into the panel, and comes back", async 
   await page.keyboard.press("Enter");
   await quiet(page);
   expect(await focused(page)).toBe(key);
-  await pages(page).getByRole("link", {name: "Log Records"}).focus();
+  await pages(page).getByRole("link", {name: "Tasks"}).focus();
   await page.keyboard.press("Enter");
   await quiet(page);
   await expect(page.locator("main")).toBeFocused();                 // the keys go on in the page that was opened
+  await entry(page, "list-tasks").focus();
+  await page.keyboard.press("Enter");
+  await quiet(page);
+  await expect(entry(page, "list-tasks")).toBeFocused();
   await page.locator(".explorer .sort").nth(2).focus();
   const sort = await focused(page);
   await page.keyboard.press("Enter");
@@ -307,7 +311,7 @@ test("the head of a list stays, and the next rows come while it is scrolled", as
     for (const [name, list] of Object.entries(body.data)) body.data[name] = Array.from({length: n}, (_, k) => name === "task" ? 1000 + start + k : list[k % list.length]);
     await route.fulfill({json: {...body, start, rows: n, matched: ALL, total: ALL}});
   });
-  await open(page, request, "&page=explorer");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   const rows = page.locator(".explorer tbody tr"), box = page.locator(".explorer .scroll");
   await expect(page.locator(".rows-told")).toContainText(`${ALL} rows`);
   expect(await rows.count()).toBeLessThan(ALL);
@@ -321,7 +325,7 @@ test("the head of a list stays, and the next rows come while it is scrolled", as
 });
 
 test("lines of the log have their numbers, and the one that is meant is in sight", async ({page, request}) => {
-  await open(page, request, "&page=explorer");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   await page.locator(".explorer tbody button").last().click();
   const lines = page.locator(".evidence .lines").first();
   await page.getByRole("button", {name: "Show more lines around it"}).first().click();
@@ -372,7 +376,7 @@ test("one of export and explanation is open, and Escape, its button and a click 
 });
 
 test("the gestures stand behind one button on every page", async ({page, request}) => {
-  for (const name of ["overview", "tasks", "workers", "data", "explorer", "compare"]) {
+  for (const name of ["overview", "tasks", "workers", "data", "compare"]) {
     await open(page, request, `&page=${name}`);
     await page.getByRole("button", {name: "Words, mouse, fingers and keys"}).click();
     await expect(page.locator(".gestures")).toContainText("goes back to the whole run");
@@ -440,10 +444,10 @@ test("an address with a page, a time range or a filter that is not there says so
   await expect(alerts.filter({hasText: "no page"})).toHaveCount(0);
   await open(page, request, `&from=1&to=5&where=${encodeURIComponent('{"result":["failed"]}')}`);
   await expect(alerts).toHaveCount(0);
-  await open(page, request, "&page=Log%20Records&from=2");
+  await open(page, request, "&page=Files&from=2");
   await expect(alerts).toHaveCount(0);
   const {page: name, from, to} = await state(page);
-  expect([name, from, Number(to) > 2]).toEqual(["explorer", "2", true]);
+  expect([name, from, Number(to) > 2]).toEqual(["data", "2", true]);
   await open(page, request, "&card=banana");
   await expect(alerts).toHaveText(['There is no view "banana" on this page, so this is its top.']);
 });
@@ -510,10 +514,10 @@ test("each entry of the menu is a step back, and a fact stays in the address", a
 });
 
 test("an address that is cut or names another run says so", async ({page, request}) => {
-  await open(page, request, "&page=explorer&find=%7B%22list%22%3A%22att");
-  await expect(page.locator(".notes[role=status]")).toContainText("The list in the address cannot be read, so this is the list Tasks.");
-  await open(page, request, `&page=explorer&open=worker-&find=${encodeURIComponent('{"list":"things"}')}`);
-  await expect(page.locator(".notes[role=status]")).toContainText('There is no list "things"');
+  await open(page, request, "&find=%7B%22list%22%3A%22att");
+  await expect(page.locator(".notes[role=status]")).toContainText("The table in the address cannot be read");
+  await open(page, request, `&open=worker-&find=${encodeURIComponent('{"list":"things"}')}`);
+  await expect(page.locator(".notes[role=status]")).toContainText('There is no table "things"');
   await expect(page.locator(".notes[role=status]")).toContainText('The address asks for "worker-" beside the page');
   await page.goto("/?run=nothing-like-this");
   await expect(page.locator("main")).toContainText("This run cannot be shown");
@@ -554,7 +558,7 @@ test("the way back from a run that is being read stays at the list", async ({pag
 });
 
 test("a list comes back as it was left, and a header sorts only up and down", async ({page, request}) => {
-  await open(page, request, "&page=explorer", "troubled");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D", "troubled");
   const list = name => page.locator("nav.views a").filter({hasText: name}).first(), sort = async () => JSON.parse((await state(page)).find ?? "{}").sort;
   const head = page.locator(".explorer thead button").nth(1), seen = [];
   for (let n = 0; n < 3; n++) { await head.click(); await quiet(page); seen.push(await sort()); }
@@ -581,7 +585,7 @@ test("a double click on a fact in the menu or on a row does what one click does"
   await expect(page.locator(".fact")).toBeVisible();
   await expect(fact).toHaveAttribute("aria-current", "true");
   expect(await page.evaluate(() => history.length)).toBe(steps + 1);
-  await open(page, request, "&page=explorer");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   await page.locator(".explorer tbody td:nth-child(2)").first().dblclick();
   await expect(side(page).locator("h2")).toHaveText(/^Task /);
 });
@@ -611,7 +615,7 @@ test("the values of a chart go with its focus, and a row is one stop for the key
   await page.keyboard.press("Tab");
   await expect(tip(page)).toBeHidden();
   await page.setViewportSize({width: 720, height: 450});
-  await open(page, request, "&page=explorer&find=%7B%22list%22%3A%22attempts%22%7D");
+  await open(page, request, "&find=%7B%22list%22%3A%22attempts%22%7D");
   const first = page.locator(".explorer tbody tr").first();
   expect(await first.locator("a[tabindex='0'], button[tabindex='0']").count()).toBe(1);
   await first.locator("a").first().focus();

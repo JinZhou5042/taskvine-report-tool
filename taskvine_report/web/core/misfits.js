@@ -24,8 +24,8 @@ function time(q) {
 
 function listOf(q) {
   const {find} = state();
-  if (q.has("find") && !find) return `The list in the address cannot be read, so this is the list ${lists.tasks}.`;
-  return find && !Object.hasOwn(lists, find.list) ? `There is no list ${quoted(find.list)}, so this is the list ${lists.tasks}.` : null;
+  if (q.has("find") && !find) return `The table in the address cannot be read, so the page is shown without it.`;
+  return find && !Object.hasOwn(lists, find.list) ? `There is no table ${quoted(find.list)}, so the page is shown without it.` : null;
 }
 const beside = q => q.get("open") && !opened() ? `The address asks for ${quoted(q.get("open"))} beside the page, which nothing has as its name.` : null;
 

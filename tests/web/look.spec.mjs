@@ -2,12 +2,12 @@
 import {expect, test} from "@playwright/test";
 import {rested} from "./rest.mjs";
 
-const WIDTHS = [390, 1024, 1440, 1920], PAGES = ["overview", "tasks", "workers", "data", "explorer", "compare"];
+const WIDTHS = [390, 1024, 1440, 1920], PAGES = ["overview", "tasks", "workers", "data", "table", "compare"];
 const quiet = page => page.waitForFunction(() => document.documentElement.dataset.busy === "0");
 
 async function open(page, request, name, which, rest = "") {
   const ids = Object.fromEntries((await (await request.get("/api/v2/runs")).json()).runs.map(r => [r.name, r.id])), other = which === "compare" ? `&other=${ids["恢复 one"]}` : "";
-  await page.goto(`/?run=${ids[name]}&page=${which}${other}${rest}`);
+  await page.goto(`/?run=${ids[name]}${which === "table" ? "&find=%7B%22list%22%3A%22tasks%22%7D" : `&page=${which}`}${other}${rest}`);
   await page.locator("main").locator(":is(.card, .against):visible").first().waitFor();
   await quiet(page);
   // Cards far below are drawn when they come near
@@ -127,7 +127,7 @@ test("the steps of the last chain have words that can be read on them", async ({
 
 test("a cut name shows all of itself", async ({page, request}) => {
   const long = `subgraph_callable_${"x".repeat(40)}_`;
-  await open(page, request, "troubled", "explorer");
+  await open(page, request, "troubled", "table");
   const [one, two, whole] = await page.evaluate(async long => {
     const {shortNames, cutName} = await import(`${document.querySelector("link[rel=stylesheet]").href.replace(/style\.css.*/, "")}core/names.js`);
     const short = shortNames([`${long}one_end`, `${long}two_end`], 28);
@@ -205,7 +205,7 @@ test("the tooltip holds all of its columns, and the focus is not cut off and not
     return out;
   });
   expect(over).toEqual([]);
-  await open(page, request, "troubled", "explorer", `&find=${encodeURIComponent('{"list":"attempts","ended":true}')}`);
+  await open(page, request, "troubled", "tasks", `&find=${encodeURIComponent('{"list":"attempts","ended":true}')}`);
   const look = await page.evaluate(() => {
     const chip = document.createElement("span"), one = document.createElement("button"), ink = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     chip.className = "chip"; chip.append(one); document.querySelector("main").append(chip);

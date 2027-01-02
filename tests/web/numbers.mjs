@@ -28,6 +28,8 @@ const format = await import(`${web}core/format.js`);
 globalThis.fetch = async url => ({json: async () => JSON.parse(readFileSync(new URL(`../../taskvine_report/${String(url).split("/").at(-1)}`, import.meta.url)))});
 const {load: loadStyle, named} = await import(`${web}core/style.js`);
 await loadStyle("");
+// Which main.js does for the pages
+Object.assign((await import(`${web}core/open.js`)).lists, (await import(`${web}views/explorer.js`)).LISTS);
 const {checks, conclusions, mainNumbers, managerTime, picture} = await import(`${web}views/overview.js`), {spec: steps} = await import(`${web}views/laststeps.js`);
 const {load, ended, progress, ...others} = await import(`${web}views/tasks.js`);
 const {timeline} = await import(`${web}views/timeline.js`);

@@ -241,7 +241,8 @@ def show_pages(paths, host, port):
     if len(logs) == 1:  # the only one is ready when the page opens
         open_log(logs[0])
     try:
-        server = make_server(create_app(paths, host), host, port)
+        app = create_app(paths, host)
+        server = make_server(app, host, port)
     except OSError as error:
         if error.errno == errno.EADDRNOTAVAIL:
             complain(f"This machine does not have the address {host}.  Choose another one with --host")
@@ -256,5 +257,10 @@ def show_pages(paths, host, port):
     if host == "127.0.0.1":
         say(f"From another machine, first run  ssh -L {port}:localhost:{port} {address_for_ssh()}")
     say("Ctrl C stops the server")
-    server.run()
+    runs = app.config["RUNS"]
+    runs.read_small_soon()
+    try:
+        server.run()
+    finally:
+        runs.ahead.stop()
     return 0

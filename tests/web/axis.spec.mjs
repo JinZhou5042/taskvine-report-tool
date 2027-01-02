@@ -55,7 +55,7 @@ async function picture(page) {
 const near = (value, right, length) => expect(Math.abs(value - right) / length).toBeLessThan(0.01);
 
 test("it stands on every page that follows the window, in little height, and not on Compare Runs", async ({page, request}) => {
-  for (const name of ["overview", "tasks", "workers", "data", "explorer"]) {
+  for (const name of ["overview", "tasks", "workers", "data"]) {
     await open(page, request, `&page=${name}`);
     await expect(lanes(page)).toBeVisible();
     await expect(page.locator(".strip .lane-name")).toHaveText(["Cores", "Queued tasks", "Failed attempts", "Disconnects"]);
@@ -66,7 +66,7 @@ test("it stands on every page that follows the window, in little height, and not
 });
 
 test("it asks four questions, and the window asks none of them again", async ({page, request}) => {
-  await open(page, request, "&page=explorer");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   const asked = [];
   page.on("request", r => { if (r.url().includes("/metrics/")) asked.push(new URL(r.url()).pathname.split("/").at(-1)); });
   await page.reload();
@@ -147,7 +147,7 @@ test("the mouse chooses a part, moves it, and moves its ends, and each drag is o
 });
 
 test("a handle that is moved over the other one changes places with it", async ({page, request}) => {
-  const length = await open(page, request, "&page=explorer");
+  const length = await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   await drag(page, 0.3, 0.5);
   const [, b] = await window_(page);
   await drag(page, 0.3, 0.7);
@@ -193,9 +193,9 @@ test("a click opens the moment, and a click on a handle does nothing", async ({p
 test("the handles are wide enough to grab, also when the part is very narrow", async ({page, request}) => {
   for (const width of [390, 1440]) {
     await page.setViewportSize({width, height: 900});
-    const length = await open(page, request, "&page=explorer");
+    const length = await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
     for (const [from, to] of [[0, 1], [0.3, 0.6], [0.5, 0.501], [0.9989, 1], [0, 0.001]]) {
-      await open(page, request, from || to < 1 ? `&page=explorer&from=${from * length}&to=${to * length}` : "&page=explorer");
+      await open(page, request, from || to < 1 ? `&find=%7B%22list%22%3A%22tasks%22%7D&from=${from * length}&to=${to * length}` : "&find=%7B%22list%22%3A%22tasks%22%7D");
       for (const side of ["Start", "End"]) expect((await grip(page, side).locator(".touch").boundingBox()).width).toBeGreaterThan(23.9);
       // Each of them is hit at the middle of the part that the other one does not cover
       const places = await page.locator(".grip .touch").evaluateAll(all => { const [a, b] = all.map(e => e.getBoundingClientRect()); return [[(a.left + Math.min(a.right, b.left)) / 2, a.top + 20], [(Math.max(b.left, a.left) + b.right) / 2, b.top + 20]]; });
@@ -207,7 +207,7 @@ test("the handles are wide enough to grab, also when the part is very narrow", a
 });
 
 test("the keys move the handles, and steps that follow each other are one step back", async ({page, request}) => {
-  const length = await open(page, request, "&page=explorer");
+  const length = await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   await grip(page, "Start").focus();
   for (let n = 0; n < 3; n++) await page.keyboard.press("Shift+ArrowRight");
   const [a] = await window_(page);
@@ -275,7 +275,7 @@ test.describe("with a finger", () => {
 });
 
 test("the buttons zoom out and in and show the whole run, and nothing moves them", async ({page, request}) => {
-  const length = await open(page, request, "&page=explorer"), names = ["Since the start", "Clock time", "Zoom out", "Zoom in", "Whole run", "Filter"];
+  const length = await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D"), names = ["Since the start", "Clock time", "Zoom out", "Zoom in", "Whole run", "Filter"];
   const button = name => page.locator(".strip").getByRole("button", {name, exact: true});
   const places = async () => Promise.all(names.map(async name => { const {x, y, width} = await button(name).boundingBox(); return [x, y, width].map(Math.round).join(); }));
   const before = await places();
@@ -319,7 +319,7 @@ test("with a filter and a panel beside the page every button stays on the page",
 });
 
 test("a start and an end can be typed, and a wrong one says what does not fit", async ({page, request}) => {
-  const length = await open(page, request, "&page=explorer");
+  const length = await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   const start = page.getByRole("textbox", {name: "Start of the time range"}), end = page.getByRole("textbox", {name: "End of the time range"}), wrong = page.locator(".typed-wrong");
   const type = async (a, b) => { if (await words(page).isVisible()) await words(page).click(); await start.fill(a); await end.fill(b); await end.press("Enter"); };
   await words(page).click();
@@ -427,7 +427,7 @@ test("the lane of the cores follows the filter", async ({page, request}) => {
 
 test("when the numbers do not come it says so, and the window still works", async ({page, request}) => {
   await page.route(/metrics\/joins_leaves/, route => route.fulfill({status: 500, json: {error: {code: "broken", message: "The server made a mistake"}}}));
-  await open(page, request, "&page=explorer");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   await expect(page.locator(".strip .lane-words")).toHaveText("The server made a mistake");
   await drag(page, 0.2, 0.4);
   expect((await window_(page))[0]).toBeGreaterThan(0);
@@ -438,7 +438,7 @@ test("the axis is there before its numbers, and a drag goes on while they come",
   let free; const held = new Promise(resolve => { free = resolve; });
   await page.route(/metrics\/core_states/, async route => { await held; await route.continue(); });
   const run = await runOf(request, ONE);
-  await page.goto(`/?run=${run.id}&page=explorer`);
+  await page.goto(`/?run=${run.id}&find=%7B%22list%22%3A%22tasks%22%7D`);
   await expect(lanes(page)).toBeVisible();
   await drag(page, 0.2, 0.4, {drop: false});
   free();

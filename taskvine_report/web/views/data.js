@@ -7,7 +7,7 @@ import {inLog} from "../core/evidence.js";
 import {brief, count, duration, level, often, partOf, percent, size, some, within, took, stamp, list} from "../core/format.js";
 import {buttons} from "../core/more.js";
 import {domain, shorten, tail} from "../core/names.js";
-import {fileLink, link, machineLink, rows as rowsLink} from "../core/open.js";
+import {fileLink, link, machineLink, rows as rowsLink, tableOf} from "../core/open.js";
 import {key, shade} from "../core/ramp.js";
 import {change, picked} from "../core/state.js";
 import {ink, named} from "../core/style.js";
@@ -140,7 +140,7 @@ export const pairs = {
     return [buttons("Cells show", "host-matrix.show", MATRIX), key(MATRIX[byBytes ? "bytes" : "speed"], [...PARTS.map((p, n) => ({fill: shade("transfer", p), label: text[n]})), ...(byBytes ? [] : [{fill: FILLS[0], label: "only files below 1 MiB"}, {fill: SOME_FAILED, label: "some failed"}]), {fill: ink("failed"), label: "all failed"}, {fill: ink("page"), label: "no transfer", line: true}]),
       h("div", {class: half ? "matrix-and" : null}, matrix({names, end, width: half ? width - 420 : width, label: "Transfers from machine to machine", rows: "sent by", columns: "received by", fills: FILLS, cells: rows.map(r => ({...r, row: at.get(r.source), column: at.get(r.target), fill: byBytes ? amountFill(r) : fillOf(r)})),
         tip: (c, source, target) => ({title: `${shorten(source, end)} to ${shorten(target, end)}`, groups: [{rows: c ? [{label: "transfers", text: count(c.transfers)}, {label: "failed", text: count(c.failed), colour: "failed", off: !c.failed}, {label: "size", text: size(c.bytes)}, {label: "speed", colour: "transfer", text: c.speed === null ? "no large file" : speedOf(c.speed)}] : [{label: "no transfer", text: ""}]}]}),
-        pick: c => change({page: "explorer", find: {list: "transfers", pick: between(c)}})}), lists),
+        pick: c => change(tableOf("transfers", {pick: between(c)}))}), lists),
       grid({title: `All ${some(rows.length, "pair")} of machines`, sort: "pairs.sort", first: byBytes ? "-bytes" : "-failed", rows, columns: [
         {name: "Transfers by Machine Pair", left: true, by: "source", cell: open}, {name: "Transfers", by: "transfers", cell: r => count(r.transfers)}, {name: "Failed", by: "failed", cell: r => count(r.failed)}, {name: "Size", by: "bytes", cell: r => size(r.bytes)}, {name: "Speed", by: "speed", about: "Of transfers of 1 MiB or more", cell: r => r.speed === null ? "" : speedOf(r.speed)}]})];
   },

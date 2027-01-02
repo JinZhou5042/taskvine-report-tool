@@ -188,7 +188,7 @@ python scripts/write_contract.py
 python -m pytest -q tests/test_temperatures.py tests/test_grammar.py tests/test_contract.py tests/test_facts.py
 ```
 
-All of these pass now. A list in Log Records shows only the columns that it names, and `docs/pages.md` says how to add
+All of these pass now. A table of the pages shows only the columns that it names, and `docs/pages.md` says how to add
 one there.
 
 ### Step 3, a new metric
