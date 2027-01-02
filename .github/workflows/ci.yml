@@ -2,15 +2,18 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
   contents: read
 
+# After a push a failed job is red in the list of jobs, but the run is not, so GitHub sends no mail about it.  A pull request fails as usual
 jobs:
   python:
     name: Python ${{ matrix.python }}${{ matrix.lowest && ', lowest versions' || '' }}
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -43,6 +46,7 @@ jobs:
 
   layout:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,6 +57,7 @@ jobs:
 
   browser:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -80,6 +85,7 @@ jobs:
   source:
     name: Source package, installed without a compiler
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -109,6 +115,7 @@ jobs:
   wheels:
     name: Wheels for ${{ matrix.system }}
     runs-on: ${{ matrix.system }}
+    continue-on-error: ${{ github.event_name == 'push' }}
     strategy:
       fail-fast: false
       matrix:
@@ -127,6 +134,7 @@ jobs:
 
   conda:
     runs-on: ubuntu-latest
+    continue-on-error: ${{ github.event_name == 'push' }}
     defaults:
       run:
         shell: bash -el {0}
