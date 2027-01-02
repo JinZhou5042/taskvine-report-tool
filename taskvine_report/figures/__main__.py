@@ -31,7 +31,7 @@ def main():
     from ..store import Tables
     from . import NothingToDraw, csv, data, make, part_shown
 
-    facts, kind = Tables(pathlib.Path(asked["facts"])), asked["kind"]
+    facts, kind = Tables(pathlib.Path(asked["facts"]), asked["performance"]), asked["kind"]
     about = {"window": asked["window"], "where": asked["where"], "choice": asked["choice"]}
     try:
         if kind == "csv":

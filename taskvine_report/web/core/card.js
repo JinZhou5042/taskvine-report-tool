@@ -59,11 +59,12 @@ export function card({id, title, question, metrics, onAgain, leads, run, room, w
 
 // What the card counts, how long a step of its charts is, and from which messages of the log it is made
 function explain(all, metrics, results) {
-  const used = [...new Set(metrics)].map(name => all[name]), sources = [...new Set(used.flatMap(({sources}) => sources))].sort();
+  const used = [...new Set(metrics)].map(name => all[name]), sources = [...new Set(used.flatMap(({sources}) => sources))].sort(), columns = [...new Set(used.flatMap(({columns}) => columns))];
   const steps = [...new Set(Object.values(results ?? {}).map(r => r.bucket_s).filter(Boolean))].map(duration);
   return [...new Set(used.map(({counts}) => counts))].map(text => h("p", {}, text)).concat(
     steps.length ? h("p", {}, `Each step of the charts is ${steps.join(" or ")} long.  A line or an area shows the mean of a step, and a bar counts what happened in it.`) : [],
-    h("p", {}, `Made from ${some(sources.length, "message")} of the debug log.`), h("ul", {}, sources.map(source => h("li", {}, h("code", {}, source)))));
+    columns.length ? [h("p", {}, `Made from ${some(columns.length, "column")} of the performance log, which lies beside the debug log.`), h("p", {}, h("code", {}, columns.join(" ")))] : [],
+    sources.length ? [h("p", {}, `Made from ${some(sources.length, "message")} of the debug log.`), h("ul", {}, sources.map(source => h("li", {}, h("code", {}, source))))] : []);
 }
 
 // The words of TaskVine that the card shows, with what they mean

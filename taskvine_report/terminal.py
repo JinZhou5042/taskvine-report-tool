@@ -5,7 +5,7 @@ import os
 import shlex
 import sys
 
-from .store import LogError, find_logs, why_no_log
+from .store import LogError, each_once, find_logs, why_no_log
 
 
 def say(text="", stream=None, end="\n"):
@@ -42,16 +42,17 @@ def near(name, names, before=""):
 def logs_at(paths):
     """All logs at some paths, and how many of the paths have none, each of which is named with the reason.
 
-    A path that does not exist is an error before any work begins.
+    A debug log to which several paths lead is there once.  A path that does not exist is an error
+    before any work begins.
     """
     for path in paths:
         if not os.path.lexists(path):
             raise LogError(why_no_log(path))
-    logs, empty = {}, 0
+    logs, empty = [], 0
     for path in paths:
         found = find_logs(path, slow=lambda path=path: complain(f"Still looking for logs below {path}"))
-        logs.update(dict.fromkeys(found))
+        logs += found
         if not found:
             complain(why_no_log(path))
             empty += 1
-    return list(logs), empty
+    return each_once(logs), empty

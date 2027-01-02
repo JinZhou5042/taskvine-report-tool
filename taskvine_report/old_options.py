@@ -5,7 +5,7 @@ A call with one of them stops with exit code 2.
 
 import os
 
-PATHS = "Write the run directory itself, or a folder with runs below it, as in  vine_report logs/run1"
+PATHS = "Write the debug logs, or the folders that hold them, as in  vine_report --debug-logs logs/run1"
 FOLDERS = "Folders are searched by themselves"
 ALL_DATA = "Nothing is left out any more, so there is no size to choose"
 RESULTS = "The results of a parse are stored in .vine-report by themselves"

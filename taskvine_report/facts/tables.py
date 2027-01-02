@@ -30,7 +30,7 @@ from . import (
     waits,
     worker_clocks,
 )
-from .schema import TABLES, empty, finish
+from .schema import BESIDE, TABLES, empty, finish
 
 STAGES = (  # their parameters say in which order they run
     states.state_changes,
@@ -154,6 +154,6 @@ def without_result(log, table):
 
 
 def build(log):
-    """All fact tables of a run."""
+    """All fact tables of a run, made from the debug log alone, so the one of the performance log is empty."""
     facts, make_checks = without_checks(log)
-    return {**facts, "checks": make_checks(facts)}
+    return {**facts, "checks": make_checks(facts), **{name: empty(name) for name in BESIDE}}

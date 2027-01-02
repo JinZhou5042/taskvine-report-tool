@@ -554,7 +554,7 @@ def test_the_answers_of_a_parse_are_those_that_the_cards_ask_for():
 
     Some cards need no help, since their answers take less than a second in a run with 3.6 million attempts.
     """
-    quick = {"file-sizes", "host-matrix", "lifetimes", "reconnects"}
+    quick = {"file-sizes", "host-matrix", "lifetimes", "manager-time", "reconnects"}
     asked = {
         question_key(a["metric"], a.get("params") or {}, a.get("where") or {})
         for card, ask_ in ask("asks").items()

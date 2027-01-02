@@ -12,7 +12,7 @@ import pytest
 
 from taskvine_report import cli, parse, store
 from taskvine_report.facts import read_facts
-from taskvine_report.facts.schema import TABLES
+from taskvine_report.facts.schema import BESIDE, TABLES
 from taskvine_report.insights import derive
 from taskvine_report.metrics import METRICS, compute
 from taskvine_report.store import LogError, find_logs, open_log
@@ -42,7 +42,7 @@ def keys(run):
 def test_what_is_stored_is_what_was_parsed(run):
     parsed = open_log(run)
     (fresh,) = [derive(f) for f in read_facts(run)]
-    assert set(fresh) == set(TABLES)
+    assert set(fresh) == {*TABLES, *BESIDE}
     for name in TABLES:
         assert parsed.runs[0][name].equals(fresh[name]) and parsed.runs[0][name].schema == fresh[name].schema, name
     with pytest.raises(KeyError):
@@ -58,7 +58,7 @@ def test_the_logs_are_never_written_to(run, capsys):
         assert (
             cli.parse([str(run)]) == 0
             and cli.parse([str(run)], again=True) == 0
-            and cli.report([str(run), "--summary"]) == 0
+            and cli.report(["--debug-logs", str(run), "--summary"]) == 0
         )
         facts = open_log(run / "vine-logs" / "debug").runs[0]
         for name in METRICS:
@@ -229,7 +229,7 @@ def test_why_there_is_no_log(run, tmp_path, capsys):
     try:
         for name, words in expected.items():
             for way in ([], ["--summary"], ["--parse"], ["--export"]):
-                assert cli.report([str(place / name), *way]) == 1
+                assert cli.report(["--debug-logs", str(place / name), *way]) == 1
                 assert words in capsys.readouterr().err, (name, way)
     finally:
         (place / "closed").chmod(0o700), (place / "below" / "shut").chmod(0o700)
@@ -264,10 +264,10 @@ def test_commands(run, tmp_path, capsys):
     assert cli.parse([str(tmp_path)]) == 1
     out, err = capsys.readouterr()
     assert "All 7 tasks succeeded" in out and "no line of a TaskVine manager" in err and "Traceback" not in err
-    assert cli.parse([str(run)]) == 0 and cli.report([str(tmp_path / "nothing"), "--parse"]) == 1
-    assert cli.report([str(tmp_path / "broken"), "--summary"]) == 1
+    assert cli.parse([str(run)]) == 0 and cli.report(["--debug-logs", str(tmp_path / "nothing"), "--parse"]) == 1
+    assert cli.report(["--debug-logs", str(tmp_path / "broken"), "--summary"]) == 1
     capsys.readouterr()
-    assert cli.report([str(tmp_path / "deep" / "er" / "two"), "--summary"]) == 0
+    assert cli.report(["--debug-logs", str(tmp_path / "deep" / "er" / "two"), "--summary"]) == 0
     out = capsys.readouterr().out
     assert "run 1 of 2" in out and "run 2 of 2" in out and "CORE TIME" in out
 
@@ -275,7 +275,7 @@ def test_commands(run, tmp_path, capsys):
 @pytest.mark.parametrize("log", SMALL, ids=lambda p: p.name)
 def test_a_summary_of_every_log(log, tmp_path, capsys):
     copied(log, tmp_path)
-    assert cli.report([str(tmp_path), "--summary"]) == 0
+    assert cli.report(["--debug-logs", str(tmp_path), "--summary"]) == 0
     text = capsys.readouterr().out
     assert "None" not in text and "nan" not in text.split() and all(len(line) <= 200 for line in text.splitlines())
 
@@ -293,7 +293,7 @@ import sys
 opened = []
 sys.addaudithook(lambda event, args: opened.append(str(args[0])) if event == "open" else None)
 from taskvine_report import cli
-assert cli.parse([sys.argv[1]]) == 0 and cli.report([sys.argv[1], "--summary"]) == 0
+assert cli.parse([sys.argv[1]]) == 0 and cli.report(["--debug-logs", sys.argv[1], "--summary"]) == 0
 print("OPENED", sorted({p.rsplit("/", 1)[1] for p in opened if "/vine-logs/" in p}))
 """
     done = subprocess.run(
@@ -311,16 +311,15 @@ def test_only_parse(run, tmp_path, monkeypatch, capsys):
     other = tmp_path / "other"
     shutil.copytree(RUN / "vine-logs", other / "vine-logs")
     monkeypatch.setattr(cli, "show_pages", lambda *_: pytest.fail("the pages were opened"))
-    assert cli.report(["--parse", str(run), str(other)]) == 0
+    assert cli.report(["--parse", "--debug-logs", str(run), str(other)]) == 0
     assert keys(run) and keys(other) and capsys.readouterr().out.count(" task") >= 2
     monkeypatch.setattr(parse, "scan", lambda *_, **__: pytest.fail("a log with a result was parsed again"))
-    assert cli.report([str(run), str(other), "--parse"]) == 0
+    assert cli.report(["--debug-logs", str(run), str(other), "--parse"]) == 0
     monkeypatch.undo()
-    assert cli.report([str(run), "--parse", "--again"]) == 0
-    assert cli.report(["--parse", str(tmp_path / "nothing")]) == 1
-    a, b = str(run), str(other)
+    assert cli.report(["--debug-logs", str(run), "--parse", "--again"]) == 0
+    assert cli.report(["--parse", "--debug-logs", str(tmp_path / "nothing")]) == 1
+    a = str(run)
     for wrong in (
-        [a, b],
         [a, "--again"],
         [a, "--parse", "--summary"],
         [a, "--export", "--parse"],
@@ -332,41 +331,73 @@ def test_only_parse(run, tmp_path, monkeypatch, capsys):
         [a, "--port", "0"],
         [a, "--port", "-1"],
         [a, "--sum"],
-        ["export", a],
     ):
         with pytest.raises(SystemExit) as end:
-            cli.report(wrong)
+            cli.report(["--debug-logs", *wrong])
         assert end.value.code == 2, wrong
 
 
 def test_many_paths(run, tmp_path, capsys):
-    """Paths can stand on both sides of an option, and a folder is all of its runs."""
+    """Any number of paths stand behind --debug-logs, which can be there twice, and a folder is all of its runs."""
     other = tmp_path / "other"
     shutil.copytree(RUN / "vine-logs", other / "vine-logs")
     a, b = str(run), str(other)
-    assert cli.report([a, "--parse", b]) == 0 and capsys.readouterr().out.count(" in ") >= 2
-    for call in ([a, b, "--summary"], [a, "--summary", b], [str(tmp_path), "--summary"]):
-        assert cli.report(call) == 0
+    assert (
+        cli.report(["--debug-logs", a, "--parse", "--debug-logs", b]) == 0
+        and capsys.readouterr().out.count(" in ") >= 2
+    )
+    for call in ([a, b, "--summary"], [a, "--summary", "--debug-logs", b], [str(tmp_path), "--summary"]):
+        assert cli.report(["--debug-logs", *call]) == 0
         said = capsys.readouterr().out
         assert a in said and b in said
     # A path that is not there ends the call before the work, and one without a log is named and the others are done
     (tmp_path / "empty").mkdir()
-    assert cli.report([a, str(tmp_path / "nothing"), "--summary"]) == 1
+    assert cli.report(["--debug-logs", a, str(tmp_path / "nothing"), "--summary"]) == 1
     said = capsys.readouterr()
     assert not said.out and "nothing at" in said.err
-    assert cli.report([a, str(tmp_path / "empty"), "--summary"]) == 1
+    assert cli.report(["--debug-logs", a, str(tmp_path / "empty"), "--summary"]) == 1
     said = capsys.readouterr()
     assert a in said.out and "is empty" in said.err
-    assert cli.report([a, str(tmp_path / "empty"), "--export", "-f", "progress"]) == 1
+    assert cli.report(["--debug-logs", a, str(tmp_path / "empty"), "--export", "-f", "progress"]) == 1
     assert "is empty" in capsys.readouterr().err and (run / "figures" / "progress.pdf").exists()
-    assert cli.report([a, "--export", b, "-f", "progress", "-t", "PNG", "--out", str(tmp_path / "out")]) == 0
+    assert (
+        cli.report(["--debug-logs", a, b, "--export", "-f", "progress", "-t", "PNG", "--out", str(tmp_path / "out")])
+        == 0
+    )
     assert (tmp_path / "out" / "run" / "progress.png").exists() and (
         tmp_path / "out" / "other" / "progress.png"
     ).exists()
 
 
+def test_the_same_log_counts_once(run, tmp_path, capsys):
+    (tmp_path / "link").symlink_to(run)
+    paths = [str(run), str(run / "vine-logs" / "debug"), str(run / "vine-logs"), f"{run}/", str(tmp_path / "link")]
+    assert cli.report(["--summary", "--debug-logs", *paths]) == 0
+    assert capsys.readouterr().out.count("CORE TIME") == 1
+
+
+@pytest.mark.parametrize(
+    "call, hint",
+    [
+        ([], "vine_report --debug-logs run1/vine-logs/debug run2/vine-logs/debug"),
+        (["--summary"], "vine_report --debug-logs run1/vine-logs/debug run2/vine-logs/debug"),
+        (["a b", "--summary"], "vine_report --debug-logs 'a b' --summary"),
+        (["--summary", "a", "b"], "vine_report --debug-logs a b --summary"),
+        (["--debug-logs", "a", "--export", "-o", "b", "b"], "vine_report --debug-logs a b --export -o b"),
+        (["--export", "progress"], "-f progress"),
+        (["sumary"], "--summary"),
+    ],
+)
+def test_a_path_without_its_option_gets_the_right_command(call, hint, tmp_path, monkeypatch, capsys):
+    monkeypatch.chdir(tmp_path)
+    assert cli.report(call) == 2
+    said = capsys.readouterr()
+    assert said.err.strip().endswith(hint) and len(said.err.splitlines()) <= 2 and not said.out
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_an_address_that_is_not_there(run, capsys):
-    assert cli.report([str(run), "--host", "no.such.host.invalid"]) == 1
+    assert cli.report(["--debug-logs", str(run), "--host", "no.such.host.invalid"]) == 1
     assert "no.such.host.invalid" in capsys.readouterr().err
 
 

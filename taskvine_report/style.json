@@ -134,6 +134,8 @@
     "files_lost": {"lost": ["lost their last copy", "failed"], "at the end": ["lost after the last attempt", "harmless"], "back": ["there again", "recovery"]},
     "cached_bytes": {"temp": ["temporary files", "harmless"], "file": ["files of the program", "neutral"], "buffer": ["buffers", "harmless", "hatched"], "url": ["from urls", "transfer"], "mini task": ["mini tasks", "neutral", "hatched"], "unknown": ["kind not known", "other", "hatched"]},
     "distinct_bytes": {"one copy": ["one copy of each file", "limit"]},
-    "manager": {"sending": ["sending files", "transfer"], "fetching": ["fetching results", "transfer", "hatched"], "longest": ["longest answer", "harmless"], "median": ["median answer", "neutral"]}
+    "manager": {"sending": ["sending files", "transfer"], "fetching": ["fetching results", "transfer", "hatched"], "longest": ["longest answer", "harmless"], "median": ["median answer", "neutral"]},
+    "manager_time": {"application": ["the program of the user", "success"], "choosing": ["choosing workers", "transfer-mid", "edged"], "sending": ["sending tasks and files", "transfer"], "receiving": ["receiving results", "transfer", "hatched"], "status": ["messages of workers", "neutral"], "internal": ["own work of the manager", "neutral", "hatched"], "polling": ["polling and waiting", "idle"], "not recorded": ["not recorded", "other", "hatched"]},
+    "manager_capacity": {"last": ["by the last task that ended", "harmless"], "weighted": ["by all tasks, recent ones count more", "transfer"], "recent": ["by the recent tasks together", "neutral"]}
   }
 }

@@ -86,7 +86,7 @@ def spread(values):
 
 def answers(folder):
     """The answers of the server for all runs of a log, without the place of the log and the version of the parser."""
-    app = create_app(str(folder), "127.0.0.1")
+    app = create_app([str(folder)], "127.0.0.1")
     client, parsed, out = app.test_client(), open_log(folder), {}
     ids = [run["id"] for run in client.get("/api/v2/runs").get_json()["runs"]]
     for number, (name, facts) in enumerate(zip(ids, parsed.runs)):

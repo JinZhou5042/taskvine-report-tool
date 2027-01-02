@@ -184,7 +184,7 @@ def test_a_parse_that_was_killed(tmp_path):
 SERVER = """
 from taskvine_report.metrics import METRICS
 from taskvine_report.server import create_app
-client = create_app(sys.argv[1]).test_client()
+client = create_app([sys.argv[1]]).test_client()
 runs = [run["id"] for run in client.get("/api/v2/runs").json["runs"]]
 seen = []
 for n in range(16):

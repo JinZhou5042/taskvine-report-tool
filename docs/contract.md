@@ -3,7 +3,8 @@
 The pages, the paper figures, and the terminal are built from this file alone.  It is written by
 `scripts/write_contract.py` out of the code.  Do not edit it by hand.
 
-Everything comes from the `debug` log, with `debug.old` in front of it when the log was rotated.  No other log is read.
+Everything comes from the `debug` log, with `debug.old` in front of it when the log was rotated.  The one exception is the
+table `performance`, which comes from the file `performance` beside it.
 
 ## Open a log
 
@@ -24,6 +25,7 @@ parsed.lines(120, 125)              # lines of the log as they stand there, a li
 | `Parsed.meta` | `parser`, `content` (hash of the log), `files` (name, bytes, and time of change in ns of each file), `parsed_at` (seconds since 1970), `seconds` (time of the parse), and `runs`, which has for each run `start_epoch`, `utc_offset_s`, `duration_s`, `complete`, `version`, `tasks`, `succeeded`, `attempts`, `failed_attempts`, `workers`, `checks_ok`, `headline`. The numbers of tasks and attempts are without recovery. |
 | `Parsed.files` | The files of the log, empty when the log is gone. The tables can still be read then. |
 | `Parsed.folder` | The folder of the result. Its name changes when the log or the parser changes. |
+| `Parsed.version` | Changes when the folder or the performance log changes, which is read each time and not kept in the results. |
 | `Parsed.lines(first, last)` | Raises `LogError` when the log is gone or has changed since it was parsed. |
 
 The results are in `RUN/.vine-report/KEY/`, beside `vine-logs` and never in it. `meta.json` and `lines.json` stand in
@@ -66,6 +68,7 @@ folders has the `error` of the last parse that did not work.
 | [`critical_path`](#critical_path) | The chain of steps before the end of the run, from the last task back to the start. The rows follow each other without a gap from 0 to the end of the run. |
 | [`insights`](#insights) | What stands out in the run, failed tasks first and then the largest share. A share is of the core time. A row that is about no core time has the share of its own kind, and stands behind the others when that is less than half. A row states facts of the log. |
 | [`outlook`](#outlook) | One row with the run in short. |
+| [`performance`](#performance) | One row for each row of the performance log that TaskVine writes beside the debug log, empty when there is none of this manager. The lengths are all that there was since the start, and each is raised only when what it counts has ended. |
 
 The type `time` is a moment and `s` is a length of time, both stored as float.
 
@@ -473,6 +476,24 @@ One row with the run in short.
 |---|---|---|---|
 | `headline` | text |  | how all tasks ended, and the title of the finding that comes first |
 | `below` | text |  | JSON of {rule: sentence} for each rule that counted something and stayed below its limit, with the number and the limit |
+
+### performance
+
+One row for each row of the performance log that TaskVine writes beside the debug log, empty when there is none of this manager. The lengths are all that there was since the start, and each is raised only when what it counts has ended.
+
+| Column | Type | Unit | Meaning |
+|---|---|---|---|
+| `time` | time | s since the start | when the row was written |
+| `application` | s | s | outside of vine_wait, where the program of the user runs |
+| `choosing` | s | s | looking for a worker for a task, which is a part of sending, null for a TaskVine from before May 2023, which does not count it |
+| `sending` | s | s | sending tasks and their files |
+| `receiving` | s | s | taking results of tasks and their files |
+| `status` | s | s | reading and answering what workers say |
+| `internal` | s | s | own work of the manager |
+| `polling` | s | s | looking for news of the workers, together with waiting for it |
+| `capacity_last` | float |  | how many tasks the manager can keep running, from the last task that ended |
+| `capacity_weighted` | float |  | the same, where the last task counts for 5 percent and the value before it for the rest |
+| `capacity_recent` | float |  | the same from the recent tasks together, and never less than 10 |
 
 ## Words in the tables
 
@@ -1492,6 +1513,66 @@ Table `rounds`
 | `step` |  | its longest step |
 | `step_s` | s | time of that step |
 
+### manager_capacity
+
+**How many tasks can the manager keep running?** What TaskVine works out for each row of the performance log, held until the next row. It divides the time that a task ran by the time that the manager spent on it. Until the first task has ended it says 10.
+
+Reads `performance`. No filters.
+
+Table `main`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `start` | s | start of the step |
+| `end` | s | end of the step |
+| `series` |  | last for the last task that ended, weighted for the same with the last task as 5 percent and the value before it as the rest, recent for the recent tasks together, which is never below 10 |
+| `mean` | tasks | mean over time |
+| `low` | tasks | lowest value |
+| `high` | tasks | highest value |
+
+Table `whole`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `series` |  | last for the last task that ended, weighted for the same with the last task as 5 percent and the value before it as the rest, recent for the recent tasks together, which is never below 10 |
+| `mean` | tasks | mean over time in the time range |
+| `low` | tasks | lowest value in the time range |
+| `high` | tasks | highest value in the time range |
+
+### manager_time
+
+**What did the manager spend its time on?** Each part as a share of the real time of a step. A row of the performance log says how long each part was since the row before, so that time is spread evenly between the two rows. A part is counted when it ends, and a row that was written in the middle of one is joined with the next row.
+
+Reads `performance`. No filters.
+
+Table `main`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `start` | s | start of the step |
+| `end` | s | end of the step |
+| `series` |  | application, choosing for the choice of a worker, sending without this choice, receiving, status for the messages of workers, internal, polling with the wait for news, and not recorded for time in no counter |
+| `mean` | share | mean over time |
+| `low` | share | lowest value |
+| `high` | share | highest value |
+
+Table `whole`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `series` |  | application, choosing for the choice of a worker, sending without this choice, receiving, status for the messages of workers, internal, polling with the wait for news, and not recorded for time in no counter |
+| `mean` | share | mean over time in the time range |
+| `low` | share | lowest value in the time range |
+| `high` | share | highest value in the time range |
+
+Table `time`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `series` |  | as in main |
+| `spent_s` | s | in the time range |
+| `share` | share | of the time range |
+
 ### moment
 
 **What is the state of the cluster at one moment, and what happened around it?** Everything that is connected, runs, waits, or moves at the moment, and everything that happened at most this many seconds before or after it. The time range has no effect.
@@ -2227,11 +2308,12 @@ rows it is about, and a filter for them. The filter names columns of that table,
 
 | Command | What it does |
 |---|---|
-| `vine_report [PATH ...] --parse` | Parses every log at or below the paths. `--again` parses also what has a result. Returns 1 when a log did not work and says why |
-| `vine_report [PATH ...] --summary` | Prints the conclusions and the main numbers of every log at or below the paths. Returns 1 when a log cannot be opened |
-| `vine_report [PATH ...] --export` | Writes figures, or their numbers and whole lists as csv files. Returns 1 when there is no log, when something could not be made, or when a figure that was named has nothing to show, and 2 when the call is wrong. A figure named without its choice needs only one of its choices, and without `-f` a figure with nothing to show leaves the code at 0 |
+| `vine_report --debug-logs PATH [PATH ...]` | Shows the pages of every log at or below the paths |
+| `vine_report --debug-logs PATH [PATH ...] --parse` | Parses every log at or below the paths. `--again` parses also what has a result. Returns 1 when a log did not work and says why |
+| `vine_report --debug-logs PATH [PATH ...] --summary` | Prints the conclusions and the main numbers of every log at or below the paths. Returns 1 when a log cannot be opened |
+| `vine_report --debug-logs PATH [PATH ...] --export` | Writes figures, or their numbers and whole lists as csv files. Returns 1 when there is no log, when something could not be made, or when a figure that was named has nothing to show, and 2 when the call is wrong. A figure named without its choice needs only one of its choices, and without `-f` a figure with nothing to show leaves the code at 0 |
 
-A path that does not exist ends each command with 1 before any work. Ctrl C ends it with 130, and nothing that is half done stays.
+A log that several paths lead to counts once. A call without `--debug-logs` ends with 2 and shows the right command. A path that does not exist ends each command with 1 before any work. Ctrl C ends it with 130, and nothing that is half done stays.
 
 ## The csv files of `--export`
 

@@ -98,8 +98,8 @@ jobs:
           cp -r tests/fixtures/producer-logs/fork-lose-worker "$RUNNER_TEMP/run"
           cd "$RUNNER_TEMP"
           if clean/bin/python -c "import taskvine_report.grammar._scan"; then echo "the scanner in C should not be there"; exit 1; fi
-          clean/bin/vine_report run --summary
-          clean/bin/vine_report run --export --figures timeline --out figures
+          clean/bin/vine_report --debug-logs run --summary
+          clean/bin/vine_report --debug-logs run --export --figures timeline --out figures
           test -s figures/*timeline*.pdf
       - uses: actions/upload-artifact@v4
         with:

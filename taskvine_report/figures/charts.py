@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 import numpy as np
 import polars as pl
 
-from ..formatting import ENDS, count, level, percent, size, took
+from ..formatting import ENDS, count, duration, level, percent, size, took
 from ..metrics.core import narrow, overlapping
 from ..metrics.load import STAGES
 from .look import IDLE, STYLE, words_and_colour
@@ -479,6 +479,55 @@ def manager_rows(results):
     return out
 
 
+OF_MANAGER = ("application", "choosing", "sending", "receiving", "status", "internal", "polling", "not recorded")
+
+
+def manager_time_rows(results):
+    if not results["time"].tables["time"]["spent_s"].sum():
+        return []
+
+    def number(series):
+        return lambda r: (
+            f"{percent(pick(r['time'], 'time', series, 'share'), 1)}, "
+            f"{duration(pick(r['time'], 'time', series, 'spent_s'))}"
+        )
+
+    return [
+        Row(
+            "parts",
+            "Parts of its time, from the performance log",
+            [
+                Line("time", name, "stack", number(name), optional=name in ("choosing", "not recorded"))
+                for name in OF_MANAGER
+            ],
+            90,
+            "nothing is recorded",
+            unit="share",
+        ),
+        Row(
+            "capacity",
+            "Tasks that it can keep running, as TaskVine works it out in this log",
+            [
+                *(
+                    Line("capacity", name, "line", mean("capacity", name, before="mean "))
+                    for name in ("last", "weighted", "recent")
+                ),
+                Line(
+                    "load",
+                    "at the workers",
+                    "line",
+                    mean("load", "at the workers", before="mean "),
+                    dash=True,
+                    label="attempts at the workers, from the debug log",
+                    colour="limit",
+                ),
+            ],
+            70,
+            "nothing is recorded",
+        ),
+    ]
+
+
 # -------------------------------------------------------------------------------------------------------------- data
 
 
@@ -759,5 +808,11 @@ FIGURES = {f.id: f for f in (
            "How much of its time did the manager spend on files, and how long did the answers of the workers take?",
            {"manager": Ask("manager", lines=manager_lines)},
            rows=manager_rows, lines=("files", "answers"), nothing="The manager moved no file and asked no worker"),
+    Figure("manager-time", "Time of the manager",
+           "What did the manager spend its time on, and how many tasks can it keep running?",
+           {"time": Ask("manager_time", what="The time of the manager"),
+            "capacity": Ask("manager_capacity", what="The capacity of the manager"), "load": Ask("load")},
+           rows=manager_time_rows, lines=("parts", "capacity"),
+           nothing="There is no performance log of this manager beside the debug log"),
 )}
 # fmt: on
