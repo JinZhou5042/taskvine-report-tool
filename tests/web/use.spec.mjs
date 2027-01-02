@@ -565,9 +565,9 @@ test("a list comes back as it was left, and a header sorts only up and down", as
   expect(seen[0]).toBe(seen[2]);
   expect(seen[1].replace("-", "")).toBe(seen[0].replace("-", ""));
   expect(seen[1]).not.toBe(seen[0]);
-  await list("Attempts").click();
+  await list("All Attempts").click();
   await quiet(page);
-  await list("Tasks").click();
+  await list("All Tasks").click();
   await quiet(page);
   expect(await sort()).toBe(seen[2]);
   await page.locator("main").click({position: {x: 2, y: 2}});
