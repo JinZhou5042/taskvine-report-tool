@@ -1,5 +1,6 @@
 """The logs below a folder, and which of them are open."""
 
+import contextlib
 import functools
 import hashlib
 import itertools
@@ -14,6 +15,7 @@ from .. import lists
 from ..grammar import log_files
 from ..metrics import compute
 from ..store import LogError, common_folder, each_once, find_logs, open_log, peek, peek_version, run_folder, signature
+from .ahead import SMALL, ReadAhead
 
 MOST_OPEN = 3  # parsed logs that stay in memory
 LOOK_AGAIN = 10.0  # seconds until the folder is searched again
@@ -88,8 +90,9 @@ class Runs:
         self.jobs = {}  # path -> when it was asked for
         self.read_now = {}  # path -> (Parsed, until when it is given), of logs that were just read
         self.errors = {}  # path -> (LogError, the files as they were, until when it is told)
-        self.work = queue.SimpleQueue()  # paths of logs to read
+        self.work = queue.SimpleQueue()  # paths of logs to read, or something to call
         self.opened = deque(maxlen=MOST_OPEN)  # runs that were opened a moment ago
+        self.ahead = ReadAhead()
         self.worker = threading.Thread(target=self.parse, name="parser", daemon=True)
         try:
             self.worker.start()
@@ -148,7 +151,11 @@ class Runs:
                     {
                         "id": log,
                         "name": printable(self.name(path)),
-                        "state": "reading" if path in self.jobs else "failed" if known else "new",
+                        "state": "reading"
+                        if path in self.jobs or self.ahead.has(path)
+                        else "failed"
+                        if known
+                        else "new",
                         "error": str(known) if known else None,
                         "bytes": size_of(path),
                     }
@@ -162,6 +169,22 @@ class Runs:
             for run, path in self.without.items()
         ]
         return out
+
+    def read_small(self):
+        """Has the small logs without a result read, before somebody opens them."""
+        new = [
+            path
+            for path in self.look().values()
+            if path not in self.jobs and (size_of(path) or SMALL) < SMALL and not self.error_of(path) and not peek(path)
+        ]
+        with self.lock:
+            for path in self.ahead.start(new):
+                self.jobs[path] = time.monotonic()
+                self.work.put(path)
+
+    def read_small_soon(self):
+        """The same by the thread that reads logs, since the search for them can take long."""
+        self.work.put(self.read_small)
 
     # ------------------------------------------------------------------------------------------------------- opening
 
@@ -250,7 +273,10 @@ class Runs:
             except queue.Empty:
                 self.prepare(*self.opened.popleft())
             else:
-                if path is not None:
+                if callable(path):
+                    with contextlib.suppress(OSError):
+                        path()
+                elif path is not None:
                     self.read(path)
 
     def prepare(self, parsed, number):

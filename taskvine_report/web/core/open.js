@@ -10,7 +10,7 @@ import {addressOf, change, state} from "./state.js";
 export const pages = {};
 // The titles of the cards by their ids, which main.js fills in too
 export const cards = {};
-// The titles of the lists of the Explorer, in the same way
+// The lists of the Explorer with their titles and pages, in the same way
 export const lists = {};
 export const KINDS = ["task", "attempt", "worker", "machine", "file", "moment"];
 
@@ -25,7 +25,7 @@ export const show = (kind, number) => change({open: `${kind}-${number}`});
 // A link that changes the state by patch.  It has a real address, so it opens in a new tab as every link does, and only a plain click
 // stays in this page.  card is the view to go to, and a page without one begins with its first.  The address is made again before it is used, since the rest of the state may have changed
 export function to(patch, {card, ...attributes}, ...children) {
-  if (card || "page" in patch) patch = {card: card ?? null, ...patch};
+  if (card || "page" in patch) patch = {card: card ?? null, find: null, ...patch};
   const address = () => addressOf(patch), again = () => { node.href = address(); };
   const node = h("a", {class: "link", href: address(), ...attributes, onpointerdown: again, onfocus: again, onkeydown: again, onclick: event => {
     if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -59,8 +59,10 @@ const at = window => window === undefined ? {} : {from: window?.[0] ?? null, to:
 // A link to the rows of a list in the Explorer.  where is {column: [values]} of that list, with null for a missing value, and
 // window is a pair of seconds, null for the whole run, or left out to keep the one that is chosen.  keep leaves the filter of the page.
 // ended is true for a number of things that ended in the window, and else it is of all that touch it
+export const tableOf = (list, find = {}) => ({page: lists[list].page, card: null, find: {list, ...find}});
+export const showRows = list => `Show these rows in ${lists[list].title}`;
 export function rows(list, where, text, window, keep = false, ended = false) {
-  return to({page: "explorer", ...(keep ? {} : {where: {}}), find: {list, pick: where, ...(ended ? {ended} : {})}, ...at(window)}, {title: "Show these rows in Log Records"}, text, over(window));
+  return to({...tableOf(list, {pick: where, ...(ended ? {ended} : {})}), ...(keep ? {} : {where: {}}), ...at(window)}, {title: showRows(list)}, text, over(window));
 }
 
 // An attempt in the timeline, with everything about it beside the page

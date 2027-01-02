@@ -147,7 +147,10 @@ def with_facts(run, use):
 
 @api.get("/runs")
 def list_runs():
-    return answer({"runs": current_app.config["RUNS"].list()})
+    runs = current_app.config["RUNS"]
+    if request.args.get("read") == "small":
+        runs.read_small()
+    return answer({"runs": runs.list()})
 
 
 @api.get("/runs/<run>")

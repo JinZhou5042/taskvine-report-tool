@@ -60,8 +60,9 @@ Nothing is loaded from the internet, neither by the server nor by the pages.
 | Tasks | How attempts ended and with which reason in the log, what the state was while tasks waited, and how long things took |
 | Workers | When workers came and went, how long tasks took on each machine, how connections ended, and how much of their disks the files took |
 | Files | What was moved, from where and how fast, which files had no copy left, and what the recovery tasks took |
-| Log Records | All tasks, attempts, workers, files, transfers and events that can be searched and sorted, with the lines of the log |
 | Compare Runs | What is different between two runs |
+
+The menus of Tasks, Workers and Files end with tables of every task, attempt, queue wait, worker, connection, library, file and transfer. They can be searched and sorted, and each row leads to its lines of the log.
 
 Drag over the axis at the top, and all pages show only that part of the run. In every chart over time Ctrl and the wheel zoom in and out around the pointer, and a drag moves what is shown. In Task Execution Details the rows grow too, until each core and each attempt can be seen. A double click or two fingers zoom in as well, and Whole run at the top goes back. Click on a chart to see the state of the cluster at that moment, and click on a task, a worker or a file, in a chart or in a list, to see its details with the lines of the log. The address of a page has everything that you chose, so it can be sent to someone else.
 

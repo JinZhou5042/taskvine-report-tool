@@ -13,7 +13,7 @@ async function open(page, request, rest = "", name = "恢复 one") {
   await page.locator("main").locator(":is(.card, .against):visible").first().waitFor();
   await rested(page);
 }
-const find = what => `&page=explorer&find=${encodeURIComponent(JSON.stringify(what))}`;
+const find = what => `&find=${encodeURIComponent(JSON.stringify(what))}`;
 const told = page => page.locator(".explorer .rows-told"), rows = page => page.locator(".explorer tbody tr:not(.under)");
 const column = async (page, name) => { const n = (await page.locator(".explorer thead th").allInnerTexts()).findIndex(text => text.startsWith(name)); return rows(page).locator(`td:nth-child(${n + 1})`).allInnerTexts(); };
 
@@ -70,7 +70,8 @@ test("the lines of a task have the reasons of its attempts, and a button copies 
 
 test("the longest run is two clicks away, and is named where the times are", async ({page, request}) => {
   await open(page, request);
-  await page.getByRole("navigation", {name: "Pages"}).getByRole("link", {name: "Log Records"}).click();
+  await page.getByRole("navigation", {name: "Pages"}).getByRole("link", {name: "Tasks"}).click();
+  await page.getByRole("link", {name: "All Tasks", exact: true}).click();
   await page.getByRole("button", {name: "Longest run"}).click();
   await quiet(page);
   const [longest] = await column(page, "Longest run"), [task] = await column(page, "Task");
@@ -177,7 +178,7 @@ test("Back brings the words of the search back, and the order keeps the heads wh
   await page.goBack();
   await open(page, request, find({list: "tasks", search: "nothing like this"}));
   await search.focus();
-  await page.getByRole("link", {name: "Attempts", exact: true}).first().click();
+  await page.getByRole("link", {name: "All Attempts", exact: true}).click();
   await search.focus();
   await page.goBack();
   await expect(search).toHaveValue("nothing like this");

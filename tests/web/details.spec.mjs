@@ -142,7 +142,7 @@ test("the help of a card says what it counts and how long a step is", async ({pa
 });
 
 test("a list sorts, searches and filters, and keeps all of it in the address", async ({page, request}) => {
-  await open(page, request, "&page=explorer");
+  await open(page, request, "&find=%7B%22list%22%3A%22tasks%22%7D");
   const rows = page.locator(".explorer tbody tr:not(.under)"), told = page.locator(".explorer .rows-told");
   const n = await rows.count();
   expect(n).toBeGreaterThan(3);
@@ -158,7 +158,7 @@ test("a list sorts, searches and filters, and keeps all of it in the address", a
   await expect(page.locator(".explorer")).toContainText("No row fits.");
   await page.getByRole("searchbox").fill("");
   await expect(rows).toHaveCount(n);
-  await entry(page, "Attempts").click();
+  await entry(page, "All Attempts").click();
   await quiet(page);
   await page.getByRole("combobox", {name: "result", exact: true}).selectOption({index: 1});
   await quiet(page);
@@ -175,7 +175,7 @@ test("a list sorts, searches and filters, and keeps all of it in the address", a
 });
 
 test("a long list gets its next rows while it is scrolled, until all of them are there, each once", async ({page, request}) => {
-  await open(page, request, `&page=explorer&find=${encodeURIComponent('{"list":"attempts"}')}`, "troubled");
+  await open(page, request, `&find=${encodeURIComponent('{"list":"attempts"}')}`, "troubled");
   const rows = page.locator(".explorer tbody tr"), box = page.locator(".explorer .scroll"), many = Number((await page.locator(".explorer .rows-told").innerText()).split(" ")[0].replace(",", ""));
   const begin = await rows.count();
   expect(begin).toBeGreaterThan(20);
@@ -187,8 +187,8 @@ test("a long list gets its next rows while it is scrolled, until all of them are
 
 test("every list opens, also in a run without such rows", async ({page, request}) => {
   for (const name of ["恢复 one", "stopped"]) {
-    await open(page, request, "&page=explorer", name);
-    for (const list of ["Tasks", "Attempts", "Workers", "Worker Connections", "Files", "Transfers", "Libraries", "Queue Waits", "Manager Messages"]) {
+    for (const [subject, list] of [["tasks", "All Tasks"], ["tasks", "All Attempts"], ["tasks", "All Queue Waits"], ["workers", "All Workers"], ["workers", "All Connections"], ["workers", "All Libraries"], ["data", "All Files"], ["data", "All Transfers"], ["overview", "Manager Messages"]]) {
+      await open(page, request, `&page=${subject}`, name);
       await entry(page, list).click();
       await quiet(page);
       await expect(page.locator(".explorer h2")).toHaveText(list);
@@ -231,7 +231,7 @@ for (const [width, height] of [[390, 844], [1100, 800], [1920, 1080]]) {
   test(`nothing is wider than ${width} pixels`, async ({page, request}) => {
     await page.setViewportSize({width, height});
     const other = (await ids(request)).stopped;
-    for (const rest of ["&open=moment-3", "&open=task-1", "&open=worker-0", "&open=file-0", "&page=explorer", "&page=explorer&find=%7B%22list%22%3A%22transfers%22%7D", `&page=compare&other=${other}`]) {
+    for (const rest of ["&open=moment-3", "&open=task-1", "&open=worker-0", "&open=file-0", "&find=%7B%22list%22%3A%22tasks%22%7D", "&find=%7B%22list%22%3A%22transfers%22%7D", `&page=compare&other=${other}`]) {
       await open(page, request, rest);
       expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), rest).toBeLessThanOrEqual(0);
       expect(await page.evaluate(() => { const side = document.querySelector(".side-body"); return side ? side.scrollWidth - side.clientWidth : 0; }), rest).toBeLessThanOrEqual(0);
@@ -268,7 +268,7 @@ for (const width of [1280, 1440, 1920]) test(`a panel leaves the page its width 
 for (const part of ["", "&from=5&to=10"]) test(`a link with a number opens as many rows, ${part || "the whole run"}`, async ({page, request}) => {
   test.setTimeout(120000);
   await page.setViewportSize({width: 1440, height: 9000});
-  const links = page.locator("main a.link[title='Show these rows in Log Records']:visible");
+  const links = page.locator("main a.link[title^='Show these rows in']:visible");
   let looked = 0;
   for (const name of ["overview", "tasks", "workers", "data"]) {
     await open(page, request, `&page=${name}${part}`);
@@ -325,7 +325,7 @@ test("the facts are about the whole run and say so while a part is chosen", asyn
 });
 
 test("what is the same in every row stands above the table, and the result stays a column", async ({page, request}) => {
-  await open(page, request, `&page=explorer&find=${encodeURIComponent('{"list":"attempts","pick":{"result":["failed"]}}')}`);
+  await open(page, request, `&find=${encodeURIComponent('{"list":"attempts","pick":{"result":["failed"]}}')}`);
   await expect(page.locator(".explorer thead")).toContainText("Result");
   const note = page.locator(".explorer .quiet", {hasText: "The same in every row"}), table = page.locator(".explorer table").first();
   await expect(note).toBeVisible();

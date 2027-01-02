@@ -25,7 +25,7 @@ async function open(page, request, name = "恢复 one", rest = "") {
 const window = page => page.evaluate(() => { const q = new URLSearchParams(location.search); return [q.get("from"), q.get("to")].map(t => t === null ? null : Number(t)); });
 // The entries of the menu in the margin, and the one that is marked since its card is being read.  On a narrow screen they are in one select
 const entry = (page, id) => page.locator(`nav.views a[data-key="view ${id}"]`);
-const entries = page => page.locator("nav.views a:not(.fact-of)").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
+const entries = page => page.locator("nav.views a:not(.fact-of, [data-key^=\"view list-\"])").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
 const marked = page => page.locator("nav.views a[aria-current=true]").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
 const cardsOf = page => page.locator("main .card").evaluateAll(all => all.map(c => c.id));
 const conclusions = async (request, run) => (await (await request.get(`/api/v2/runs/${run}/metrics/conclusions`)).json()).tables;
@@ -639,7 +639,7 @@ test("all facts stand on the page about the run with their links, and the entry 
 test("a run without a worker has one card on each page that says so, and the one about the run has the numbers too", async ({page, request}) => {
   for (const name of ["tasks", "workers", "data"]) {
     await open(page, request, "nobody", `&page=${name}`);
-    await expect(page.locator("nav.views a")).toHaveCount(1);
+    await expect(page.locator('nav.views a:not([data-key^="view list-"])')).toHaveCount(1);
     expect(await cardsOf(page)).toEqual(["nothing-here"]);
     await expect(page.locator("#nothing-here")).toContainText("No worker connected in this run");
     await expect(page.locator("#nothing-here")).toContainText("3 tasks were submitted, and none was sent to a worker.");

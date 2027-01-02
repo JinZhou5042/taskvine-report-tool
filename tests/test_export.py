@@ -325,7 +325,9 @@ def start(*call, **more):
     )
 
 
-@pytest.mark.parametrize("call", [["--export", "-f", "progress,tries,idle-cores"], ["--summary"], ["--export", "--list"]])
+@pytest.mark.parametrize(
+    "call", [["--export", "-f", "progress,tries,idle-cores"], ["--summary"], ["--export", "--list"]]
+)
 def test_a_closed_pipe_ends_only_the_words(run, call):
     store.open_log(run)
     process = start("--debug-logs", run, *call)

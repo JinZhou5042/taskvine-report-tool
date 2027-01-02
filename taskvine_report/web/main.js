@@ -32,11 +32,11 @@ import * as workersCards from "./views/workers.js";
 // The pages.  views(run, all runs) gives the entries of the menu in the margin, which stand below each other on the page.  A page with make draws itself for all of
 // its entries, and still is for a page where the window of time has no meaning
 const PAGES = {overview: {title: "Overview", views: overviewCards.overview}, tasks: {title: "Tasks", views: tasksCards.tasks}, workers: {title: "Workers", views: workersCards.workers}, data: {title: "Files", views: dataCards.data},
-  explorer: {title: "Log Records", views: listViews, make: explorer}, compare: {title: "Compare Runs", views: others, make: compare, still: true}};
+  compare: {title: "Compare Runs", views: others, make: compare, still: true}};
 for (const [name, {title}] of Object.entries(PAGES)) pages[name] = title;
 for (const made of [overviewCards, timelineCards, tasksCards, workersCards, dataCards]) for (const spec of Object.values(made)) if (spec.id && spec.title) cards[spec.id] = spec.title;
 cards[laststepsCards.spec.id] = laststepsCards.spec.title;
-for (const [name, {title}] of Object.entries(LISTS)) lists[name] = title;
+Object.assign(lists, LISTS);
 const app = document.getElementById("app");
 const picker = h("select", {"aria-label": "Run", onchange: () => change({...FRESH, run: picker.value, ...(state().page === "compare" ? {other: state().other} : {})})});     // Compare keeps the other run
 const nav = h("nav", {class: "pages-of", "aria-label": "Pages"}), top = h("div", {class: "top"}, h("div", {class: "bar"}, to({...FRESH, run: null, page: "overview"}, {class: "name", title: "Show the list of runs"}, h("img", {src: new URL("logo.svg", import.meta.url), alt: "", width: 28, height: 28}), "TaskVine Report"), picker, nav, gestures())), notes = h("div", {class: "notes"}), unfit = h("div", {class: "notes", role: "status"}), page = h("main", {tabindex: -1});
@@ -49,15 +49,21 @@ function namedPage() {
   const typed = state().page.toLowerCase(), meant = Object.keys(PAGES).find(name => [name, PAGES[name].title.toLowerCase()].includes(typed));
   if (meant && meant !== state().page) change({page: meant}, "replace");
 }
-const pageNow = () => Object.hasOwn(PAGES, state().page) ? state().page : "overview";
+// The table that is open in the place of the charts of its page, or null
+const tableNow = () => Object.hasOwn(LISTS, state().find?.list ?? "") ? LISTS[state().find.list] : null;
+const pageNow = () => tableNow()?.page ?? (Object.hasOwn(PAGES, state().page) ? state().page : "overview");
+// What draws the whole page by itself, if it is not made of charts below each other
+const whole = () => tableNow() ? explorer : PAGES[pageNow()].make;
 // The menu has a fact below the chart that it came from, and the page about the whole run has all of them
 const factsNow = () => (run?.facts ?? []).filter(fact => pageNow() === "overview" || fact.page === pageNow());
-const viewsNow = () => run ? [...PAGES[pageNow()].views(run, all.runs), ...factsNow()] : [];
+const viewsNow = () => run ? [...PAGES[pageNow()].views(run, all.runs), ...(PAGES[pageNow()].make ? [] : listViews(run, pageNow())), ...factsNow()] : [];
 // A page that draws itself says which entry is chosen, and else the address has its id
-const chosen = (views, {make} = PAGES[pageNow()]) => make ? views.find(v => v.now) : views.find(v => v.id === state().card) ?? views.find(v => v.make);
+const chosen = views => whole() ? views.find(v => v.now) : views.find(v => v.id === state().card) ?? views.find(v => v.make);
 // The views that stand below each other, without the facts, which are together in one of them
 const stacked = () => viewsNow().filter(view => view.make && !view.rule);
-const placeOf = ({id, patch = {}}) => ({...patch, ...(PAGES[pageNow()].make ? {} : {card: id})});
+const placeOf = ({id, patch}) => patch ? {card: null, ...patch} : {card: id, find: null};
+const drawing = () => `${pageNow()} ${!!tableNow()}`;
+let drawn = null;              // what the page shows now, as drawing says it
 const halt = () => { for (const part of running.splice(0)) part.stop?.(); };
 const without = part => { part?.stop(); part?.node.remove(); return null; };
 const stop = () => { halt(); axis = without(axis); account = without(account); };
@@ -72,7 +78,6 @@ function menu() {
   document.body.classList.toggle("no-run", !run);
   put(nav, (run ? Object.entries(PAGES) : []).map(([name, {title}]) => to({page: name}, {class: null, "data-key": name, "aria-current": pageNow() === name ? "page" : null}, title)));
   const views = viewsNow(), now = views.find(view => view.id === reading) ?? chosen(views);
-  const {make} = PAGES[pageNow()];
   // The facts of the whole run stand in the bill, which a run without workers does not have, and those of another page below the view that they came from
   put(entries, views.filter(view => !view.rule).map(view => view.head ? h("h2", {}, view.head) : [to(placeOf(view), {class: null, "data-key": `view ${view.id}`, title: view.about, "aria-current": view === now ? "true" : null}, h("span", {}, view.title), view.value ? h("span", {class: "value"}, view.value) : null),
     ...(pageNow() === "overview" ? [] : views.filter(fact => fact.rule && fact.of === view.id).map(fact => factLink(fact)))]), pageNow() === "overview" && run && !run.counts.workers ? factsNow().map(factLink) : null);
@@ -83,13 +88,13 @@ function menu() {
 }
 
 // The mark of a check leads to what is said about it
-addEventListener("checks", () => change({page: "overview", card: "checks"}));
+addEventListener("checks", () => change({page: "overview", card: "checks", find: null}));
 
 // What the address asks for and the run does not have
 async function fits() {
   const mine = run, out = mine ? await misfits(mine) : [], {card} = state();
   // The facts come later
-  if (run === mine && mine?.facts && card && !PAGES[pageNow()].make && !viewsNow().some(view => view.id === card)) out.push(card.startsWith("fact-") ? "The fact of this link does not stand out in this run, so this is the top of the page." : `There is no view "${brief(card, 60)}" on this page, so this is its top.`);
+  if (run === mine && mine?.facts && card && !whole() && !viewsNow().some(view => view.id === card)) out.push(card.startsWith("fact-") ? "The fact of this link does not stand out in this run, so this is the top of the page." : `There is no view "${brief(card, 60)}" on this page, so this is its top.`);
   if (run === mine) put(unfit, out.map(text => h("p", {class: "alert"}, text)));
 }
 
@@ -122,11 +127,12 @@ function show() {
   halt();
   reading = null;
   menu();
-  const {title, still, make} = PAGES[pageNow()], made = make ? [make(run)] : stacked().map((view, n) => view.make(run, n === 0)), inside = page.contains(document.activeElement);
-  document.title = `${title}, ${run.name}`;
+  const {title, still} = PAGES[pageNow()], make = whole(), made = make ? [make(run)] : stacked().map((view, n) => view.make(run, n === 0)), inside = page.contains(document.activeElement);
+  document.title = `${tableNow()?.title ?? title}, ${run.name}`;
+  drawn = drawing();
   running.push(...made);
   notes.hidden = !!still;             // such a page says for each of its runs what is doubtful
-  const large = pageNow() === "overview" && run.counts.workers > 0;
+  const large = pageNow() === "overview" && !make && run.counts.workers > 0;
   document.body.classList.toggle("with-picture", large);
   document.body.dataset.page = pageNow();
   if (still) axis = without(axis);
@@ -145,24 +151,26 @@ function show() {
 
 // Goes to a view or a fact of this page.  It stays there while the cards around it get their numbers
 function goTo(card) {
-  change({card}, state().card === card ? "replace" : "push");
+  const {patch} = viewsNow().find(view => view.id === card) ?? {};
+  if (patch) { change({card: null, ...patch}); return; }
+  change({card, find: null}, state().card === card ? "replace" : "push");
   arrive();
 }
 function arrive() {
   const {card} = state();
-  if (!card || PAGES[pageNow()].make) return;
+  if (!card || whole()) return;
   // Links of before had the facts on the page of their chart
   if (card.startsWith("fact-") && pageNow() !== "overview" && viewsNow().some(view => view.id === card)) { change({page: "overview"}, "replace"); return; }
   if (stacked()[0]?.id === card) scrollTo(0, 0); else toCard(card);
 }
 entries.addEventListener("click", event => {
   const key = event.target.closest("a")?.dataset.key;
-  if (key && !PAGES[pageNow()].make && `view ${state().card}` === key) arrive();           // another one has changed the address, which is heard below
+  if (key && !whole() && `view ${state().card}` === key) arrive();           // another one has changed the address, which is heard below
 });
 
 // The menu marks the view that is being read
 function spy() {
-  if (!run || PAGES[pageNow()].make) return;
+  if (!run || whole()) return;
   // A card that was gone to is 12 pixels below the header, core/place.js
   const edge = top.getBoundingClientRect().bottom + 60, shownNow = stacked().filter(({id}) => document.getElementById(id)), end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && scrollY > 0;
   const at = end ? shownNow.at(-1) : shownNow.findLast(({id}) => document.getElementById(id).getBoundingClientRect().top <= edge) ?? shownNow[0];
@@ -196,24 +204,21 @@ function ask(id) {
 }
 
 // The list of runs asks the server again, since a log can have been read in the meantime, and goes on while one is being read.  Logs that are read
-// within seconds need no click, and they come one after the other
-const SMALL = 100e6;            // bytes
+// within seconds need no click
 let following = null;
 function showList() {
-  const rows = list(), tried = new Set();            // a log that grows is new again after each reading, and is read once
+  const rows = list();
   rows.fill(all);
   page.replaceChildren(rows.node);
   const look = async () => {
-    const mine = following, began = performance.now(), found = await api.runs().catch(error => error);
+    const mine = following, began = performance.now(), found = await api.runsRead().catch(error => error);
     if (mine !== following || state().run) return;
     if (found instanceof Error) { refused("The list of runs cannot be shown", found, () => openRun()); return; }
     const took = performance.now() - began;
     all = found;
     rows.fill(all);
     menu();
-    const small = all.runs.find(r => r.state === "new" && r.bytes < SMALL && r.bytes !== null && !tried.has(r.id)), reading = all.runs.some(r => r.state === "reading");
-    if (small && !reading) { tried.add(small.id); await api.ask(`/runs/${encodeURIComponent(small.id)}`).catch(() => {}); }
-    if (mine === following && (small || reading)) following = setTimeout(look, Math.max(500, 4 * took));
+    if (all.runs.some(r => r.state === "reading")) following = setTimeout(look, Math.max(300, 4 * took));
   };
   following = setTimeout(look, 0);
 }
@@ -288,8 +293,8 @@ listen((_, changed, back) => {
   if (["from", "to", "where"].some(name => changed.has(name))) windowed();
   if (changed.has("run")) { openRun(); return; }
   if (!run) return;
-  if (changed.has("page")) { show(); if (back?.y !== undefined) toPlace(back.y); else { scrollTo(0, 0); arrive(); } }
-  else if (changed.has("card") && !PAGES[pageNow()].make) { menu(); if (back?.y !== undefined) toPlace(back.y); else if (state().card) arrive(); else scrollTo(0, 0); }
+  if (changed.has("page") || drawing() !== drawn) { show(); if (back?.y !== undefined) toPlace(back.y); else { scrollTo(0, 0); arrive(); } }
+  else if (changed.has("card") && !whole()) { menu(); if (back?.y !== undefined) toPlace(back.y); else if (state().card) arrive(); else scrollTo(0, 0); }
   else if (["find", "other", "pick"].some(name => changed.has(name))) menu();
   if (["page", "card", "from", "where", "find", "open"].some(name => changed.has(name))) fits();
 });
@@ -301,7 +306,7 @@ watch();
 watchClicks();
 const paper = h("p", {class: "paper"});              // what the menu and the axis at the top say, for a page on paper
 copyWhole();
-watchPrint(() => { const s = state(); paper.textContent = !run ? "" : `${run.name}, ${PAGES[s.page]?.title ?? ""}, ${isWhole() ? `the whole run${s.lanes ? ", some of the rows" : ""}` : `from ${stamp(shown()[0], 0.001)} to ${stamp(shown()[1], 0.001)}`}${Object.entries(s.where).map(([name, values]) => `, only ${NAMES[name] ?? name} ${values.join(" or ")}`).join("")}${opened() && run ? `.  The page also had ${document.getElementById("side-title")?.textContent ?? ""} beside it, which is not on paper` : ""}.`; });
+watchPrint(() => { const s = state(); paper.textContent = !run ? "" : `${run.name}, ${PAGES[pageNow()].title ?? ""}, ${isWhole() ? `the whole run${s.lanes ? ", some of the rows" : ""}` : `from ${stamp(shown()[0], 0.001)} to ${stamp(shown()[1], 0.001)}`}${Object.entries(s.where).map(([name, values]) => `, only ${NAMES[name] ?? name} ${values.join(" or ")}`).join("")}${opened() && run ? `.  The page also had ${document.getElementById("side-title")?.textContent ?? ""} beside it, which is not on paper` : ""}.`; });
 top.append(trouble());
 const skip = h("button", {type: "button", class: "skip", onclick: () => { page.focus({preventScroll: true}); page.scrollIntoView(); }}, "Go to the content");
 app.replaceChildren(skip, top, short, margin, paper, notes, unfit, page);

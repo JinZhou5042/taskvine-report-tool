@@ -161,6 +161,21 @@ def test_a_log_that_grows(tmp_path, monkeypatch):
     assert client.get(address).json["log_there"] is False
 
 
+def test_small_logs_are_read_before_somebody_opens_them(tmp_path):
+    """They were read one after the other while the list was open, each after a pause, so the pictures took long."""
+    for n in range(3):
+        copied(LOGS / RUN, tmp_path / str(n))
+    client = create_app([tmp_path]).test_client()
+    assert {run["state"] for run in client.get("/api/v2/runs").json["runs"]} == {"new"}
+    assert {run["state"] for run in client.get("/api/v2/runs?read=small").json["runs"]} == {"reading"}
+    for _ in range(600):
+        found = client.get("/api/v2/runs?read=small").json["runs"]
+        if not {run["state"] for run in found} & {"reading", "new"}:
+            break
+        time.sleep(0.05)
+    assert [run["state"] for run in found] == ["ready"] * 3 and all(run["picture"] for run in found)
+
+
 def test_a_log_that_is_written_to_all_the_time(tmp_path):
     """Each reading found a log that had grown since, and read it again for ever."""
     log = tmp_path / "vine-logs" / "debug"
@@ -594,6 +609,13 @@ def test_nothing_old_and_no_program(tmp_path):
                 and "shell" not in text
             )
             text = text.replace("subprocess", "").replace('"taskvine_report.figures"', "")
+        if path.name == "ahead.py":  # this program itself, with the paths as arguments of their own
+            assert (
+                re.findall(r"subprocess\.(?:run|call|check|Popen|getoutput).*?\]", re.sub(r"\(\s+", "(", text))
+                == ['subprocess.Popen([sys.executable, "-c", READ, *mine]']
+                and "shell" not in text
+            )
+            text = text.replace("subprocess", "").replace("from taskvine_report.cli import parse", "")
         assert not re.search(r"subprocess|os\.system|popen\(|api/v1|vine_report\.", text), path
 
 
