@@ -611,7 +611,7 @@ Filters.
 
 ### attempt_stages
 
-**How far were the attempts at the workers?** Attempts of workflow and recovery tasks in each stage between the dispatch and the result, as the mean over each step with the lowest and highest value. All stages together are the attempts at the workers of load.
+**How far were the attempts at the workers?** Attempts of workflow and recovery tasks in each stage between the dispatch and the result, as the mean over each step with the lowest and highest value. All stages together are the attempts that were at the workers.
 
 Reads `attempts`, `sessions`. Filters `kind`, `category`, `host`, `worker`, `result`, `reason`.
 
@@ -767,7 +767,7 @@ Table `main`
 
 ### conclusions
 
-**Key Findings in this run, and how much core time does it touch?** One row for each rule that found something, failed tasks and a run that failed first, and then the largest share, where one about no core time has the share of its own kind and stands behind the others when that is less than half. The same core time can count in several of them, and the shares do not add up. The rows are facts of the log, and where the log does not say why, neither does this list. This is about the whole run, and the time range has no effect.
+**Key Findings in this run, and how much core time does it touch?** One row for each rule that found something. Failed tasks come first, and the others follow by their share of the core time. A fact without core time has a share of something else, such as the transfers, and it comes after the others when that share is less than half. The same core time can count in several of them, and the shares do not add up. The rows are facts of the log, and where the log does not say why, neither does this list. This is about the whole run, and the time range has no effect.
 
 Reads `insights`, `outlook`, `core_ledger`, `sessions`, `workers`, `tasks`, `attempts`, `transfers`, `libraries`, `notices`. No filters.
 
@@ -1687,7 +1687,7 @@ Table `main`
 
 ### one_by_one
 
-**How long or how large was each one, in the order in which they came?** The same values as in distribution, in the order of the submission, which for an attempt is the moment when it began to wait, and for a file that of its first copy. With more values than rows, neighbours share a row that has the smallest, the median and the largest one of them.
+**How long or how large was each one, in the order in which they came?** The same values as in Task Time Distributions, in the order of the submission, which for an attempt is the moment when it began to wait, and for a file that of its first copy. With more values than rows, neighbours share a row that has the smallest, the median and the largest one of them.
 
 Reads `attempts`, `tasks`, `waits`, `files`, `transfers`. Filters `kind`, `category`, `host`, `worker`, `result`, `reason`.
 
@@ -1993,7 +1993,7 @@ Table `whole`
 
 ### task_links
 
-**How many other tasks does each task depend on, how many depend on it, and which ones hang together?** Workflow tasks of the whole run, where each other task counts once however many files it gives. Two tasks are in one group when files lead from one to the other, over as many tasks as it takes. The time range has no effect.
+**How many other tasks does each task depend on, how many depend on it, and which ones are connected by files?** Workflow tasks of the whole run, where each other task counts once however many files it gives. Two tasks are in one group when files lead from one to the other, over as many tasks as it takes. The time range has no effect.
 
 Reads `tasks`, `files`, `task_files`. No filters.
 
@@ -2255,7 +2255,7 @@ rows it is about, and a filter for them. The filter names columns of that table,
 | `checkpoints_fail` | Requests for a checkpoint that failed. |
 | `workers_gone_at_once` | Moments when at least half of the workers were gone at once while tasks were left. |
 | `workers_lost` | Worker connections that were lost. |
-| `workers_reconnect` | Worker Reconnections and again. |
+| `workers_reconnect` | Workers that connected again and again. |
 | `cores_idle` | Connected cores that were idle. |
 | `long_tail` | The time that the last 10% of the tasks took. |
 | `files_lost` | Recovery tasks, which make files that no worker has any more. |

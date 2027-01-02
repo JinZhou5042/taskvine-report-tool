@@ -1,6 +1,6 @@
 {
   "font": "'Fira Sans', system-ui, sans-serif",
-  "text": {"small": 13, "body": 15, "head": 22},
+  "text": {"small": 13, "body": 15, "head": 20},
   "colour": {
     "page": {"light": "#f6f7f8", "dark": "#0f1113"},
     "card": {"light": "#ffffff", "dark": "#16181b"},
@@ -77,11 +77,13 @@
     "how": {"ok": ["worked", "transfer"], "given up": ["the manager gave the copy up", "failed"], "worker left": ["its worker had disconnected", "failed"], "not there": ["the worker did not have it", "neutral"], "unfinished": ["not finished", "neutral"]},
     "queue_ends": {"failed": ["failed", "failed"], "cancelled": ["result not retrieved", "cancelled"]},
     "numbers": {
+      "idle": ["idle core time", "idle"], "recovery": ["core time of recovery tasks", "recovery"], "succeeded": ["tasks that succeeded", "success"], "longest running times": ["99th percentile of the running time", "success"],
+      "time to begin": ["median time from dispatch to start", "neutral"], "time to fetch": ["median time from end to retrieval", "neutral"], "running time": ["median running time", "success"], "time in the queue": ["median time in the queue", "neutral"],
       "tasks for each second": ["tasks that succeeded for each second", "success"], "data for each task": ["data moved to workers for each task", "transfer"], "time without workers": ["time with no worker connected", "neutral"],
-      "useful": ["in attempts that succeeded", "success"], "lost": ["in failed attempts", "failed"], "cancelled": ["in attempts whose result was not retrieved", "cancelled"], "waiting": ["waiting retrieval", "waiting"], "failed attempts": ["failed attempts", "failed"],
+      "useful": ["core time in attempts that succeeded", "success"], "lost": ["core time in failed attempts", "failed"], "cancelled": ["core time in attempts whose result was not retrieved", "cancelled"], "waiting": ["core time waiting retrieval", "waiting"], "failed attempts": ["failed attempts", "failed"],
       "worker lost": ["attempts whose worker had disconnected", "failed"], "forsaken": ["attempts forsaken by the worker", "failed"], "other failures": ["other failed attempts", "failed"],
       "lost connections": ["connections that were lost", "failed"], "closed connections": ["connections closed by the manager", "failed"], "stopped workers": ["connections ended by the worker", "failed"], "end in lost attempts": ["failed attempts in the critical path", "failed"], "inputs already there": ["inputs that needed no new transfer", "neutral"],
-      "tasks without an end": ["tasks not finished", "neutral"], "unfinished": ["in attempts not finished", "neutral"], "last tenth": ["the last tenth of the tasks", "neutral"]
+      "tasks without an end": ["tasks not finished", "neutral"], "unfinished": ["core time in attempts not finished", "neutral"], "last tenth": ["the last tenth of the tasks", "neutral"]
     },
     "joins_leaves": {
       "null": ["still connected when the log ended", "neutral"],

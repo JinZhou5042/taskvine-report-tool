@@ -123,7 +123,7 @@ test("all numbers of the run are one table, each with what it is", async ({page,
   await open(page, request);
   await entry(page, "Run Statistics").click();
   await quiet(page);
-  const run = (await ids(request))["恢复 one"], {data} = (await (await request.get(`/api/v2/runs/${run}/metrics/numbers`)).json()).tables.main, rows = page.locator("#main-numbers tbody tr");
+  const run = (await ids(request))["恢复 one"], {data} = (await (await request.get(`/api/v2/runs/${run}/metrics/numbers`)).json()).tables.main, rows = page.locator("#main-numbers tbody tr:not(.group-of)");
   await expect(rows).toHaveCount(data.name.length);
   for (const text of await rows.locator("td:last-child").allInnerTexts()) expect(text).not.toBe("");
 });
@@ -217,7 +217,7 @@ test("two runs, and a run against itself", async ({page, request}) => {
   await expect(page.locator(".doubts")).toContainText("stops without an end");
   const [first] = await page.locator("#compare-numbers tbody tr").first().locator("td").allInnerTexts();
   await page.getByRole("button", {name: "Swap"}).click();
-  await expect(page.locator("nav.views h2")).toHaveText("stopped against");
+  await expect(page.locator("nav.views h2")).toHaveText("Compare with");
   await expect(page.locator("nav.views a[aria-current]")).toHaveText("恢复 one");
   await expect(page.locator("#compare-numbers tbody tr").first()).toBeVisible();
   await quiet(page);

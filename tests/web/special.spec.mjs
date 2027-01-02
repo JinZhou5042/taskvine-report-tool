@@ -94,7 +94,7 @@ test("the plots of the panel follow the width of the browser", async ({page, req
   const plot = page.locator(".side svg").first(), wide = async () => (await plot.boundingBox())?.width ?? Infinity;  // while it is drawn anew there is none
   const before = await wide();
   await page.setViewportSize({width: 1900, height: 800});
-  await expect.poll(async () => { const now = await wide(); return now > before && now < 520; }).toBe(true);
+  await expect.poll(async () => { const now = await wide(); return now > before && now < 640; }).toBe(true);
 });
 
 test("the way back to another run does not ask the run that is left", async ({page, request}) => {

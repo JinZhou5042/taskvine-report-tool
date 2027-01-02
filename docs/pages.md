@@ -237,7 +237,7 @@ ended and why a worker left, with their colours, so that all lists say the same.
 
 ## Overview, the tables and Compare Runs
 
-* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the critical path, all facts with everything that the log has about them, all main numbers as a table, and the other checks, which are those that found nothing. Beside the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
+* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the critical path, all facts with everything that the log has about them, all main numbers as a table, and the other checks, which are those that found nothing. Above the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
 * Manager Time is there only for a run with a performance log beside its debug log, which `performance` in the answer of the run says. Its parts are shares of the real time and never scaled to fill it, so what no counter has is its own part, not recorded. Where a counter has more than fits between two rows, the first of them was written in the middle of a part, and `metrics/performance.py` joins it with the next.
 * A fact is a title that is itself a statement, its share of the core time or of its own kind, and one sentence with at most three numbers. Below it stand the `details`, the lines of the log and the links, one of them to the chart that it belongs to. It never says why something happened, what to do, or what would have been. A test reads the texts of all rules and fails on words of guessing.
 * A word for a state, a reason or a time agrees with the code of TaskVine that writes the line. It has one place, which is `style.json` for names, `core/terms.js` for meanings, and `core/names.js` for values of tables. What is worked out and stands in no line of the log says so in `about` of its card.
@@ -292,7 +292,9 @@ The menu in the margin at the right lists the views, which stand below each othe
 
 ## The bill
 
-The area of Task Execution Details is core time. Pressed together it is one column, and `views/bill.js` draws that column beside the picture on Overview, as high as the picture. Each part has its share, its name and its core time, and below it the facts that cost this kind of core time, by `PART_OF`. Facts about something else stand below, under Besides the core time. The numbers are those of the metric `core_states` and follow the time range and the filter. The facts are about the whole run, and a line says so while a part is chosen.
+The area of Task Execution Details is core time. Pressed together it is one bar, the `.core-time` that `views/timeline.js` draws above the picture, with a legend that has the share and the core time of each part. The numbers are those of the metric `core_states` and follow the time range and the filter.
+
+Key Findings below it has each fact with its share of the core time and a line on the same scale of time as the charts, which shows when it happened. A click on the line zooms there. The facts are about the whole run.
 
 A click on a part shows only this part in the picture, and a second click all of them, as in every legend (`core/legend.js`). With Ctrl, Cmd or Shift a click takes one away or brings it back.
 

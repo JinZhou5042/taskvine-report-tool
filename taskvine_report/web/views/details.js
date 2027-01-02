@@ -11,7 +11,7 @@ import {named} from "../core/style.js";
 import {names, small} from "../marks/small.js";
 import {bars, grid} from "../marks/table.js";
 import {read} from "../marks/timeplot.js";
-import {all, became, colourOf, gone, LOG, long, machine, outcome, swatch, taskOutcome, leftColour, time, whyLeft, words} from "./words.js";
+import {all, became, colourOf, detailOf, gone, LOG, long, machine, outcome, swatch, taskOutcome, leftColour, time, whyLeft, words} from "./words.js";
 
 const wide = () => Math.max(280, (document.querySelector(".side-body")?.clientWidth || 480) - 32);
 const facts = list => h("dl", {}, list.filter(Boolean).map(([name, value]) => h("div", {}, h("dt", {class: "quiet"}, name), h("dd", {}, value))));
@@ -32,10 +32,10 @@ export async function task(run, n, signal) {
     path_s ? h("p", {}, `It has ${duration(path_s)} of the critical path.`) : null,
     facts([["Category", t.category === null ? "not known, it was never sent" : t.category], t.command === null ? null : ["Command", h("code", {}, t.command)], t.library === null ? null : ["Library", t.library],
       recovers ? ["Makes again", fileLink(recovers.file, recovers.name)] : null, ["Submitted", [when(t.created), " ", inLog(run, [{label: "submitted", line: t.created_line}], signal)]], ["Result", t.done === null ? "not in the log" : [when(t.done), " ", inLog(run, [{label: "end", line: t.done_line}, {label: "reason", line: t.reason_line}], signal)]],
-      ["In the queue", long(t.waited_s)], ["In failed attempts", long(t.lost_s)], t.exit_code === null ? null : ["Status", String(t.exit_code)], t.max_tries === null ? null : ["Tries allowed", count(t.max_tries)]]),
+      ["In the queue", long(t.waited_s)], ["In failed attempts", long(t.lost_s)], t.exit_code === null ? null : ["Exit code or signal", String(t.exit_code)], t.max_tries === null ? null : ["Tries allowed", count(t.max_tries)]]),
 
     h("h3", {}, `Attempts${all(attempts.total, attempts.rows.length)}`), attempts.total ? grid({narrow: true, rows: attempts.rows, columns: [
-      {name: "", cell: a => count(a.try)}, {name: "Result", left: true, long: true, cell: a => [outcome(a), a.detail && !a.reason?.includes(a.detail) ? h("span", {class: "quiet"}, `, ${brief(a.detail, 60)}`) : null, a.failed_there ? h("span", {class: "quiet failed-there"}, `.  Between these two lines of the log ${some(a.failed_there, "transfer")} to this worker failed, ${a.failed_inputs === a.failed_there ? a.failed_there === 1 ? "which was of its input" : "all of its inputs" : a.failed_inputs ? `${count(a.failed_inputs)} of them of its inputs` : "none of them of its inputs"}`) : null]}, {name: "Worker", left: true, cell: a => [link("worker", a.worker), h("br", {}), machine(a.host, 14, ends)]},
+      {name: "", cell: a => count(a.try)}, {name: "Result", left: true, long: true, cell: a => [outcome(a), a.detail && !a.reason?.includes(a.detail) ? h("span", {class: "quiet"}, `, ${brief(detailOf(a.detail), 60)}`) : null, a.failed_there ? h("span", {class: "quiet failed-there"}, `.  Between these two lines of the log ${some(a.failed_there, "transfer")} to this worker failed, ${a.failed_inputs === a.failed_there ? a.failed_there === 1 ? "which was of its input" : "all of its inputs" : a.failed_inputs ? `${count(a.failed_inputs)} of them of its inputs` : "none of them of its inputs"}`) : null]}, {name: "Worker", left: true, cell: a => [link("worker", a.worker), h("br", {}), machine(a.host, 14, ends)]},
       {name: "Sent", cell: a => link("moment", a.dispatched, stamp(a.dispatched))}, {name: "Took", cell: a => h("span", {title: a.ran_s === null ? "The log does not say how long it ran" : `It ran for ${duration(a.ran_s)}`}, a.end === null ? "no end" : duration(a.end - a.dispatched))},
       {name: LOG, left: true, cell: a => [inLog(run, [{label: "sent", line: a.dispatched_line}, {label: "finished at the worker", line: a.finished_line}, {label: a.result === "success" ? "result at the manager" : "given up", line: a.end_line}, {label: "reason", line: a.reason_line}, {label: "the first failed transfer to this worker in between", line: a.failed_line ?? null}], signal, "lines"), h("br", {}), timelineLink(a.attempt)]}]}) : none("It was never sent to a worker."),
 

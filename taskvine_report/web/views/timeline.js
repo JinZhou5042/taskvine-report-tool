@@ -1,18 +1,18 @@
 // The timeline of all attempts, which is the main chart.  The rows of the workers are painted by marks/timeline_worker.js beside the page.
 
 import {rowsOf} from "../core/api.js";
-import {chart, row, shareOf} from "../core/charts.js";
+import {chart, row} from "../core/charts.js";
 import {busy, whileLoading} from "../core/card.js";
 import {choice} from "../core/choice.js";
 import {h, put, s} from "../core/dom.js";
-import {brief, count, duration, id, level, some, stamp} from "../core/format.js";
+import {brief, coreTime, count, duration, id, level, percent, some, stamp} from "../core/format.js";
 import {opened, show} from "../core/open.js";
 import {point, pointAgain, pointsAt} from "../core/pointer.js";
 import {change, listen, picked as chosenOf, state} from "../core/state.js";
 import {buttons} from "../core/more.js";
 import {called} from "../core/names.js";
-import {isHidden, legend} from "../core/legend.js";
-import {named, onTheme, paint as colourOf} from "../core/style.js";
+import {isHidden, legend, press} from "../core/legend.js";
+import {ink, named, onTheme, paint as colourOf} from "../core/style.js";
 import {AXIS, nowLine} from "../core/timecard.js";
 import * as tooltip from "../core/tooltip.js";
 import {fail} from "../core/trouble.js";
@@ -51,7 +51,7 @@ export function attempts(run, chart) {
   const svg = s("svg", {class: "time", tabindex: 0, "data-key": "plot timeline", role: "img", "aria-roledescription": "chart, arrow keys move the pointer, enter opens an attempt"}, axes, side, nobody, chosen, marked, now, layer, cursor);
   const says = h("p", {class: "quiet"}), wrong = h("div", {class: "wrong", hidden: true});
   const order = choice("Rows by", ROWS, () => state().rows, name => change({rows: name}, "replace"));
-  const colours = h("span", {}, buttons("Colour", "timeline.colours", COLOURS)), names = h("div", {class: "names one-line"});          // room for the names, which come with the numbers.  Where the bill stands beside the picture it has them
+  const colours = h("span", {}, buttons("Colour", "timeline.colours", COLOURS)), names = h("div", {class: "names one-line"});          // room for the names, which come with the numbers
   const layers = h("div", {class: "layers"}, canvas, svg), node = h("figure", {class: "timeline"}, h("figcaption", {}, order.node, colours), says, names, wrong, layers);
   let x = null, axis = null, height = 0, rows = null, drawn = null, flying = false, again = false, asking = false, at = null, ended = false, byWorker = false;
 
@@ -125,24 +125,18 @@ export function attempts(run, chart) {
     layers.hidden = !!rows && !rows.rows;               // a sentence is enough, without axes
     order.show();
     put(colours, buttons("Colour", "timeline.colours", COLOURS));
-    placed();
   }
 
-  // Tells the bill where the picture is, which the line above the picture moves
-  function placed() {
-    const {top} = layers.getBoundingClientRect();
-    if (!layers.hidden) dispatchEvent(new CustomEvent("drawn", {detail: {node: layers, top: Math.round(top + scrollY), height}}));
-  }
-
-  // The names of the colours with their numbers
+  // The core time of the picture pressed into one bar, and the names of the colours with their parts of it
   let numbers = null, borders = false;         // whether the picture has the marks between two workers
   function key(results) {
     numbers = results;
     names.classList.remove("one-line");
-    const reasons = byReason(), of = results.states.tables.time.data.state;
-    const states = STATES.filter(name => !(reasons && name === "failed") && of.includes(name) && (!["recovery", "cancelled", "unfinished", "other"].includes(name) || shareOf(results.states, name) !== "0%")).map(name => ({series: name, ...named("core_states", name), mark: "stack", text: shareOf(results.states, name)}));
-    const lines = [...(reasons ? reasonsOf(results) : []), ...states].map(line => ({...line, off: isHidden(`${chart}.cores.${line.series}`)}));
-    put(names, lines.length ? legend([...lines, ...(borders ? [{label: "next worker", mark: "tick", colour: "limit"}] : [])], `${chart}.cores`) : null);
+    const reasons = byReason() ? reasonsOf(results) : [], time = new Map(rowsOf(results.states.tables.time).map(r => [r.state, r])), known = STATES.filter(name => time.get(name)?.core_s > 0);
+    const lines = known.flatMap(name => name === "failed" && reasons.length ? reasons : [{series: name, ...named("core_states", name), mark: "stack", text: `${percent(time.get(name).share)}, ${coreTime(time.get(name).core_s)}`}]), all = lines.map(line => `${chart}.cores.${line.series}`);
+    const of = name => name === "failed" && reasons.length ? reasons.map(line => `${chart}.cores.${line.series}`) : [`${chart}.cores.${name}`];
+    put(names, known.length ? h("div", {class: "core-time", "aria-hidden": "true"}, known.map(name => h("i", {"data-part": name, title: `${named("core_states", name).label} ${percent(time.get(name).share)}`, style: {"flex-grow": String(time.get(name).share), "--ink": ink(named("core_states", name).colour), opacity: of(name).every(isHidden) ? "0.25" : null}, onclick: event => press(all, of(name), event)}))) : null,
+      lines.length ? legend([...lines, ...(borders ? [{label: "next worker", mark: "tick", colour: "limit"}] : []), ...(state().lanes ? [{label: "These are the parts of all rows.", mark: "words"}] : [])], `${chart}.cores`) : null);
   }
 
   // What a row is now
@@ -187,7 +181,6 @@ export function attempts(run, chart) {
         frame();
         stretch();
         say();
-        placed();
         mark();
         if (pointsAt(svg)) pointAgain(svg, x);
       } while (again);

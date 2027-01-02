@@ -50,14 +50,19 @@ function ends(run, [a, b]) {
   return [start, end.slice(0, 10) === start.slice(0, 10) ? end.slice(11) : end];
 }
 
+const BURST = 1000;              // ms
+
 function controls(about) {
   const {run} = about;
   const words = h("button", {type: "button", class: "window", onclick: () => { words.hidden = true; fields.open(); }});
   const fields = typed(run, back => { words.hidden = false; if (back) words.focus(); });
   const marks = choice("Time marks", {start: "Since the start", clock: "Clock time"}, () => state().clock ? "clock" : "start", name => change({clock: name === "clock"}, "replace"));
-  const closer = () => { const [a, b] = shown(); zoom(0.5, (a + b) / 2); };
+  // Several clicks right after each other are one step for the button Back
+  let last = -Infinity;
+  const how = () => { const before = last; last = performance.now(); return last - before < BURST ? "replace" : "push"; };
+  const closer = () => { const [a, b] = shown(); zoom(0.5, (a + b) / 2, how()); };
   const button = (text, title, onclick) => h("button", {type: "button", title, "aria-label": title, onclick}, text);
-  const out = button("−", "Zoom out", () => { const [a, b] = shown(); further((a + b) / 2); }), into = button("+", "Zoom in", closer), all = h("button", {type: "button", onclick: whole}, "Whole run");
+  const out = button("−", "Zoom out", () => { const [a, b] = shown(); further((a + b) / 2, how()); }), into = button("+", "Zoom in", closer), all = h("button", {type: "button", onclick: () => whole()}, "Whole run");
   const chosen = filter(about);
   const node = h("div", {class: "strip-text"}, words, fields.node, h("div", {class: "zooms"}, marks.node, out, into, all), chosen.node);
 

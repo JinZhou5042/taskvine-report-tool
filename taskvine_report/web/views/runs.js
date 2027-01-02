@@ -4,12 +4,13 @@ import {h} from "../core/dom.js";
 import {clock, count, duration, size, some, zone} from "../core/format.js";
 import {to} from "../core/open.js";
 import {FRESH} from "../core/state.js";
+import {ink, named} from "../core/style.js";
 import {picture} from "../marks/picture.js";
 
 const state = {new: "Not read yet.  A click reads it", reading: "It is being read", failed: "It cannot be read"};
 
 // An old or cut log must not look like a healthy run
-const limits = run => [run.complete || run.headline.includes("log stops") ? null : "The log stops without an end of the manager.", run.checks_ok ? null : "Some numbers in this log do not agree with each other."].filter(Boolean);
+const limits = run => [run.complete || /log stops|no end of the manager/.test(run.headline) ? null : "The log stops without an end of the manager.", run.checks_ok ? null : "Some numbers in this log do not agree with each other."].filter(Boolean);
 
 const said = run => run.state === "ready" ? [h("p", {}, run.headline), h("p", {class: "quiet"}, `${clock(run, 0)} ${zone(run)}, ${duration(run.duration_s)}, ${run.failed_attempts ? `${count(run.failed_attempts)} of ${count(run.attempts)} attempts failed` : some(run.attempts, "attempt")}`), limits(run).map(text => h("p", {class: "quiet"}, text))]
   : h("p", {class: "quiet"}, run.error || `${state[run.state]}${run.bytes && run.state === "new" ? `, ${size(run.bytes)}` : ""}.`);
@@ -33,5 +34,6 @@ export function list() {
     });
     for (const {node} of here.splice(runs.length)) node.remove();
   }
-  return {node: h("section", {class: "card runs", "aria-labelledby": "runs-title"}, h("header", {}, head), rows), fill};
+  const key = h("ul", {class: "legend", "aria-label": "Colours of the pictures"}, ["success", "recovery", "failed", "waiting", "idle"].map(name => { const {label, colour} = named("core_states", name); return h("li", {class: "said"}, h("i", {class: "swatch", style: {"--ink": ink(colour)}}), h("span", {}, label)); }), h("li", {class: "said"}, h("span", {}, "cores over time, each run on its own scale")));
+  return {node: h("section", {class: "card runs", "aria-labelledby": "runs-title"}, h("header", {}, head), key, rows), fill};
 }

@@ -373,7 +373,7 @@ def stages(facts, attempts=None):
     "How far were the attempts at the workers?",
     (
         "Attempts of workflow and recovery tasks in each stage between the dispatch and the result, as the mean over "
-        "each step with the lowest and highest value.  All stages together are the attempts at the workers of load."
+        "each step with the lowest and highest value.  All stages together are the attempts that were at the workers."
     ),
     ("attempts", "sessions"),
     level_columns("attempts", ", ".join(f"{name} when {why}" for name, why in STAGES.items())),

@@ -235,9 +235,9 @@ BESIDE = {"execution": ("execution", "time until lost")}
 @metric(
     "How long or how large was each one, in the order in which they came?",
     (
-        "The same values as in distribution, in the order of the submission, which for an attempt is the moment when "
-        "it began to wait, and for a file that of its first copy.  With more values than rows, neighbours share a row "
-        "that has the smallest, the median and the largest one of them."
+        "The same values as in Task Time Distributions, in the order of the submission, which for an attempt is the "
+        "moment when it began to wait, and for a file that of its first copy.  With more values than rows, neighbours "
+        "share a row that has the smallest, the median and the largest one of them."
     ),
     ("attempts", "tasks", "waits", "files", "transfers"),
     {"main": {"series": ("", "the quantity, and for execution also time until lost"), **IN_ORDER}},

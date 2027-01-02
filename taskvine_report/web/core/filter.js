@@ -65,7 +65,7 @@ export function filter(run) {
       onclick: () => set(name, chosen.includes(value) ? chosen.filter(v => v !== value) : [...chosen, value])},
       h("span", {class: "tick"}, chosen.includes(value) ? "✓" : ""), h("span", {class: "word"}, name === "worker" ? `worker ${value}` : called(name, value), machine ? h("span", {class: "quiet"}, `, ${machine}`) : null), h("span", {class: "quiet number"}, some(attempts, "attempt"))))));
     values.scrollTop = down;
-    more.textContent = found.length > MOST ? `${count(found.length - MOST)} more, search for them.` : found.length ? name !== "kind" && known.kind.some(k => k.value === "recovery") ? "Attempts of recovery tasks are counted in." : "" : all.length ? "Nothing has these letters." : `No attempt in this time range has a ${NAMES[name]}.`;
+    more.textContent = found.length > MOST ? `${count(found.length - MOST)} more, search for them.` : found.length ? name !== "kind" && known.kind.some(k => k.value === "recovery") ? `Only what had an attempt in this time range.  Recovery attempts are included.` : "Only what had an attempt in this time range." : all.length ? "Nothing has these letters." : `No attempt in this time range has a ${NAMES[name]}.`;
   }
 
   function show() {

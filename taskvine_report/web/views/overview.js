@@ -6,8 +6,8 @@ import {h} from "../core/dom.js";
 import {inLog} from "../core/evidence.js";
 import {coreTime, count, duration, id, level, list, percent, perSecond, size, some, stamp, stamped, upper} from "../core/format.js";
 import {cardLink, cards, pages, rows as rowsLink, to} from "../core/open.js";
-import {state} from "../core/state.js";
-import {named} from "../core/style.js";
+import {change, state} from "../core/state.js";
+import {ink, named} from "../core/style.js";
 import {headline, rich} from "../core/terms.js";
 import {grid} from "../marks/table.js";
 import {lastSteps, spec} from "./laststeps.js";
@@ -26,30 +26,35 @@ export const conclusions = {
   id: "what-stands-out",
   title: "Key Findings",
   question: "Which facts of this run stand out?",
-  about: ["Failed tasks come first, and then the largest share.  The share is the core time that a fact is about, as part of the core time of all connected workers.  The same core time can count in several facts.  A fact that is about no core time has the share of its own kind instead, such as the transfers between machines.  It stands behind the others when that is less than half.", "At each moment the tasks that wait ask for some cores, and up to that many of the idle ones are counted.  A task counts with the cores that it got when it was sent, and one that was never sent with one core.  No line of the log says this.", "The log does not say why something happened, and this report does not say it either."],
+  about: ["Failed tasks come first, and then the largest share.  The share is the core time that a fact is about, as part of the core time of all connected workers.  The same core time can count in several facts.  The line below a title shows when it was, on the same scale of time as the charts.  A fact that is about no core time has the share of its own kind instead, such as the transfers between machines.  It stands behind the others when that is less than half.", "At each moment the tasks that wait ask for some cores, and up to that many of the idle ones are counted.  A task counts with the cores that it got when it was sent, and one that was never sent with one core.  No line of the log says this.", "The log does not say why something happened, and this report does not say it either."],
   whole: true,
   ask: {found: {metric: "conclusions", whole: true, all: true}},
   early: true,
   draw: ({found}, {run}) => { const all = rowsOf(found.tables.main); return h("div", {class: "all-facts"}, all.length ? all.map(r => article(r, run)) : h("p", {}, "None of the rules found something.")); },
 };
 
-// A fact with everything that the log has about it, and a link to the chart that it came from
+// The state of Task Execution Details whose core time a rule counts, which gives the fact its colour
+const STATE_OF = {cores_idle: "idle", long_tail: "idle", workers_unused: "idle", results_wait: "waiting", workers_gone_at_once: "failed", workers_lost: "failed", workers_reconnect: "failed", tasks_fail: "failed", libraries_do_not_start: "failed", files_lost: "recovery"};
+
+// A fact with its share, when it was, everything that the log has about it, and a link to the chart that it came from
 function article(r, run) {
   const length = run.run.duration_s, near = r.end - r.start >= 0.95 * length || r.end <= r.start ? null : [Math.max(0, Math.floor(r.start)), Math.min(length, Math.ceil(r.end))];
-  const hosts = JSON.parse(r.hosts), view = JSON.parse(r.view), share = shareOf(r), told = new Set();
-  return h("article", {class: "fact", id: `fact-${r.rule}`, "aria-labelledby": `fact-${r.rule}-title`}, h("h3", {id: `fact-${r.rule}-title`}, r.title),
-    h("div", {class: "facts with-lines"}, h("p", {}, rich(stamped(r.text, JSON.parse(r.moments)), hosts, told)), JSON.parse(r.details).map(text => h("p", {}, rich(text, hosts, told))),
-      share ? h("p", {}, `${share} of the ${r.share_of}${r.cost_core_s ? `, ${coreTime(r.cost_core_s)}` : ""}.`) : null,
-      h("p", {class: "links"}, r.card && pages[r.page] && cards[r.card] ? to({page: r.page, ...view}, {card: r.card, title: `On the page ${pages[r.page]}`}, cards[r.card]) : null, near ? to({from: near[0], to: near[1]}, {card: `fact-${r.rule}`}, `Show only ${stamp(near[0])} to ${stamp(near[1])}`) : null,
+  const hosts = JSON.parse(r.hosts), view = JSON.parse(r.view), moments = JSON.parse(r.moments), share = shareOf(r), told = new Set(), part = t => `${100 * t / length}%`;
+  const only = near && {from: near[0], to: near[1]}, card = `fact-${r.rule}`, colour = r.cost_core_s > 0 && STATE_OF[r.rule] ? named("core_states", STATE_OF[r.rule]).colour : "neutral";
+  return h("article", {class: "fact", id: card, "aria-labelledby": `${card}-title`}, h("b", {class: "share"}, share ?? ""),
+    h("header", {}, h("h3", {id: `${card}-title`}, r.title), share ? h("span", {class: "quiet"}, [r.title.includes(r.share_of) ? null : `of the ${r.share_of}`, r.cost_core_s ? coreTime(r.cost_core_s) : null].filter(Boolean).join(", ")) : null, only ? to(only, {card, class: "link when", title: "Show only this part of the run"}, `${stamp(near[0])} to ${stamp(near[1])}`) : null),
+    length > 0 ? h("div", {class: "span", "aria-hidden": "true"}, h("i", {style: {left: part(near?.[0] ?? 0), width: part(near ? near[1] - near[0] : length), "--ink": ink(colour)}, onclick: only ? () => change({...only, card}) : null, class: only ? "zooms-in" : null}), Object.values(moments).map(t => h("s", {style: {left: part(t)}}))) : null,
+    h("div", {class: "facts with-lines"}, h("p", {}, rich(stamped(r.text, moments), hosts, told), JSON.parse(r.details).map(text => ["  ", rich(text, hosts, told)])),
+      h("p", {class: "links"}, r.card && pages[r.page] && cards[r.card] ? to({page: r.page, ...view}, {card: r.card, title: `On the page ${pages[r.page]}`}, cards[r.card]) : null,
         LOST.includes(r.rule) ? cardLink("overview", "timeline", `${cards.timeline}, coloured by reason`, undefined, {pick: {...state().pick, "timeline.colours": "reason"}}) : null, r.table !== null && r.rows > 0 ? rowsLink(r.table, JSON.parse(r.where), rowsOfRule(r), null) : null,
         r.lines.length ? inLog(run, r.lines.map(line => ({label: "evidence", line})), undefined, `${r.lines.length === 1 ? "Line" : "Lines"} ${list(r.lines.map(id))} of the log`) : null)));
 }
 const shareOf = r => r.share > 0 ? percent(r.share, 1) : null;
 
-// The facts of a run as entries of the menu and of the bill, which stand beside the picture of the run and below the view that each of them came from.  They are asked for once
+// The facts of a run as entries of the menu, which stand below the view that each of them came from.  They are asked for once
 const asked = new WeakMap();
 export function factsOf(run) {
-  if (!asked.has(run)) asked.set(run, get(address(run, "conclusions")).then(found => rowsOf(found.tables.main).map(r => ({id: `fact-${r.rule}`, title: r.title, patch: {page: "overview"}, value: shareOf(r), rule: r.rule, costs: r.cost_core_s > 0, page: r.page, of: r.card}))));
+  if (!asked.has(run)) asked.set(run, get(address(run, "conclusions")).then(found => rowsOf(found.tables.main).map(r => ({id: `fact-${r.rule}`, title: r.title, patch: {page: "overview"}, value: r.share > 0 && !r.title.includes(r.share_of) ? `${shareOf(r)} of the ${r.share_of}` : null, rule: r.rule, costs: r.cost_core_s > 0, page: r.page, of: r.card}))));
   return asked.get(run);
 }
 
@@ -62,10 +67,12 @@ export const checks = {
   ask: {found: {metric: "conclusions", whole: true, all: true}},
   draw: ({found}, {run}) => tables(run, rowsOf(found.tables.checked)),
 };
+const LIMIT = " It stands out ";          // between what a rule counted and its limit
 function tables(run, checked) {
   const wrong = run.checks.filter(c => !c.ok), rows = ["below the limit", "nothing to look at", "nothing found"].flatMap(state => checked.filter(r => r.state === state));
   return [wrong.length ? grid({title: `${count(wrong.length)} of ${count(run.checks.length)} checks of the log do not hold`, whole: true, rows: wrong, columns: [{name: "Check", left: true, cell: c => upper(c.name)}, {name: "Found", left: true, long: true, cell: c => c.found}]}) : null,
-    grid({whole: true, nothing: "Every rule found something.", rows, columns: [{name: "Looked for", left: true, long: true, by: "about", cell: r => r.about}, {name: "Found", left: true, long: true, by: "state", cell: r => r.state === "nothing found" ? "nothing" : r.state === "below the limit" ? `below the limit, ${r.why.replace(/^[A-Z](?=[a-z])/, c => c.toLowerCase())}` : `nothing to look at, ${r.why}`}]})];
+    grid({whole: true, nothing: "Every rule found something.", rows, columns: [{name: "Looked for", left: true, by: "about", cell: r => r.about}, {name: "Found", left: true, long: true, by: "state", cell: r => r.state === "nothing found" ? "nothing" : r.state === "below the limit" ? r.why.split(LIMIT)[0].replace(/\.$/, "") : `nothing to look at, ${r.why}`},
+      {name: "Stands out", left: true, long: true, cell: r => r.state === "below the limit" ? r.why.split(LIMIT)[1].replace(/\.$/, "") : ""}]})];
 }
 
 // --------------------------------------------------------------------------------------------------- the picture
@@ -93,14 +100,15 @@ export const managerTime = {
 
 // --------------------------------------------------------------------------------------------------- all numbers
 
+const GROUPS = {size: "Size of the run", cores: "Core time", tasks: "Tasks and attempts", workers: "Workers", times: "Times of tasks", data: "Files and transfers", end: "End of the run"};
 export const mainNumbers = {
   id: "main-numbers",
   title: "Run Statistics",
   question: "How large was the run, and what came out of it?",
   whole: true,
   ask: {numbers: {metric: "numbers", whole: true, all: true}},
-  draw: ({numbers}) => grid({whole: true, rows: rowsOf(numbers.tables.main), columns: [{name: "Number", left: true, cell: r => h("span", {title: r.about}, upper(named("numbers", r.name).label))}, {name: "Value", cell: r => value(r)},
-    {name: "Made of", left: true, cell: r => r.whole === null ? "" : `${inUnit(r, r.part)} of ${inUnit(r, r.whole)}`}, {name: "What it is", left: true, long: true, cell: r => r.about}]}),
+  draw: ({numbers}) => grid({whole: true, group: r => GROUPS[r.group], rows: Object.keys(GROUPS).flatMap(name => rowsOf(numbers.tables.main).filter(r => r.group === name)), columns: [{name: "Number", left: true, cell: r => upper(named("numbers", r.name).label)}, {name: "Value", cell: r => value(r)},
+    {name: "Made of", left: true, cell: r => r.whole === null ? "" : `${inUnit(r, r.part)} of ${inUnit(r, r.whole)}`}, {name: "Definition", left: true, long: true, cell: r => h("span", {class: "quiet"}, r.about)}]}),
 };
 export const value = ({unit, value: v}) => v === null ? "not known" : unit === "share" ? percent(v, 1) : unit === "s" ? duration(v) : unit === "bytes" ? size(v) : unit === "per s" ? perSecond(v) : unit === "core s" ? coreTime(v) : level(v);
 // What a share is made of.  The group says whether it is core time, a time, bytes, or a number of things
@@ -114,6 +122,6 @@ const main = {...viewOf(timeline), make: (run, early) => {
 
 export function overview(run) {
   const nothing = missing(run), steps = run.counts.attempts ? [viewOf({...spec, made: lastSteps})] : [];
-  const views = nothing ? viewsOf(run, null, []) : [main, viewOf(picture), ...(run.performance ? [viewOf(managerTime)] : []), ...steps];
-  return [...views, viewOf(conclusions), viewOf(mainNumbers), viewOf(checks)];
+  const views = nothing ? viewsOf(run, null, []) : [main, viewOf(conclusions), viewOf(picture), ...(run.performance ? [viewOf(managerTime)] : []), ...steps];
+  return [...views, ...(nothing ? [viewOf(conclusions)] : []), viewOf(mainNumbers), viewOf(checks)];
 }

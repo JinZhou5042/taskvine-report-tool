@@ -24,8 +24,8 @@ export function gone(reason, n = 1) {
 }
 
 // The connections that did not end by plan, {lost, closed, stopped, unknown}, counted in the same groups everywhere, also in the lane of the axis
-export function unplanned({lost, closed, stopped, unknown = 0}) {
-  const parts = [[lost, "lost"], [closed, "closed by the manager"], [stopped, "ended by the worker"], [unknown, "ended and the log has no reason"]].filter(([n]) => n).map(([n, how]) => `${count(n)} ${how}`);
+export function unplanned({lost, closed, stopped, unknown = 0}, all) {
+  const parts = [[lost, "lost"], [closed, "closed by the manager"], [stopped, "ended by the worker"], [unknown, "ended and the log has no reason"]].filter(([n]) => n).map(([n, how]) => `${n === all ? n === 1 ? "" : "all " : `${count(n)} `}${how}`);
   return parts.length ? list(parts) : "no unplanned end";
 }
 
@@ -48,6 +48,8 @@ export const long = seconds => seconds === null ? "not known" : duration(seconds
 export const words = (value, most = 40) => value === null ? "unknown" : value.length > most ? h("span", {class: "cut", title: value, onclick: event => { event.target.textContent = value; }}, brief(value, most)) : value;
 // The end of a name tells machines apart.  Where there is little room the part that all of them share is left out, which is end, and
 // then the beginning is cut
+// The detail of an attempt.  For a limit the log has it as {"memory":[100,"MB"]}
+export const detailOf = text => { if (!text?.startsWith("{")) return text; try { return list(Object.entries(JSON.parse(text)).map(([name, [most, unit]]) => `${name.replaceAll("_", " ")} limit ${most} ${unit}`)); } catch { return text; } };
 export const machine = (host, most = 34, end = null) => machineLink(host, host === null || end === null ? brief(host, most) : tail(shorten(host, end), most));
 export const plural = (n, one, many = `${one}s`) => n === 1 ? one : many;
 export const all = (total, shown, which = "the first ") => total > shown ? `, ${which}${count(shown)} of ${count(total)}` : "";

@@ -232,7 +232,7 @@ def the_rest_of_the_overview(facts, text, page):
         after = shown.index(found["title"], at + 1)
         assert after > at and flat(found["text"]) in shown and flat(found["text"]) in said
         share = re.search(re.escape(found["title"]) + r", ([\d.]+%) of the core time", said)
-        assert not share or f"{share[1]} of the core time" in shown[after:]
+        assert not share or shown[:after].rstrip().endswith(share[1])  # it stands before the title
         at = after
 
     steps, block = page["last-steps"], text.partition("THE CRITICAL PATH\n")[2]
@@ -243,7 +243,7 @@ def the_rest_of_the_overview(facts, text, page):
     assert re.findall(r"^  at .*  task (\d+)  ", block, re.M) == [str(n) for n in steps["long"] if n is not None]
 
     tiles = flat(page["main-numbers"]["text"])
-    numbers = {row[0]: row[1] for row in page["main-numbers"]["rows"]}
+    numbers = {row[0]: row[1] for row in page["main-numbers"]["rows"] if len(row) > 1}
     line = lambda name: re.search(rf"^  {re.escape(name)}  +(.*)$", text, re.M)
     tasks = facts["tasks"].filter(facts["tasks"]["kind"] == "workflow")
     assert (
