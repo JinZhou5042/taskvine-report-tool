@@ -366,7 +366,7 @@ test("the clock time holds for the words, the fields, and the marks of all chart
   await open(page, request, "&page=workers&card=joins&from=2&to=7");
   const run = await runOf(request, ONE), clock = t => new Date(Math.floor((run.start_epoch + run.utc_offset_s + t) * 1000)).toISOString(), marks = async () => [...new Set(await page.locator(".strip .times text, .card svg .times text").allTextContents())];
   await page.getByRole("button", {name: "Clock time"}).click();
-  await quiet(page);
+  await rested(page);
   await expect(page.getByRole("button", {name: "Clock time"})).toHaveAttribute("aria-pressed", "true");
   const all = await marks();
   expect(await page.locator(".card svg .times text").count()).toBeGreaterThan(2);
@@ -374,7 +374,7 @@ test("the clock time holds for the words, the fields, and the marks of all chart
   await expect(words(page)).toContainText(clock(2).slice(0, 19).replace("T", " "));
   await page.reload();
   await page.locator(".card").first().waitFor();
-  await quiet(page);
+  await rested(page);
   expect(await marks()).toEqual(all);
   await words(page).click();
   await page.getByRole("textbox", {name: "Start of the time range"}).fill(clock(4).slice(11, 21));

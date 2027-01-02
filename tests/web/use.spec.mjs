@@ -591,6 +591,7 @@ test("a dotted word in a fact tells its meaning after a click and after Enter", 
   const facts = page.locator("a.fact-of");
   await facts.first().waitFor();
   for (let n = 0; n < await facts.count() && !await page.locator("main abbr[tabindex]").count(); n++) { await facts.nth(n).click(); await quiet(page); }
+  await rested(page);
   const word = page.locator("main abbr[tabindex]").first(), meaning = page.locator(".meaning"), before = page.url();
   await word.click();
   await expect(meaning).toContainText(await word.getAttribute("title"));

@@ -35,22 +35,25 @@ function wholeRows() {
   });
 }
 
-// The meaning of a dotted word, below it.  The browser closes it with Escape and with a click beside it
+// The meaning of a dotted word, below it.  The browser closes it with Escape and with a click beside it, and it closes when the word
+// has moved away.  A scroll that keeps the word in its place, as when a card above gets its numbers, leaves it open
 function meanings() {
   const box = h("div", {class: "meaning", popover: "auto", role: "status"});
   document.body.append(box);
+  let of = null, at = 0;
   const tell = (event, word) => {
     event.preventDefault();                       // in the line of a fact the word does not open the fact
     event.stopPropagation();
     box.replaceChildren(h("b", {}, word.dataset.term), h("p", {}, word.title));
     box.showPopover();
     const {left, bottom, top} = word.getBoundingClientRect(), {width, height} = box.getBoundingClientRect();
+    [of, at] = [word, top];
     box.style.left = `${Math.max(8, Math.min(left, document.documentElement.clientWidth - width - 8))}px`;
     box.style.top = `${bottom + 6 + height < innerHeight ? bottom + 6 : Math.max(8, top - 6 - height)}px`;
   };
   addEventListener("click", event => { const word = event.target.closest?.("abbr[data-term]"); if (word) tell(event, word); }, true);
   addEventListener("keydown", event => { if (["Enter", " "].includes(event.key) && event.target.matches?.("abbr[data-term]")) tell(event, event.target); }, true);
-  addEventListener("scroll", () => { if (box.matches(":popover-open")) box.hidePopover(); }, {passive: true});
+  addEventListener("scroll", () => { if (box.matches(":popover-open") && Math.abs(of.getBoundingClientRect().top - at) > 2) box.hidePopover(); }, {passive: true});
 }
 
 // Things of one kind beside each other are one stop for Tab, and the arrows go through them.  A group is a legend, the buttons of a choice,
