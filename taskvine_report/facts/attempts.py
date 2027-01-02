@@ -99,6 +99,7 @@ def raw_attempts(
     attempts = with_unsent_input(attempts, log)
     attempts = with_result_not_taken(attempts, log, library_runs)
     attempts = with_result(attempts, watched=len(log.rows("monitor_found")) > 0)
+    attempts = with_lost_state(attempts, log)
     attempts = with_detail(attempts, log, connections, state_changes)
     return with_first_sign(attempts, log, resources)
 
@@ -296,12 +297,27 @@ def with_result(attempts, watched):
     return attempts.with_columns(result=result, reason=reason)
 
 
+def with_lost_state(attempts, log):
+    """With a reason of its own where the program made the manager forget what a worker had, which stayed connected."""
+    wiped = log.rows("state_lost", "worker").drop_nulls("worker").select(session="worker", wiped_line="line")
+    if wiped.is_empty():
+        return attempts.with_columns(wiped_line=pl.lit(None, pl.Int64))
+    during = (pl.col("wiped_line") > pl.col("dispatched_line")) & (pl.col("wiped_line") < pl.col("end_line"))
+    lost = attempts.filter(pl.col("reason") == "worker lost").select(
+        "attempt", "session", "dispatched_line", "end_line"
+    )
+    lines = lost.join(wiped, "session").filter(during).group_by("attempt").agg(pl.col("wiped_line").max())
+    attempts = attempts.join(lines, "attempt", "left", maintain_order="left")
+    here = pl.col("wiped_line").is_not_null()
+    return attempts.with_columns(reason=pl.when(here).then(pl.lit("worker lost its state")).otherwise("reason"))
+
+
 def with_detail(attempts, log, connections, state_changes):
     """More words about the reason, and the line that says it."""
     left = connections.select("session", "left_reason", "left", left_reason_line="reason_line")
     attempts = attempts.join(left, "session", "left", maintain_order="left")
     with_worker = pl.col("reason") == "worker lost"
-    line = pl.coalesce("note_line", "unsent_line", "complete_line", "end_line")
+    line = pl.coalesce("wiped_line", "note_line", "unsent_line", "complete_line", "end_line")
     line = pl.when(with_worker).then(pl.coalesce("left_reason_line", "end_line")).otherwise(line)
     detail = pl.when(with_worker).then("left_reason").otherwise(log.word("limits"))
     # A code or a state that nobody knows stands there as the log says it

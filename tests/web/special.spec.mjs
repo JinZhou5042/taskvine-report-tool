@@ -112,3 +112,19 @@ test("the way back to another run does not ask the run that is left", async ({pa
   await expect(page.locator(".side svg").first()).toBeVisible();
   expect(asked.filter(url => url.includes(`/runs/${other}/details/`))).toEqual([]);
 });
+
+test("the field for the task in the middle takes one number and never makes one out of something else", async ({page, request}) => {
+  await open(page, request, "恢复 one", "&page=tasks&card=groups");
+  await quiet(page);
+  const box = page.locator("#groups input");
+  for (const text of ["1 2", "1.5", "abc"]) {
+    await box.fill(text);
+    await box.press("Enter");
+    expect(await box.evaluate(e => e.validity.valid), text).toBe(false);
+    await expect(box).toHaveValue(text);
+    expect(page.url()).not.toContain("groups.task");
+  }
+  await box.fill("1");
+  await box.press("Enter");
+  await expect(page).toHaveURL(/groups\.task%3A1/);
+});

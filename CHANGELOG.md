@@ -1,6 +1,6 @@
 # Changelog
 
-## 2027.1.2 - 2027-01-02
+## 2027.1.4 - 2027-01-02
 
 The tool was written again from the start. It has new pages, one command and a new parser.
 

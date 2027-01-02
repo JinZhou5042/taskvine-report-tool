@@ -87,6 +87,7 @@ LOST_WORDS = {
     "no heartbeat": "on a worker without a sign of life",
 }
 REASON_WORDS = {
+    "worker lost its state": "on a worker that lost its state",
     "forsaken": "forsaken by the worker",
     "send failed": "that could not be sent",
     "unknown": "without a reason in the log",
@@ -188,8 +189,12 @@ NUMBERS = {
     "tasks for each second": ("size", "per s", "tasks that succeeded, divided by the length of the run"),
     "data for each task": ("data", "bytes", "bytes moved to workers by transfers that worked, divided by all tasks"),
     "time without workers": ("workers", "share", "time with no worker connected, of the whole run"),
-    "useful": ("cores", "share", "core time in attempts that succeeded, recovery included, of all core time"),
-    "lost": ("cores", "share", "core time in failed attempts, of all core time"),
+    "useful": (
+        "cores",
+        "share",
+        "core time in attempts that succeeded, from their dispatch on, recovery included, of all core time",
+    ),
+    "lost": ("cores", "share", "core time in failed attempts, recovery included, of all core time"),
     "cancelled": ("cores", "share", "core time in attempts whose result was not retrieved, of all core time"),
     "waiting": ("cores", "share", "core time of finished attempts that waited for the manager, of all core time"),
     "idle": ("cores", "share", "core time without an attempt, of all core time"),
