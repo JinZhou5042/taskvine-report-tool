@@ -112,9 +112,9 @@ export const categories = {
 };
 
 // The tail of many attempts has few tasks, so the groups grow, with the same ends as on paper
-const ENDS = [0, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, Infinity], NEARLY_ALL = 0.99;
+const ENDS = [0, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, Infinity], FEW = 20;
 export function triesInGroups(rows) {
-  const most = rows.at(-1).attempts, ends = most <= 10 ? Array.from({length: most + 1}, (_, n) => n) : ENDS;
+  const most = rows.at(-1).attempts, ends = most <= FEW ? Array.from({length: most + 1}, (_, n) => n) : ENDS;
   return ends.map((to, n) => ({from: n ? ends[n - 1] + 1 : 0, to: Math.min(to, most)})).filter(({from, to}) => from <= to)
     .map(g => ({...g, inside: rows.filter(r => r.attempts >= g.from && r.attempts <= g.to)})).filter(g => g.inside.length)
     .map(({from, to, inside}) => ({from, to, tasks: inside.reduce((all, r) => all + r.tasks, 0), attempts: inside.reduce((all, r) => all + r.tasks * r.attempts, 0)}));
@@ -135,7 +135,7 @@ export const tries = {
   draw: ({tries}, {width}) => {
     const rows = rowsOf(tries.tables.main), most = rowsOf(tries.tables.most);
     if (!rows.length) return h("p", {class: "quiet"}, `no task ended ${here()}`);
-    const once = rows.find(r => r.attempts === 1)?.tasks ?? 0, groups = once >= NEARLY_ALL * tries.counted ? [] : triesInGroups(rows), half = width >= 1100 && most.length && groups.length;
+    const groups = rows.length > 1 ? triesInGroups(rows) : [], half = width >= 1100 && most.length && groups.length;
     const sent = ({from, to}) => !to ? "never sent" : from === to ? `sent ${often(to)}` : `sent ${count(from)} to ${count(to)} times`;
     return h("div", {class: half ? "split" : null}, !groups.length ? null : h("figure", {}, h("figcaption", {}, h("h3", {}, "Tasks by how often they were sent, and all attempts of these tasks")),
         bars(groups.map(g => ({label: sent(g), value: g.tasks, colour: "neutral", text: count(g.tasks), more: some(g.attempts, "attempt")})))),
@@ -143,7 +143,6 @@ export const tries = {
         {name: "Task", left: true, cell: r => link("task", r.task)}, {name: "Category", left: true, cell: r => category(r.category)},
         {name: "Attempts", cell: r => count(r.attempts)}, {name: "Without success", cell: r => count(r.failed)}, {name: "Time in these", cell: r => duration(r.lost_s)}, {name: "Result", left: true, cell: taskBecame}]}) : null);
   },
-  table: ({tries}) => [{rows: rowsOf(tries.tables.main), columns: [{name: "Attempts", cell: r => r.attempts ? count(r.attempts) : "never sent"}, {name: "Tasks", cell: r => count(r.tasks)}]}],
 };
 
 const during = name => named("wait_states", name).label;
@@ -160,12 +159,10 @@ export const waits = {
   },
   draw: ({waits, idle}, {width}) => {
     const rows = rowsOf(waits.tables.main), again = rowsOf(waits.tables.whole).slice(1);
-    return h("div", {class: width >= 1000 ? "split" : null}, !rows.some(r => r.seconds > 0) ? null : h("figure", {}, h("figcaption", {}, h("h3", {}, "Time in the queue, by the state at that time")), bars(rows.filter(r => r.seconds > 0).map(r => ({label: during(r.state), value: r.share, colour: "neutral", text: percent(r.share, 1)})), 1),
+    return h("div", {class: width >= 1000 ? "split" : null}, !rows.some(r => r.seconds > 0) ? null : h("figure", {}, h("figcaption", {}, h("h3", {}, "Time in the queue, by the state at that time")), bars(rows.filter(r => r.seconds > 0).map(r => ({label: during(r.state), value: r.share, colour: "neutral", text: percent(r.share, 1), more: some(r.waits, "wait")})), 1),
       again.map(r => h("p", {class: "quiet"}, `Recovery tasks are not in it.  They had ${some(r.waits, "wait")} with a median of ${took(r.p50_s)} and a mean of ${took(r.mean_s)}.`))),
       h("figure", {}, h("figcaption", {}, h("h3", {}, IDLE)), bars(rowsOf(idle.tables.time).map(r => ({...named("idle_states", r.state), value: r.share, text: percent(r.share ?? 0, 1), more: coreTime(r.core_s)})), 1)));
   },
-  table: ({waits, idle}) => [{title: "Time in the queue", rows: rowsOf(waits.tables.main), columns: [{name: "State", left: true, cell: r => during(r.state)}, {name: "Share of the time", cell: r => r.share === null ? "" : percent(r.share, 1)}, {name: "Waits with this state for most of the time", cell: r => count(r.waits)}]},
-    {title: IDLE, rows: rowsOf(idle.tables.time), columns: [{name: "State", left: true, cell: r => named("idle_states", r.state).label}, {name: "Core time", cell: r => coreTime(r.core_s)}, {name: "Share", cell: r => r.share === null ? "" : percent(r.share, 1)}]}],
 };
 
 const timeOf = (name, unit) => ({unit, write: duration, columns: ofTimes, first: "Category", group: value => value === "unknown" ? value : category(value), more: run => longest(run, name), zero: tooShort, open: found => openBar(name, found)});
@@ -223,11 +220,10 @@ export const feeds = {
     if (!edges.length) return h("p", {class: "quiet"}, "No task reads a file that another one made.");
     if (nodes.length > MOST_BOXES) return grid({rows: edges, columns: feedColumns});
     const titles = shortNames(nodes.map(n => n.category ?? "unknown"), 20);
-    return graph({width, label: "Categories of tasks and the files between them", nodes: nodes.map(n => ({id: n.category, title: titles.get(n.category ?? "unknown"), bad: n.failed_attempts > 0,
+    return [graph({width, label: "Categories of tasks and the files between them", nodes: nodes.map(n => ({id: n.category, title: titles.get(n.category ?? "unknown"), bad: n.failed_attempts > 0,
       lines: [some(n.tasks, "task"), ...(n.failed_attempts ? [`${count(n.failed_attempts)} without success`] : []), ...(own.has(n.category) ? [`feeds itself, ${some(own.get(n.category).files, "file")}`] : [])]})),
-      edges: edges.map(e => ({source: e.source, target: e.target, value: e.bytes, text: size(e.bytes), title: `${some(e.files, "file")}, ${size(e.bytes)}, read ${some(e.reads, "time")}`}))});
+      edges: edges.map(e => ({source: e.source, target: e.target, value: e.bytes, text: size(e.bytes), title: `${some(e.files, "file")}, ${size(e.bytes)}, read ${some(e.reads, "time")}`}))}), grid({rows: edges, columns: feedColumns})];
   },
-  table: ({feeds}) => [{rows: rowsOf(feeds.tables.edges), columns: feedColumns}],
 };
 const feedColumns = [{name: "Made by", left: true, cell: e => words(e.source, 40)}, {name: "Read by", left: true, cell: e => words(e.target, 40)}, {name: "Files", cell: e => count(e.files)}, {name: "Size", cell: e => size(e.bytes)}, {name: "Reads", cell: e => count(e.reads)}];
 
@@ -277,9 +273,9 @@ export const groups = {
       sizes.length > 1 ? grid({title: "How many groups have how many tasks", rows: sizes.toReversed(), columns: [{name: "Tasks", cell: r => count(r.tasks)}, {name: "Groups", cell: r => count(r.groups)}]}) : null),
     h("div", {class: "grid-of"}, titled, asked(at.task), at.task === null ? h("p", {class: "quiet"}, `The workflow has no task ${middle()}.`) : graph({width, small: 124, space: 10, label: "Tasks and the files between them",
       nodes: nodes.map(n => ({id: n.task, title: `Task ${id(n.task)}`, bad: n.failed_attempts > 0 || n.result === "failed", open: () => show("task", n.task), lines: [brief(n.category ?? "never sent", 15), n.ran_s === null ? named("task_result", n.result ?? "unfinished").label : `ran ${duration(n.ran_s)}`, [n.failed_attempts ? `${count(n.failed_attempts)} without success` : "", n.recoveries ? `${count(n.recoveries)} made again` : ""].filter(Boolean).join(", ")]})),
-      edges: edges.map(e => ({source: e.source, target: e.target, value: e.bytes, text: size(e.bytes), title: `${e.files === 1 ? e.name : `${e.name} and ${count(e.files - 1)} more`}, ${size(e.bytes)}${e.waited_s === null ? "" : e.waited_s < 0 ? `, there ${duration(-e.waited_s)} after the first dispatch of the reader` : `, there ${duration(e.waited_s)} before the first dispatch of the reader`}`}))}))];
+      edges: edges.map(e => ({source: e.source, target: e.target, value: e.bytes, text: size(e.bytes), title: `${e.files === 1 ? e.name : `${e.name} and ${count(e.files - 1)} more`}, ${size(e.bytes)}${e.waited_s === null ? "" : e.waited_s < 0 ? `, there ${duration(-e.waited_s)} after the first dispatch of the reader` : `, there ${duration(e.waited_s)} before the first dispatch of the reader`}`}))})),
+    edges.length ? grid({title: "Files between the tasks in the picture", rows: edges, columns: [{name: "Made by", cell: e => link("task", e.source)}, {name: "Read by", cell: e => link("task", e.target)}, {name: "Files", cell: e => count(e.files)}, {name: "First of them", left: true, cell: e => words(e.name, 40)}, {name: "Size", cell: e => size(e.bytes)}, {name: "There before the first dispatch of the reader", cell: e => e.waited_s === null ? "" : e.waited_s < 0 ? "no" : duration(e.waited_s)}]}) : null];
   },
-  table: ({near}) => [{title: "Files between the tasks in the picture", rows: rowsOf(near.tables.edges), columns: [{name: "Made by", cell: e => link("task", e.source)}, {name: "Read by", cell: e => link("task", e.target)}, {name: "Files", cell: e => count(e.files)}, {name: "First of them", left: true, cell: e => words(e.name, 40)}, {name: "Size", cell: e => size(e.bytes)}, {name: "There before the first dispatch of the reader", cell: e => e.waited_s === null ? "" : e.waited_s < 0 ? "no" : duration(e.waited_s)}]}],
 };
 
 export const tasks = run => viewsOf(run, "tasks", [ended, waits, categories, spread, order, tries, progress, load, recovery, feeds, links, groups]);

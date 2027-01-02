@@ -6,6 +6,7 @@ import {card, notesOf} from "../core/card.js";
 import {h, put, s} from "../core/dom.js";
 import {inLog} from "../core/evidence.js";
 import {brief, count, duration, id, list, percent, some, stamp, upper} from "../core/format.js";
+import {domain} from "../core/names.js";
 import {link, show} from "../core/open.js";
 import {onPointer, pointAgain, pointsAt} from "../core/pointer.js";
 import {printing} from "../core/print.js";
@@ -56,12 +57,11 @@ export const spec = {
 };
 
 export function lastSteps(run) {
-  const frame = card({...spec, metrics: ["last_steps"], onTable: () => table(), onAgain: () => asked.load()});
-  let results = null, width = 0, x = null, svg = null, cursor = null, now = null, tallest = 0;
-  const columns = [{name: "Began", left: true, cell: r => link("moment", r.start, stamp(r.start, run.run.duration_s < 100 ? 0.01 : 1))}, {name: "Took", cell: r => duration(r.seconds)}, {name: "Step", left: true, cell: r => [h("i", {class: `swatch ${step(r).hatched ? "hatched" : ""}`, style: {"--ink": ink(step(r).colour)}}), " ", says(r)]},
-    {name: "Task", left: true, cell: r => r.task === null ? "" : link("task", r.task)}, {name: "Attempt", cell: r => r.try === null ? "" : count(r.try)}, {name: "Category", left: true, cell: r => r.category === null ? "" : words(r.category, 28)}, {name: "Worker", left: true, cell: r => r.worker === null ? "" : [link("worker", r.worker), h("span", {class: "quiet"}, ", ", machine(r.host))]},
+  const frame = card({...spec, metrics: ["last_steps"], onAgain: () => asked.load()});
+  let results = null, end = null, width = 0, x = null, svg = null, cursor = null, now = null, tallest = 0;
+  const columns = [{name: "Began", left: true, by: "start", cell: r => link("moment", r.start, stamp(r.start, run.run.duration_s < 100 ? 0.01 : 1))}, {name: "Took", by: "seconds", cell: r => duration(r.seconds)}, {name: "Step", left: true, by: "what", cell: r => [h("i", {class: `swatch ${step(r).hatched ? "hatched" : ""}`, style: {"--ink": ink(step(r).colour)}}), " ", says(r)]},
+    {name: "Task", left: true, by: "task", cell: r => r.task === null ? "" : link("task", r.task)}, {name: "Attempt", by: "try", cell: r => r.try === null ? "" : count(r.try)}, {name: "Category", left: true, by: "category", cell: r => r.category === null ? "" : words(r.category, 16)}, {name: "Worker", left: true, by: "worker", cell: r => r.worker === null ? "" : [link("worker", r.worker), h("span", {class: "quiet"}, ", ", machine(r.host, 34, end))]},
     {name: LOG, left: true, cell: r => r.line === null ? "" : inLog(run, [{label: r.what === "lost" ? "end" : "sent", line: r.line}])}];
-  const table = () => { if (results) put(frame.table, grid({rows: rowsOf(results.steps.tables.main), columns})); };
 
   // The legend keeps its height when a shorter time range has fewer entries, so that the cards below stay where they are
   const keepHeight = head => { tallest = Math.max(tallest, head.offsetHeight); head.style.minHeight = `${tallest}px`; };
@@ -75,7 +75,6 @@ export function lastSteps(run) {
     x = timeScale(window, width);
     frame.tell(spec.tell(results));
     frame.note(notesOf(results), results);
-    if (!frame.table.hidden) table();
     if (!rowsOf(results.steps.tables.tasks).length) { cursor = now = null; put(frame.plot); return; }
     const [x0, x1] = x.range(), axis = timeTicks(x, run.run), layer = s("g", {}), at = t => Math.max(x0, Math.min(x1, x(t)));
     cursor = s("line", {class: "cursor", y1: 0, y2: HEIGHT, visibility: "hidden"});
@@ -93,14 +92,14 @@ export function lastSteps(run) {
     follow(svg, layer, () => x, () => HEIGHT, ({time}) => { const r = find(time); return r?.task != null ? () => show("task", r.task) : () => openMoment(time); });
     svg.addEventListener("keydown", event => keyed(event, (window[0] + window[1]) / 2));
     put(frame.plot, h("figure", {}, h("figcaption", {}, h("h3", {}, tooNarrow(seen, x1 - x0) ? "The steps, by their part of the time in each bar" : "The steps"), names(spec.parts(results))), svg),
-      longest.length ? grid({title: longest.length === 1 ? `The step that took at least ${percent(LONG)} of the run` : `The ${count(longest.length)} steps that took at least ${percent(LONG)} of the run`, rows: longest, columns}) : null);
+      grid({title: `All ${some(all.length, "step")}${longest.length ? `, ${count(longest.length)} of them took at least ${percent(LONG)} of the run` : ""}`, sort: "steps.sort", first: "-seconds", rows: all, columns}));
     keepHeight(svg.previousElementSibling);
     markNow([{now}], x);
     if (under) pointAgain(svg, x);
   }
 
   const find = t => rowsOf(results.steps.tables.main).find(r => r.start <= t && r.end >= t && r.end > r.start);
-  const asked = asking({ask: spec.ask, run, frame}, found => { results = found; paint(); });
+  const asked = asking({ask: spec.ask, run, frame}, found => { results = found; end = domain(rowsOf(found.steps.tables.main).map(r => r.host).filter(Boolean)); paint(); });
   const size = new ResizeObserver(() => { const now = frame.node.firstElementChild.clientWidth; if (now && now !== width) paint(); });
   size.observe(frame.node);
   const stops = [asked.stop, () => size.disconnect(), listen((_, changed) => {

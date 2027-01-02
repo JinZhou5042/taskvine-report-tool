@@ -3,7 +3,7 @@
 import {asking} from "./asking.js";
 import {card, notesOf} from "./card.js";
 import {h, put, s} from "./dom.js";
-import {duration, level, mark, some, stamp, otherStamp} from "./format.js";
+import {duration, level, mark, stamp, otherStamp} from "./format.js";
 import {isHidden, legend} from "./legend.js";
 import {opened} from "./open.js";
 import {onPointer, point, pointAgain, pointsAt} from "./pointer.js";
@@ -29,7 +29,7 @@ export function markNow(plots, x) {
 }
 
 export function timeCard(spec, run, early = false) {
-  const frame = card({...spec, run, metrics: Object.values(spec.ask).map(a => a.metric), onTable: () => fillTable(), onAgain: () => asked.load()});
+  const frame = card({...spec, run, metrics: Object.values(spec.ask).map(a => a.metric), onAgain: () => asked.load()});
   const charts = h("div", {}), part = spec.part?.(run, spec.id);         // a part draws by itself below the rows, on the same axis
   frame.plot.append(charts, ...(part ? [part.node] : []));
   let results = null, lines = new Map(), rows = [], loaded = null, width = 0, wide = 0, x = null, edges = [], mine = null;
@@ -56,7 +56,7 @@ export function timeCard(spec, run, early = false) {
   // ---------------------------------------------------------------------------------------------------- drawing
 
   function paint() {
-    width = frame.node.firstElementChild.clientWidth;           // the title is always there, also when the table hides the plots
+    width = frame.node.firstElementChild.clientWidth;           // the title is always there
     if (!results || width < 50) return;
     const window = shown();
     x = timeScale(window, width);
@@ -98,31 +98,6 @@ export function timeCard(spec, run, early = false) {
     frame.node.classList.toggle("old", loaded !== String(isWhole() ? null : window));      // the numbers are still those of the last window
     frame.tell(spec.tell?.(results));
     frame.note(notesOf(results), results);
-    if (!frame.table.hidden) fillTable();
-  }
-
-  // Everything that the plots show, also the lines that are switched off
-  function fillTable() {
-    if (!results) return;
-    const shown = spec.numbers ? spec.numbers.map(row => ({row, all: linesOf(row)})) : rows, edges = shown.flatMap(r => r.all)[0]?.edges || [];
-    if (edges.length < 2) { put(frame.table, h("p", {class: "quiet"}, "There are no numbers to list here.")); return; }
-    const all = shown.flatMap(({row, all}) => all.map((line, n) => ({...line, first: !n, write: row.unit?.write ?? level}))), exact = Math.min(1, (edges.at(-1) - edges[0]) / 2000), old = frame.table.querySelector(".scroll");
-    const scroll = h("div", {class: "scroll", tabindex: 0, role: "region", "aria-label": `${spec.title} as a table`}, h("table", {},
-      h("thead", {}, h("tr", {}, h("th", {colspan: 2}), shown.map(({row, all}) => all.length ? h("th", {class: "group first", scope: "colgroup", colspan: all.length}, row.label) : null)),
-        h("tr", {}, h("th", {scope: "col"}, "from"), h("th", {scope: "col"}, "to"), all.map(line => h("th", {scope: "col", class: line.first ? "first" : null}, line.label)))),
-      h("tbody", {}, edges.slice(0, -1).map((t, n) => h("tr", {}, h("td", {}, stamp(t, exact)), h("td", {}, stamp(edges[n + 1], exact)), all.map(line => h("td", {class: line.first ? "first" : null}, isRange(line) ? between(line, n, line.write) : line.write(line.value[n]))))))));
-    const text = h("p", {class: "quiet"}), border = h("div", {class: "frame-of-table"}, scroll);
-    const look = () => {
-      const {scrollWidth: w, clientWidth: cw, scrollHeight: t, clientHeight: ct, scrollLeft: l, scrollTop: d} = scroll;
-      border.classList.toggle("more-right", w - cw - l > 2);
-      border.classList.toggle("more-down", t - ct - d > 2);
-      const ways = [w - cw > 2 ? "to the side" : null, t - ct > 2 ? "down" : null].filter(Boolean).join(" and ");
-      text.textContent = `${some(edges.length - 1, "row")} and ${some(all.length, "column")} of numbers${ways ? `, scroll ${ways} to see all of them` : ""}.`;
-    };
-    scroll.addEventListener("scroll", look, {passive: true});
-    frame.table.replaceChildren(text, border);
-    if (old) scroll.scrollTo(old.scrollLeft, old.scrollTop);
-    look();
   }
 
   // ---------------------------------------------------------------------------------------------------- pointing

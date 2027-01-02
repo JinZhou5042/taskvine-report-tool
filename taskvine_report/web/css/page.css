@@ -286,13 +286,6 @@ dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .lines .this { background: var(--alert); }
 
 /* Tables.  A shade at the side says that there is more of it */
-.table { margin-top: 12px; }
-.frame-of-table { position: relative; margin-top: 8px; }
-.frame-of-table .scroll { background: none; }
-.frame-of-table::before, .frame-of-table::after { content: ""; position: absolute; z-index: 2; pointer-events: none; opacity: 0; }
-.frame-of-table::before { top: 0; bottom: 0; right: 0; width: 24px; background: linear-gradient(to left, var(--axis), transparent); }
-.frame-of-table::after { left: 0; right: 0; bottom: 0; height: 24px; background: linear-gradient(to top, var(--axis), transparent); }
-.more-right::before, .more-down::after { opacity: 0.7; }
 /* The card covers the shade at an end of a table, so it is only there while more follows */
 .scroll { overflow: auto; max-height: max(320px, calc(100vh - var(--bar, 0px) - 130px)); background: linear-gradient(to right, var(--card) 40%, transparent) left / 48px 100% no-repeat local, linear-gradient(to left, var(--card) 40%, transparent) right / 48px 100% no-repeat local, linear-gradient(to right, var(--axis), transparent) left / 14px 100% no-repeat, linear-gradient(to left, var(--axis), transparent) right / 14px 100% no-repeat; }
 .scroll.whole { max-height: none; margin-top: 12px; }
@@ -491,9 +484,10 @@ svg.opens { cursor: pointer; }
 .track .hatched { background: repeating-linear-gradient(135deg, var(--ink) 0 1.6px, transparent 1.6px 4px); box-shadow: inset 0 0 0 1px var(--ink); }
 .tip-of { opacity: 0.8; }
 .matrix-and .grid-of h3 { line-height: 18px; }
-@media (min-width: 1480px) {
-  .matrix-and { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 24px; align-items: start; }
-}
+#last-steps .scroll :is(th, td) { padding-left: 6px; padding-right: 6px; }
+#last-steps .scroll :is(th, td):first-child { padding-left: 0; }
+@media (min-width: 900px) { #last-steps .scroll td:nth-child(3) { white-space: normal; min-width: 170px; } }
+.matrix-and { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 24px; align-items: start; }
 @media (min-width: 1480px) { .flow-and { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 24px; align-items: center; } }
 
 /* Bars and words with little to say */

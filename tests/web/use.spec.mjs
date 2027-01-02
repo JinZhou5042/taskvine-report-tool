@@ -332,16 +332,16 @@ test("lines of the log have their numbers, and the one that is meant is in sight
   expect(from >= top && to <= bottom).toBe(true);
 });
 
-test("the table takes the place of the chart, and its button brings the chart back", async ({page, request}) => {
-  await open(page, request, PICTURE);
-  const card = page.locator("#what-happened"), button = card.getByRole("button", {name: "Table", exact: true});
-  await button.click();
-  await expect(card.locator("> .table table")).toBeVisible();
-  await expect(plot(page)).toBeHidden();
-  await expect(button).toHaveAttribute("aria-pressed", "true");
-  await button.click();
-  await expect(card.locator("> .table")).toBeHidden();
-  await expect(plot(page)).toBeVisible();
+test("no card hides its table behind a button", async ({page, request}) => {
+  for (const name of ["overview", "tasks", "workers", "data"]) {
+    await open(page, request, `&page=${name}`);
+    await rested(page);
+    await expect(page.getByRole("button", {name: "Table", exact: true})).toHaveCount(0);
+    expect(await page.locator("main .card table").evaluateAll(all => all.filter(table => !table.getClientRects().length).length)).toBe(0);
+  }
+  await open(page, request, "&page=workers");
+  await rested(page);
+  await expect(page.locator("#lifetimes thead th")).toHaveText(["End", "Connections", "Began in this run", "Never got a task", "Median length"]);
 });
 
 test("one of export and explanation is open, and Escape, its button and a click beside close it", async ({page, request}) => {

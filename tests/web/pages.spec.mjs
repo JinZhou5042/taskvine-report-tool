@@ -273,20 +273,9 @@ test("lines are switched off and shown alone", async ({page, request}) => {
   expect(await pressed()).toBe(n);
 });
 
-test("the table has the numbers of the picture, and the help says where they come from", async ({page, request}) => {
+test("the help of a card says where its numbers come from", async ({page, request}) => {
   await open(page, request, "恢复 one", PICTURE);
   const card = page.locator("#what-happened");
-  await button(card, "Table").click();
-  const answer = await (await request.get(`/api/v2/runs/${(await ids(request))["恢复 one"]}/metrics/attempts_ended?by=result&where=%7B%22kind%22%3A%5B%22workflow%22%5D%7D`)).json(), {data} = answer.tables.main;
-  const headers = await card.locator("thead tr:last-child th").allInnerTexts(), column = headers.lastIndexOf("succeeded");
-  const drawn = await card.locator(".legend :is(button, .said)").evaluateAll(all => all.map(b => (b.querySelector("span") ?? b).firstChild.textContent.trim()));
-  expect(headers.slice(2)).toEqual(drawn);                        // every line of the chart is in the table
-  await expect(card.locator(".table > p")).toHaveText(/ rows and \d+ columns of numbers, scroll .*down to see all of them\./);
-  await expect(card.locator(".more-down")).toBeVisible();
-  await card.locator(".scroll").evaluate(e => e.scrollTo(e.scrollWidth, e.scrollHeight));
-  await expect(card.locator(".more-down, .more-right")).toHaveCount(0);
-  const shown = await card.locator("tbody tr").evaluateAll((rows, column) => rows.map(r => Number(r.cells[column].innerText.replaceAll(",", ""))), column);
-  expect(shown).toEqual(data.count.filter((_, n) => data.series[n] === "success"));
   await button(card, "Explain Cores, attempts and workers").click();
   await expect(card.locator(".help")).toContainText("Cores in each state of the timeline");
   await expect(card.locator(".help code").first()).toBeVisible();
@@ -709,7 +698,7 @@ for (const [name, title] of Object.entries(PAGES)) {
     expect(edges.size, JSON.stringify([...edges])).toBe(1);
   });
 
-  test(`the page about ${title} says nothing that is no text, and every table opens`, async ({page, request}) => {
+  test(`the page about ${title} says nothing that is no text`, async ({page, request}) => {
     test.slow();
     const nothing = name === "tasks" ? {category: ["nothing has this"]} : {host: ["nothing has this"]};
     for (const [run, rest] of [["恢复 one", ""], ["stopped", ""], ...(name === "overview" ? [["troubled", ""]] : []), ["恢复 one", "&from=0.001&to=0.002"], ["恢复 one", `&where=${encodeURIComponent(JSON.stringify(nothing))}`]]) {
@@ -717,11 +706,6 @@ for (const [name, title] of Object.entries(PAGES)) {
       const text = async id => expect(await page.locator("main").innerText(), id).not.toMatch(NOT_A_TEXT);
       await text(run);
       await expect(page.locator(".card > .wrong:visible")).toHaveCount(0);
-      for (const id of await cardsOf(page)) for (const table of await page.locator(`#${id} .actions`).getByRole("button", {name: "Table", exact: true}).all()) {
-        await table.click();
-        await expect(page.locator(`#${id} > .table`).first()).toBeVisible();
-      }
-      await text(`${run} with its tables`);
     }
   });
 

@@ -152,7 +152,6 @@ export const map = {
       },
     };
   },
-  table: ({map}) => [{title: "The rows of the picture, for the whole run", rows: rowsOf(map.tables.rows), columns: [{name: "Row", cell: r => count(r.row + 1)}, {name: "Machine", left: true, cell: r => nameOf(r, "")}, {name: "Connections", cell: r => count(r.sessions)}, {name: "Core time in attempts without success", cell: r => coreTime(r.lost_core_s)}]}],
 };
 
 // ------------------------------------------------------------------------------------------------------ workers over time
@@ -256,7 +255,7 @@ export const stays = {
       },
     };
   },
-  table: ({stays}) => [{rows: rowsOf(stays.tables.groups), columns: [{name: "End", left: true, cell: r => named("lifetimes", r.group).label}, {name: "Connections", cell: r => count(r.sessions)}, {name: `Began ${here()}`, cell: r => count(r.joined)}, {name: "Never got a task", cell: r => count(r.unused)}, {name: "Median length", cell: r => duration(r.p50_s)}]}],
+  after: ({stays}) => grid({rows: rowsOf(stays.tables.groups), columns: [{name: "End", left: true, cell: r => named("lifetimes", r.group).label}, {name: "Connections", cell: r => count(r.sessions)}, {name: `Began ${here()}`, cell: r => count(r.joined)}, {name: "Never got a task", cell: r => count(r.unused)}, {name: "Median length", cell: r => duration(r.p50_s)}]}),
 };
 // The reasons in the colours of the dots, a dot for those that never got a task, and the line, which all can be switched off
 const reasonsOf = stays => rowsOf(stays.tables.groups).map(r => { const {hatched, ...look} = named("lifetimes", r.group, "failed-3"); return {series: r.group, ...look, mark: hatched ? "square" : "dot", text: withDots(r.sessions, r.joined)}; });

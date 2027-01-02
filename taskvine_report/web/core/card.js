@@ -1,4 +1,4 @@
-// The frame of every chart, with its fact, its title, the explanation, the table and the notes.
+// The frame of every chart, with its fact, its title, the explanation and the notes.
 
 import {h, put} from "./dom.js";
 import {exporting} from "./export.js";
@@ -31,18 +31,12 @@ const WHOLE = "Whole run";
 
 // The fact that tell gives stands first and large, and the title below it names the chart.  The question and about are in the explanation.
 // room is about how high the card will be, so that before the first numbers come not all cards of a page look as if they were on the screen
-export function card({id, title, question, metrics, onTable, onAgain, leads, run, room, whole, each, about: more = []}) {
+export function card({id, title, question, metrics, onAgain, leads, run, room, whole, each, about: more = []}) {
   const file = exporting(id, run, each?.());
-  const plot = h("div", {class: "plot"}), table = h("div", {class: "table", hidden: true, id: `${id}-table`}), help = h("div", {class: "help", id: `${id}-help`});
+  const plot = h("div", {class: "plot"}), help = h("div", {class: "help", id: `${id}-help`});
   const told = h("p", {class: "told", hidden: true}), notes = h("div", {class: "notes"}), limits = h("div", {class: "limits"}), wrong = h("div", {class: "wrong", hidden: true});
   const late = h("p", {class: "late quiet", role: "status", hidden: true}, "Loading the numbers");
   let last = null;
-  const numbers = onTable && h("button", {type: "button", "aria-pressed": "false", onclick: () => {
-    table.hidden = !table.hidden;
-    plot.hidden = !table.hidden;
-    numbers.setAttribute("aria-pressed", String(!table.hidden));
-    if (!table.hidden) onTable();
-  }}, "Table");
   const figure = popup("Export", file.panel, {fill: file.fill}), explained = popup("i", help, {class: "info", title: `What ${title} shows`, "aria-label": `Explain ${title}`,
     fill: async () => help.replaceChildren(h("p", {}, h("b", {}, question)), ...more.map(text => h("p", {}, text)), ...explain(await about(), metrics, last), meanings(node))});
   figure.node.hidden = true;
@@ -51,11 +45,11 @@ export function card({id, title, question, metrics, onTable, onAgain, leads, run
   // A check of the log that does not hold is said once, in the view of the checks.  The cards that it touches have a small mark
   const mark = h("button", {type: "button", class: "touched", hidden: true, title: "A check of the log does not hold for these numbers", onclick: () => dispatchEvent(new CustomEvent("checks"))}, "check");
   const node = h("section", {class: "card", id, "aria-labelledby": `${id}-title`},
-    h("header", {}, h("div", {}, h("h2", {id: `${id}-title`}, title), whole ? h("span", {class: whole === true ? "of-whole" : "of-whole over-all"}, whole === true ? WHOLE : whole) : null, mark), h("div", {class: "actions"}, numbers, figure.node, explained.node)),
-    told, late, wrong, limits, plot, table, notes, lists.length ? h("p", {class: "links"}, lists.map(({node}) => node)) : null);
+    h("header", {}, h("div", {}, h("h2", {id: `${id}-title`}, title), whole ? h("span", {class: whole === true ? "of-whole" : "of-whole over-all"}, whole === true ? WHOLE : whole) : null, mark), h("div", {class: "actions"}, figure.node, explained.node)),
+    told, late, wrong, limits, plot, notes, lists.length ? h("p", {class: "links"}, lists.map(({node}) => node)) : null);
   if (room) node.style.minHeight = `${room}px`;
   return {
-    node, plot, table,
+    node, plot,
     tell: text => { told.hidden = !text; put(told, text ? headline(typeof text === "string" ? text[0].toUpperCase() + text.slice(1) : text) : null); },
     note: (lines, results = null) => { last = results; if (results) for (const {node, some} of lists) node.hidden = !!some && !some(results); mark.hidden = !lines.some(line => line.check); for (const [place, above] of [[limits, true], [notes, false]]) place.replaceChildren(...lines.filter(line => !line.check && !!line.above === above).map(({text}) => h("p", {class: "quiet"}, text))); },
     // how is "mark", or "words" when it takes long, or null at the end
