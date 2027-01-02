@@ -14,6 +14,7 @@ import polars as pl
 
 from ..formatting import ENDS, count, level, percent, size, took
 from ..metrics.core import narrow, overlapping
+from ..metrics.load import STAGES
 from .look import IDLE, STYLE, words_and_colour
 
 
@@ -291,8 +292,24 @@ def cached_rows(results):
             84,
             "nothing was in the caches",
             unit="bytes",
-        )
+        ),
+        Row(
+            "copied",
+            "Put into the caches since the beginning of the run",
+            [
+                Line("copied", "copies", "line", at_the_end("copied", "copies")),
+                Line("copied", "files", "line", at_the_end("copied", "files"), dash=True),
+                Line("copied", "made", "line", at_the_end("copied", "made")),
+            ],
+            56,
+            "no file had been copied",
+            unit="bytes",
+        ),
     ]
+
+
+def at_the_end(ask, series):
+    return lambda results: size(pick(results[ask], "whole", series, "high"))
 
 
 def copy_rows(results):
@@ -587,7 +604,7 @@ TIMES, SIZES = (
     {name: words_and_colour("distribution", name)[0] for name in names}
     for names in (
         ("execution", "waiting", "response", "time until lost", "retrieval"),
-        ("input size", "output size", "transfer speed", "retention"),
+        ("input size", "output size", "transfer speed", "retention", "other retention", "most copies"),
     )
 )
 SHOWS = {"busy": "Cores in use", "lost": "Cores in attempts without success"}
@@ -627,7 +644,8 @@ FIGURES = {f.id: f for f in (
            lines=("cores", "attempts", "queue", "workers"),
            replaces="Core Occupancy, Worker Capacity, Worker Concurrency, Worker Joins and Leaves"),
     Figure("attempts-over-time", "Attempts over time",
-           "How many attempts were at the workers, how did they end, and how many tasks waited?", {"load": Ask("load")},
+           "How many attempts were at the workers, how did they end, and how many tasks waited?",
+           {"load": Ask("load"), "stages": Ask("attempt_stages"), "sent": Ask("attempts_sent")},
            rows=[
                Row("running", "Attempts at the workers", [
                    *(Line("load", s, "stack", mean("load", s), optional=s in RUNNING[2:5])
@@ -637,7 +655,15 @@ FIGURES = {f.id: f for f in (
                    "no attempt was running", quiet=MEAN),
                Row("queue", "Waiting in the queue",
                    [Line("load", s, "stack", mean("load", s), optional=s == "queued recovery")
-                    for s in ("queued tasks", "queued recovery")], 44, "no task was waiting", quiet=MEAN)],
+                    for s in ("queued tasks", "queued recovery")], 44, "no task was waiting", quiet=MEAN),
+               Row("stages", "The same attempts by how far they were",
+                   [Line("stages", s, "stack", mean("stages", s), optional=s not in ("running", "retrieval"))
+                    for s in STAGES], 72, "no attempt was running", quiet=MEAN),
+               Row("sent", "Attempts sent, those after the first below the line",
+                   [Line("sent", "first", "bars", total("sent", "first")),
+                    Line("sent", "recovery", "bars", total("sent", "recovery"), optional=True),
+                    Line("sent", "again", "bars", total("sent", "again"), side=-1)], 56,
+                   "no attempt was sent", per_bucket=True)],
            replaces="Workflow Pressure, Task Concurrency, Waiting Retrieval by Worker"),
     Figure("attempts-ended", "How attempts ended",
            "When did attempts end without success, and with which reason in the log?", workflow_and_recovery("reason"),
@@ -665,7 +691,7 @@ FIGURES = {f.id: f for f in (
     Figure("times", "How long things took",
            "How long did tasks wait and run, and which of them took much longer than the others?",
            {"spread": Ask("distribution", lambda what: {"what": what})}, draw="times", data=main_of("spread"),
-           choices=(Choice("what", TIMES),),
+           choices=(Choice("times.what", TIMES),),
            replaces="Task Latency Distribution, Task Response Time, Task Execution Time, Task Retrieval Time"),
     Figure("dependencies", "Files between kinds of tasks", "Which kinds of tasks make the files that others need?",
            {"feeds": Ask("dependencies")}, draw="dependencies", data=main_of("feeds", "edges"),
@@ -714,8 +740,8 @@ FIGURES = {f.id: f for f in (
            replaces="Transfer Throughput"),
     Figure("cached-bytes", "Data in the caches",
            "How much data was at the workers, and how much of it were further copies?",
-           {"cached": Ask("cached_bytes"), "one": Ask("distinct_bytes")},
-           rows=cached_rows, lines=("cached",), nothing="Nothing was in the caches",
+           {"cached": Ask("cached_bytes"), "one": Ask("distinct_bytes"), "copied": Ask("copied_bytes")},
+           rows=cached_rows, lines=("cached", "copied"), nothing="Nothing was in the caches",
            replaces="Cumulative Data Created"),
     Figure("hits", "Inputs at the start of an attempt",
            "Which inputs needed no new transfer, and from where did the others come?", {"hits": Ask("cache_hits")},

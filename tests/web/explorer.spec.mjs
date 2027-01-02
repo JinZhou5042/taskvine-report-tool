@@ -1,5 +1,6 @@
 // What the lists find, how it says it, and the ways from a number to its rows.
 import {expect, test} from "@playwright/test";
+import {rested} from "./rest.mjs";
 
 let said;
 test.beforeEach(({page}) => { said = []; page.on("pageerror", e => said.push(String(e))); });
@@ -10,7 +11,7 @@ const ids = async request => Object.fromEntries((await (await request.get("/api/
 async function open(page, request, rest = "", name = "恢复 one") {
   await page.goto(`/?run=${(await ids(request))[name]}${rest}`);
   await page.locator("main").locator(":is(.card, .against):visible").first().waitFor();
-  await quiet(page);
+  await rested(page);
 }
 const find = what => `&page=explorer&find=${encodeURIComponent(JSON.stringify(what))}`;
 const told = page => page.locator(".explorer .rows-told"), rows = page => page.locator(".explorer tbody tr:not(.under)");
@@ -77,7 +78,7 @@ test("the longest run is two clicks away, and is named where the times are", asy
   expect((await column(page, "Ran"))[0]).toBe(longest);
   expect((await column(page, "Task"))[0]).toBe(task);
   await open(page, request, "&page=tasks&card=times");
-  const sentence = page.locator("#times .longest");
+  const sentence = page.locator("#times [data-what=execution] .longest");
   await expect(sentence).toContainText(/The longest one is .*, attempt \d+ of task \d+\./);
   await sentence.getByRole("link").first().click();
   await expect(page.locator(".side h2")).toContainText(/^Task \d+, attempt/);
@@ -85,8 +86,8 @@ test("the longest run is two clicks away, and is named where the times are", asy
 
 for (const what of ["execution", "waiting", "response", "time until lost", "retrieval"]) for (const part of ["", "&from=5&to=10"]) test(`a click on a bar of ${what} opens as many rows, ${part || "the whole run"}`, async ({page, request}) => {
   await page.setViewportSize({width: 1440, height: 2400});
-  await open(page, request, `&page=tasks&card=times&what=${encodeURIComponent(what)}${part}`);
-  const plot = page.locator("#times svg.still");
+  await open(page, request, `&page=tasks&card=times${part}`);
+  const plot = page.locator(`#times [data-what="${what}"] svg.still`);
   if (!await plot.count()) return;
   for (const n of [0, await plot.locator("rect").count() - 1]) {
     const box = await plot.locator("rect").nth(n).boundingBox();
@@ -97,7 +98,7 @@ for (const what of ["execution", "waiting", "response", "time until lost", "retr
     expect((await told(page).innerText()).split(" ")[0]).toBe(count);
     await expect(page.locator(".explorer .chip").first()).toContainText(" to ");
     await page.goBack();
-    await quiet(page);
+    await rested(page);
   }
 });
 

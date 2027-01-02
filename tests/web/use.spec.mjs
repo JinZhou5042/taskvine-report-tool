@@ -1,5 +1,6 @@
 // How the pages are used with the mouse and the keys, and what they say while numbers are on their way or do not come.
 import {expect, test} from "@playwright/test";
+import {rested} from "./rest.mjs";
 
 let said;
 test.beforeEach(({page}) => { said = []; page.on("pageerror", e => said.push(String(e))); });
@@ -10,7 +11,7 @@ const ids = async request => Object.fromEntries((await (await request.get("/api/
 async function open(page, request, rest = "", name = "恢复 one") {
   await page.goto(`/?run=${(await ids(request))[name]}${rest}`);
   await page.locator("main").locator(":is(.card, .against):visible").first().waitFor();
-  await quiet(page);
+  await rested(page);
 }
 const state = page => page.evaluate(() => Object.fromEntries(new URLSearchParams(location.search)));
 const focused = page => page.evaluate(() => { const e = document.activeElement; return e.id || e.dataset.key || e.getAttribute("aria-label") || e.textContent; });
@@ -217,18 +218,17 @@ test("pages and things are links that open in a new tab, and a plain click stays
   expect((await state(page)).page).toBe("workers");
 });
 
-test("another page and another view begin at the top, and the way back leads to the old place", async ({page, request}) => {
+test("another page begins at the top, an entry of the menu leads to its card, and the way back leads to the old place", async ({page, request}) => {
   await page.setViewportSize({width: 1440, height: 600});
-  for (const next of [pages(page).getByRole("link", {name: "Tasks"}), entry(page, "what-happened")]) {
-    await open(page, request, "&card=main-numbers");
+  for (const [next, card] of [[pages(page).getByRole("link", {name: "Tasks"}), null], [entry(page, "main-numbers"), "main-numbers"]]) {
+    await open(page, request);
     await page.mouse.move(700, 400);
     await page.mouse.wheel(0, 400);
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
     await next.click();
-    await quiet(page);
-    expect(await page.evaluate(() => scrollY)).toBe(0);
+    await rested(page);
+    if (card) await expect(page.locator(`#${card}`)).toBeInViewport(); else expect(await page.evaluate(() => scrollY)).toBe(0);
     await page.goBack();
-    await expect(page.locator("#main-numbers")).toBeVisible();
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(400);
   }
 });
@@ -445,7 +445,7 @@ test("an address with a page, a time range or a filter that is not there says so
   const {page: name, from, to} = await state(page);
   expect([name, from, Number(to) > 2]).toEqual(["explorer", "2", true]);
   await open(page, request, "&card=banana");
-  await expect(alerts).toHaveText(['There is no view "banana" on this page, so this is the first one.']);
+  await expect(alerts).toHaveText(['There is no view "banana" on this page, so this is its top.']);
 });
 
 test("the numbers of another comparison go at once, and the other run stays", async ({page, request}) => {
@@ -485,25 +485,27 @@ test("numbers of the whole run say so beside their title, and nothing moves when
 
 // ------------------------------------------------------------------------------------------------------- the address
 
-test("each view is a step back, and a fact stays in the address", async ({page, request}) => {
+test("each entry of the menu is a step back, and a fact stays in the address", async ({page, request}) => {
   await page.setViewportSize({width: 1280, height: 700});
   await open(page, request, "", "troubled");
-  const fact = page.locator("a.fact-of").first(), title = await fact.innerText();
-  await fact.click();
-  await quiet(page);
+  await page.locator("a.fact-of").first().click();
+  await rested(page);
   const {card} = await state(page);
   expect(card).toMatch(/^fact-/);
-  await expect(page.locator(`#${card} h2`).first()).toHaveText(title);
+  await expect(page.locator(`#${card}`)).toBeInViewport();
   await page.reload();
-  await expect(page.locator(`#${card} h2`).first()).toHaveText(title);
-  await quiet(page);
-  await expect(page.locator("a.fact-of[aria-current]")).toHaveText(new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  await page.locator(`#${card}`).waitFor();
+  await rested(page);
+  await expect(page.locator(`#${card}`)).toBeInViewport();
   await entry(page, "checks").click();
-  await expect(page.locator("#checks")).toBeVisible();
+  await rested(page);
+  await expect(page.locator("#checks")).toBeInViewport();
   await page.goBack();
-  await expect(page.locator(`#${card}`)).toBeVisible();
+  await rested(page);
+  await expect(page.locator(`#${card}`)).toBeInViewport();
   await page.goBack();
-  await expect(page.locator("#timeline")).toBeVisible();
+  await rested(page);
+  await expect(page.locator("#timeline")).toBeInViewport();
   expect((await state(page)).card).toBe(undefined);
 });
 

@@ -14,7 +14,7 @@ function across(a, b) {
 }
 
 // Good values for the axis, the best ones first.  The others are written where there is still room
-const SECONDS = [[0.01, 0.1, 1, 10, 60, 600, 3600, 36000, 86400, 864000, 8640000], [0.02, 0.05, 0.2, 0.5, 2, 5, 30, 120, 300, 1800, 7200, 18000, 172800, 432000], [0.03, 0.3, 3, 4, 6, 7, 8, 20, 40, 180, 1200, 10800]];
+export const SECONDS = [[0.01, 0.1, 1, 10, 60, 600, 3600, 36000, 86400, 864000, 8640000], [0.02, 0.05, 0.2, 0.5, 2, 5, 30, 120, 300, 1800, 7200, 18000, 172800, 432000], [0.03, 0.3, 3, 4, 6, 7, 8, 20, 40, 180, 1200, 10800]];
 
 // Values that all lie in one bar are a sentence and no picture
 export const same = bars => bars.filter(b => b.count).length === 1;
@@ -36,8 +36,8 @@ export function histogram({bars, marks = [], width, height = 150, log = false, t
   // Texts that would touch each other are left out
   const texts = [], used = [];
   for (const t of places) {
-    const half = text(t).length * 3.5 + (log ? 12 : 4), at = x(t);
-    if (used.every(([a, b]) => at + half <= a || at - half >= b)) { texts.push(t); used.push([at - half, at + half]); }
+    const long = text(t).length * 3.5, half = long + (log ? 12 : 4), at = Math.min(x(t), width - long);           // the last one stays in the picture
+    if (used.every(([a, b]) => at + half <= a || at - half >= b)) { texts.push([at, text(t)]); used.push([at - half, at + half]); }
   }
   let level = -1, before = -Infinity;
   const lines = marks.filter(m => m.value >= first && m.value <= last).map(m => {
@@ -51,7 +51,7 @@ export function histogram({bars, marks = [], width, height = 150, log = false, t
     s("g", {class: "grid"}, ticks.map(v => s("line", {x1: left, x2: x1, y1: y(v), y2: y(v), class: v === 0 ? "zero" : null}))),
     s("g", {class: "values"}, ticks.map(v => s("text", {x: left - 8, y: y(v), dy: "0.32em"}, mark(v)))),
     bars.map(b => b.count ? s("rect", {...across(x(b.low), x(b.high)), y: Math.min(y(b.count), y(0) - 1.5), height: Math.max(1.5, y(0) - y(b.count)), fill: ink(colour)}) : null),
-    s("g", {class: "times"}, texts.map(t => s("text", {x: x(t), y: height + 16, "text-anchor": "middle"}, text(t)))),
+    s("g", {class: "times"}, texts.map(([at, words]) => s("text", {x: at, y: height + 16, "text-anchor": "middle"}, words))),
     lines.map(({at, level}) => s("g", {class: "mark"}, s("line", {x1: at, x2: at, y1: 15 * level - above + 2, y2: height})))),
     lines.map(({at, over, level, text}) => s("text", {class: "over", x: at + (over ? -5 : 5), y: 11 + 15 * level, "text-anchor": over ? "end" : "start"}, text)));
   const under = event => { const at = x.invert(event.clientX - svg.getBoundingClientRect().left); return bars.find(b => at >= b.low && at < b.high); };

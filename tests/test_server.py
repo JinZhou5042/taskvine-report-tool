@@ -333,7 +333,8 @@ def test_the_words_of_the_pages_find_their_rows(client, run):
     assert ask("sessions", f"{worker}")["data"]["session"] == sessions
 
 
-def test_names_that_are_nearly_right_and_addresses():
+def test_names_that_are_nearly_right_and_addresses(monkeypatch):
+    monkeypatch.setattr(tables, "about_workers", lambda _: pl.DataFrame({"connected_s": [0.0] * 4}))
     names = ["gpu-a40-006.example.test", "gpu-a40-016.example.test", "node128.example.test", "node001.example.test"]
     facts = type("Facts", (dict,), {})(
         workers=pl.DataFrame({"worker": [3, 4, 128, 3504], "host": names}),

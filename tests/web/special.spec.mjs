@@ -1,5 +1,6 @@
 // Windows, filters and paper that leave a chart with little or nothing to draw.
 import {expect, test} from "@playwright/test";
+import {rested} from "./rest.mjs";
 
 let said;
 test.beforeEach(({page}) => { said = []; page.on("console", m => said.push(m.text())); page.on("pageerror", e => said.push(String(e))); });
@@ -9,10 +10,9 @@ async function open(page, request, name, rest) {
   const run = (await (await request.get("/api/v2/runs")).json()).runs.find(r => r.name === name);
   await page.goto(`/?run=${run.id}${rest}`);
   await page.locator(".card").first().waitFor();
-  await quiet(page);
+  await rested(page);
   return run;
 }
-const views = page => page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(e => e.dataset.key.slice("view ".length)));
 
 test("a row that is gone in the new window takes the focus with it and nothing else", async ({page, request}) => {
   await open(page, request, "恢复 one", "&page=data&card=throughput");
@@ -51,23 +51,22 @@ test("a filter that comes before the first drawing, and a pointer over a plot wi
 test("a row without a value is one line without axes, and counts have only whole marks", async ({page, request}) => {
   const empty = page.locator("figure:has(> figcaption > .nothing)");
   let found = 0;
-  await open(page, request, "恢复 one", "&page=tasks");
-  for (const view of await views(page)) {
-    await open(page, request, "恢复 one", `&page=tasks&card=${view}&from=0&to=0.01`);
+  for (const name of ["overview", "tasks", "workers", "data"]) {
+    await open(page, request, "恢复 one", `&page=${name}&from=0&to=0.01`);
     found += await empty.count();
-    expect(await empty.locator("svg").count(), view).toBe(0);
-    for (const box of await Promise.all((await empty.all()).map(e => e.boundingBox()))) expect(box.height, view).toBeLessThan(60);
+    expect(await empty.locator("svg").count(), name).toBe(0);
+    for (const box of await Promise.all((await empty.all()).map(e => e.boundingBox()))) expect(box.height, name).toBeLessThan(60);
   }
   expect(found).toBeGreaterThan(0);
   for (const view of ["overview&card=what-happened", "tasks&card=attempts-over-time", "workers&card=joins", "workers&card=cores"]) {
     await open(page, request, "恢复 one", `&page=${view}`);
-    const marks = await page.locator(".card svg .values text").allTextContents();
+    const marks = await page.locator(`#${view.split("=")[1]} svg .values text`).allTextContents();
     expect(marks.length, view).toBeGreaterThan(0);
     for (const mark of marks) expect(mark, view).toMatch(/^[\d,]+$/);
   }
 });
 
-test("every view can be printed as soon as it rests, with its name, its colours, no controls, and nothing over the edge", async ({page, request}) => {
+test("every page can be printed as soon as it rests, with its names, its colours, no controls, and nothing over the edge", async ({page, request}) => {
   test.setTimeout(240000);
   // What the browser has at the moment of the print, since it waits for no answer after it
   await page.addInitScript(() => addEventListener("beforeprint", () => queueMicrotask(() => {
@@ -79,13 +78,9 @@ test("every view can be printed as soon as it rests, with its name, its colours,
   })));
   for (const name of ["troubled", "恢复 one"]) for (const part of ["overview", "tasks", "workers", "data"]) {
     await open(page, request, name, `&page=${part}`);
-    if (part === "overview" && name === "troubled") await page.locator("a.fact-of").first().waitFor();          // the facts come a moment later
-    for (const view of await views(page)) {
-      await open(page, request, name, `&page=${part}&card=${view}`);
-      const pdf = (await page.pdf({format: "Letter"})).toString("latin1");
-      expect.soft(await page.evaluate(() => window.atPrint), `${name} ${part} ${view}`).toEqual({empty: [], over: []});
-      expect(pdf.match(/\/Type\s*\/Page\b/g)?.length ?? 0, `${name} ${part} ${view}`).toBeGreaterThan(0);
-    }
+    const pdf = (await page.pdf({format: "Letter"})).toString("latin1");
+    expect.soft(await page.evaluate(() => window.atPrint), `${name} ${part}`).toEqual({empty: [], over: []});
+    expect(pdf.match(/\/Type\s*\/Page\b/g)?.length ?? 0, `${name} ${part}`).toBeGreaterThan(0);
   }
   await open(page, request, "troubled", "&card=what-happened");
   await page.emulateMedia({media: "print"});

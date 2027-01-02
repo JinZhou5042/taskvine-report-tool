@@ -2,7 +2,7 @@
 
 This tool reads the debug log of a [TaskVine](https://ccl.cse.nd.edu/software/taskvine/) run and shows what stands out in it. It states facts, says how much core time each of them touches, and shows the lines of the log behind them. What the log does not say it does not guess.
 
-![The page Run, with what every core did](https://raw.githubusercontent.com/cooperative-computing-lab/taskvine-report-tool/main/imgs/overview.png)
+![The page Run, with what every core did](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/overview.png)
 
 ## Install
 
@@ -65,15 +65,15 @@ Nothing is loaded from the internet, neither by the server nor by the pages.
 
 Drag over the axis at the top, and all pages show only that part of the run. In every chart over time Ctrl and the wheel zoom in and out around the pointer, and a drag moves what is shown. In Task Execution Details the rows grow too, until each core and each attempt can be seen. A double click or two fingers zoom in as well, and Whole run at the top goes back. Click on a chart to see the state of the cluster at that moment, and click on a task, a worker or a file, in a chart or in a list, to see its details with the lines of the log. The address of a page has everything that you chose, so it can be sent to someone else.
 
-![The page Tasks](https://raw.githubusercontent.com/cooperative-computing-lab/taskvine-report-tool/main/imgs/tasks.png)
+![The page Tasks](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/tasks.png)
 
-![The page Workers](https://raw.githubusercontent.com/cooperative-computing-lab/taskvine-report-tool/main/imgs/workers.png)
+![The page Workers](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/workers.png)
 
-![The page Data](https://raw.githubusercontent.com/cooperative-computing-lab/taskvine-report-tool/main/imgs/data.png)
+![The page Data](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/data.png)
 
-![Two runs beside each other](https://raw.githubusercontent.com/cooperative-computing-lab/taskvine-report-tool/main/imgs/compare.png)
+![Two runs beside each other](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/compare.png)
 
-![Figures of vine_report with the option export](https://raw.githubusercontent.com/cooperative-computing-lab/taskvine-report-tool/main/imgs/export.png)
+![Figures of vine_report with the option export](https://raw.githubusercontent.com/JinZhou5042/taskvine-report-tool/main/imgs/export.png)
 
 ## What is read and what is written
 
@@ -87,6 +87,6 @@ A log that was cut off, that has damaged lines, or that belongs to a manager tha
 
 When a number does not fit the log, please open an [issue](https://github.com/cooperative-computing-lab/taskvine-report-tool/issues) with the output of `vine_report RUN --summary` and the version of TaskVine.
 
-How the numbers are defined stands in [docs/contract.md](https://github.com/cooperative-computing-lab/taskvine-report-tool/blob/main/docs/contract.md), how a chart is added in [docs/pages.md](https://github.com/cooperative-computing-lab/taskvine-report-tool/blob/main/docs/pages.md), how the code is laid out in [docs/develop.md](https://github.com/cooperative-computing-lab/taskvine-report-tool/blob/main/docs/develop.md), and how the package is tested and built in [BUILD_DEPLOY_GUIDE.md](https://github.com/cooperative-computing-lab/taskvine-report-tool/blob/main/BUILD_DEPLOY_GUIDE.md).
+How the numbers are defined stands in [docs/contract.md](https://github.com/JinZhou5042/taskvine-report-tool/blob/main/docs/contract.md), how a chart is added in [docs/pages.md](https://github.com/JinZhou5042/taskvine-report-tool/blob/main/docs/pages.md), how the code is laid out in [docs/develop.md](https://github.com/JinZhou5042/taskvine-report-tool/blob/main/docs/develop.md), and how the package is tested and built in [BUILD_DEPLOY_GUIDE.md](https://github.com/JinZhou5042/taskvine-report-tool/blob/main/BUILD_DEPLOY_GUIDE.md).
 
 The license is the GNU General Public License, version 2 only (GPL-2.0-only), see `COPYING`. The pages use parts of [D3](https://d3js.org), and their notices are in `taskvine_report/web/vendor`.

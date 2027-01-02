@@ -3,7 +3,7 @@
 import {h, s} from "../core/dom.js";
 import {ink} from "../core/style.js";
 
-const WIDE = 172, HIGH = 71, SPACE = 22, LEAST = 54, LANE = 14, TEXT = 15;
+const WIDEST = 172, HIGH = 71, LEAST = 54, LANE = 14, TEXT = 15;
 
 // The column of each node, which is the longest way that leads to it.  A way back in a circle does not count.
 export function columnsOf(nodes, edges) {
@@ -29,9 +29,11 @@ export function apart(places, least) {
   return out;
 }
 
-//   nodes  [{id, title, lines, bad}]      edges  [{source, target, value, text, title}]
-export function graph({nodes, edges, width, label}) {
+//   small  the least width of a box, which gets narrower when the columns have no room, and space is the room below a box
+//   nodes  [{id, title, lines, bad, open}], where open is what a click does       edges  [{source, target, value, text, title}]
+export function graph({nodes, edges, width, label, small = WIDEST, space: SPACE = 22}) {
   const column = columnsOf(nodes, edges), count = Math.max(...column.values()) + 1, others = edges.filter(e => e.source !== e.target);
+  const WIDE = Math.min(WIDEST, Math.max(small, Math.floor((width - 2 - (count - 1) * LEAST) / count)));
   const full = Math.max(width, count * WIDE + (count - 1) * LEAST), gap = count > 1 ? Math.min(260, (full - 2 - count * WIDE) / (count - 1)) : 0, left = c => c * (WIDE + gap) + 1;
   // A band that goes past a column gets a lane of its own there, so it is never hidden behind a box
   const columns = Array.from({length: count}, (_, c) => [...nodes.filter(n => column.get(n.id) === c).map(node => ({node, high: HIGH})),
@@ -61,7 +63,7 @@ export function graph({nodes, edges, width, label}) {
     return s("path", {class: "band-of", d: path, "stroke-width": 1.5 + 8 * Math.sqrt(e.value / strongest)}, s("title", {}, e.title));
   });
   const svg = s("svg", {width: full, height, class: "still", role: "img", "aria-label": label}, bands,
-    nodes.map(n => s("g", {transform: `translate(${left(column.get(n.id))},${box.get(n.id)})`}, s("title", {}, n.id), s("rect", {class: n.bad ? "box-failed" : "box", width: WIDE, height: HIGH, rx: 4}),
+    nodes.map(n => s("g", {class: n.open ? "opens" : null, ...(n.open ? {onclick: n.open} : {}), transform: `translate(${left(column.get(n.id))},${box.get(n.id)})`}, s("title", {}, n.id), s("rect", {class: n.bad ? "box-failed" : "box", width: WIDE, height: HIGH, rx: 4}),
       s("text", {class: "name-of", x: 12, y: 18}, n.title), n.lines.map((text, k) => s("text", {x: 12, y: 33 + 15 * k}, text)))),
     [...texts.values()].map(list => { const y = apart(list.map(t => t.y), TEXT); return list.map((t, n) => s("text", {class: "over", x: t.x, y: y[n], "text-anchor": "middle"}, t.text)); }));
   return h("div", {class: "scroll whole", tabindex: 0, role: "region", "aria-label": label}, svg);

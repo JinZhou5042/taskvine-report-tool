@@ -45,7 +45,7 @@ export function asking({ask, run, frame, early = false, again = []}, done) {
         const own = typeof where === "function" ? where() : where;
         const {where: usable, left} = known ? filtered(all ? [] : known[metric].filters, chosen, own) : {where: own, left: []};
         const answer = await get(address(run, metric, {window: whole ? null : window, params: typeof params === "function" ? params() : params, where: usable}), controller.signal);
-        return [key, {...answer, left: [...left, ...answer.no_effect.filter(name => Object.hasOwn(chosen, name))], what}];
+        return [key, {...answer, what: typeof what === "function" ? what() : what, left: [...left, ...answer.no_effect.filter(name => Object.hasOwn(chosen, name))]}];
       }));
       controller.signal.throwIfAborted();
       frame.fail(null);

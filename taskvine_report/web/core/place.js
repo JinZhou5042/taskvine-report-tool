@@ -34,6 +34,9 @@ function hold(find, top, whole = off => off) {
 // Goes as far down as before, which is as soon as the cards have their height again
 export function toPlace(y) { if (y !== undefined) hold(() => document.documentElement, -y); }
 
+// Goes to a card or a fact by its id, below what stays at the top, which can show its last line of pixels above it
+export const toCard = id => hold(() => document.getElementById(id), bar() + 12);
+
 // Where the reader has just clicked or is with the keyboard.  Rows are found again by their number in the card, since a card that gets
 // another width draws them again
 const PART = "tr, li, figure";

@@ -1,5 +1,7 @@
 // A picture of rows and buckets.  The input is plain data and a size, and nothing here knows the server or the page.
 
+import {s} from "../core/dom.js";
+
 const at = v => Math.round(v * 100) / 100;
 
 // The outlines of all cells of each step, Map(step -> path), where neighbours of one step in a row are drawn as one.
@@ -28,6 +30,25 @@ export function outlines({row, bucket}, step, edges, high, gap = 0) {
 
 // The step of a part between 0 and 1, where 0 is nothing at all and the last step is all of it
 export const stepOf = (part, steps) => part === null || part <= 0 ? 0 : part >= 0.995 ? steps : Math.min(steps - 1, 1 + Math.floor(part * (steps - 1)));
+
+// The picture of rows and buckets, and what lies at a place of it.  times has the lists start and end of the buckets, x is the scale of the time,
+// fill gives the colour of a step, and the cells are as in outlines
+export function heatmap({cells, rows, times, x, height, step, fill}) {
+  const high = height / Math.max(rows, 1), edges = times.start.map(x).concat(times.end.length ? x(times.end.at(-1)) : []), from = starts(cells.row, rows), [x0, x1] = x.range();
+  return {
+    high,
+    nodes: [...outlines(cells, step, edges, high, high >= 8 ? 1 : 0)].sort(([p], [q]) => p - q).map(([n, d]) => s("path", {d, fill: fill(n), "shape-rendering": "crispEdges"})),
+    // The row, the bucket, its cell or -1 where there is none, and its box
+    at(time, y) {
+      const row = Math.min(rows - 1, Math.floor(y / high)), bucket = times.start.findLastIndex(t => t <= time);
+      if (row < 0 || bucket < 0) return null;
+      let cell = -1;
+      for (let c = from[row]; c < from[row + 1]; c++) if (cells.bucket[c] === bucket) { cell = c; break; }
+      const left = Math.max(x0, edges[bucket]);
+      return {row, bucket, cell, box: [left, row * high, Math.max(2, Math.min(edges[bucket + 1], x1) - left), high]};
+    },
+  };
+}
 
 // The number of the first cell of every row, and the number of all cells at the end
 export function starts(row, rows) {

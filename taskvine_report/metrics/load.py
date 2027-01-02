@@ -196,7 +196,6 @@ def has_others(result):
         ),
     ),
     filters=("kind", "category", "host", "result", "reason"),
-    first=AS_IT_IS,
 )
 def core_use(result, facts, a, b):
     bounds, result.bucket_s = edges(a, b)
@@ -369,6 +368,102 @@ def load(result, facts, a, b):
     result.counted = result.total = len(overlapping(at, a, b, "dispatched", "done"))
     if short := len(at.filter((pl.col("dispatched") >= pl.col("stop")) & pl.col("dispatched").is_between(a, b))):
         result.left_out.append([short, "attempts that ended at the moment they were sent"])
+
+
+STAGES = {
+    "sent": "sent by the manager and not begun at the worker",
+    "running": "running at the worker",
+    "ended there": "ended at the worker before the manager heard of it",
+    "retrieval": "finished, and the manager had not taken the result",
+    "times not known": "at the worker, for an attempt of which the log does not say when it began there",
+}
+
+
+def stages(facts):
+    """Each stage of each attempt as a row with its start, its end and its session.
+
+    The stages of an attempt follow on each other from its dispatch to its end, and never go past its connection.
+    """
+    length = facts["run"]["duration_s"][0]
+    at = (
+        facts["attempts"]
+        .select("session", "dispatched", "exec_start", "exec_end", "finished", "end")
+        .join(facts["sessions"].select("session", session_end="end"), "session", "left")
+        .with_columns(stop=pl.min_horizontal(pl.coalesce("end", pl.lit(length)), "session_end"))
+    )
+    until = lambda column: pl.min_horizontal(pl.coalesce(column, "stop"), "stop")
+    at = at.with_columns(begun=until("exec_start"), over=until("exec_end"), heard=until("finished"))
+    known = pl.col("exec_start").is_not_null()
+    parts = {
+        "sent": ("dispatched", "begun", known),
+        "running": ("begun", "over", known),
+        "ended there": ("over", "heard", known),
+        "times not known": ("dispatched", "heard", ~known),
+        "retrieval": ("heard", "stop", pl.lit(True)),
+    }
+    return pl.concat(
+        at.filter(rule & (pl.col(end) > pl.col(start))).select("session", start=start, end=end, stage=pl.lit(name))
+        for name, (start, end, rule) in parts.items()
+    )
+
+
+@metric(
+    "How far were the attempts at the workers?",
+    (
+        "Attempts of workflow and recovery tasks in each stage between the dispatch and the result, as the mean over "
+        "each step with the lowest and highest value.  All stages together are the attempts at the workers of load."
+    ),
+    ("attempts", "sessions"),
+    level_columns("attempts", ", ".join(f"{name} when {why}" for name, why in STAGES.items())),
+    filters=("kind", "category", "host", "result", "reason"),
+    first=AS_IT_IS,
+)
+def attempt_stages(result, facts, a, b):
+    bounds, result.bucket_s = edges(a, b)
+
+    def make():
+        rows = stages(facts)
+        return lines_of({name: rows.filter(pl.col("stage") == name).select("start", "end") for name in STAGES})
+
+    show_levels(result, in_buckets(result.once("stages", make), bounds, {name: [name] for name in STAGES}), bounds)
+    there = facts["attempts"].select("dispatched", end=pl.col("end").fill_null(facts["run"]["duration_s"][0]))
+    result.counted = result.total = len(overlapping(there, a, b, "dispatched"))
+
+
+@metric(
+    "When were attempts sent, and how many of them were not the first one of their task?",
+    "Attempts by the moment the manager had sent them.",
+    ("attempts",),
+    {
+        "main": {
+            **BUCKET,
+            "series": (
+                "",
+                (
+                    "first for the first attempt of a workflow task, again for each later one, and recovery for "
+                    "every attempt of a recovery task"
+                ),
+            ),
+            "count": ("attempts", "in this step"),
+        },
+        "totals": total_of("attempts"),
+    },
+    filters=("kind", "category", "host", "result", "reason"),
+    first=AS_IT_IS,
+)
+def attempts_sent(result, facts, a, b):
+    bounds, result.bucket_s = edges(a, b)
+    sent = facts["attempts"].select("dispatched", "try", "kind")
+    mine = inside(sent, a, b, facts["run"]["duration_s"][0], "dispatched").with_columns(
+        series=pl.when(pl.col("kind") == "recovery")
+        .then(pl.lit("recovery"))
+        .when(pl.col("try") == 1)
+        .then(pl.lit("first"))
+        .otherwise(pl.lit("again"))
+    )
+    result.tables["main"] = counts_over_time(mine, "dispatched", bounds, ["first", "again", "recovery"])
+    totals(result)
+    result.counted = result.total = len(mine)
 
 
 @metric(

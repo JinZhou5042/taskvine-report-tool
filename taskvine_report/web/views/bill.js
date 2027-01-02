@@ -19,7 +19,7 @@ const PARTS = ["idle", "waiting", "other", "cancelled", "unfinished", "failed", 
 const PART_OF = {cores_idle: "idle", long_tail: "idle", workers_unused: "idle", results_wait: "waiting", workers_gone_at_once: "failed", workers_lost: "failed", workers_reconnect: "failed", tasks_fail: "failed", libraries_do_not_start: "failed", files_lost: "recovery", slow_machines: "success"};
 const CHART = "timeline.cores", LEAST = 360, GAP = 18;           // pixels, the least height of the column and the room between two parts
 
-export const factLink = ({id, title, patch}) => to(patch, {card: id, class: "fact-of", "data-key": `view ${id}`, "aria-current": state().card === id ? "true" : null}, title);
+export const factLink = ({id, title, patch, value}) => to(patch, {card: id, class: "fact-of", "data-key": `view ${id}`, "aria-current": state().card === id ? "true" : null}, h("span", {}, title), value ? h("span", {class: "value"}, value) : null);
 
 // facts() gives what stands out as views of the page, as soon as they are known
 export function bill(run, facts) {
@@ -51,6 +51,7 @@ export function bill(run, facts) {
   // The column is as high as the picture beside it, and each part stands at its piece of the column or as near to it as there is room
   function settle() {
     const beside = place && getComputedStyle(node).position === "absolute";
+    if (beside && !node.offsetParent) return;            // on paper it is not there
     const top = beside ? Math.round(place.node.getBoundingClientRect().top + scrollY) : 0;
     node.style.top = beside ? `${Math.max(top - node.offsetParent.offsetTop, node.previousElementSibling.offsetHeight + GAP)}px` : "";
     const free = innerHeight - node.getBoundingClientRect().top - (getComputedStyle(node.parentElement).position === "fixed" ? 0 : scrollY) - GAP, height = beside ? top + place.height - node.offsetParent.offsetTop - node.offsetTop : Math.max(LEAST, free);

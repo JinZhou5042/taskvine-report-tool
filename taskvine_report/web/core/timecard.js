@@ -63,8 +63,7 @@ export function timeCard(spec, run, early = false) {
     const axis = timeTicks(x, run.run), [x0, x1] = x.range();
     const below = rows.find(r => pointsAt(r.svg))?.row.id;
     const listed = typeof spec.rows === "function" ? spec.rows(results) : spec.rows;
-    const more = stretch(listed);
-    const made = listed.map(({...row}) => { row.height = Math.round(row.height * more); const all = linesOf(row), visible = pile(all.filter(line => !line.off)), far = reach(visible, window); return {row, all, visible, ...far, off: !visible.length && all.length > 0, empty: !(all.length && !visible.length) && far.up + far.down === 0}; }), lowest = part ? -1 : made.findLastIndex(r => !r.empty);
+    const made = listed.map(row => { const all = linesOf(row), visible = pile(all.filter(line => !line.off)), far = reach(visible, window); return {row, all, visible, ...far, off: !visible.length && all.length > 0, empty: !(all.length && !visible.length) && far.up + far.down === 0}; }), lowest = part ? -1 : made.findLastIndex(r => !r.empty);
     rows = made.map(({row, all, visible, up, down, cuts, off, empty}, n) => {
       const names = () => legend(all, `${spec.id}.${row.id}`), last = n === lowest;
       // A row without any value is a sentence.  Its names stay only when one of them is switched off, since they switch it on again
@@ -100,13 +99,6 @@ export function timeCard(spec, run, early = false) {
     frame.tell(spec.tell?.(results));
     frame.note(notesOf(results), results);
     if (!frame.table.hidden) fillTable();
-  }
-
-  // The rows are higher where the screen has room below them, as long as the card has the view alone
-  function stretch(listed) {
-    if (!listed.length || frame.node.closest(".fact") || document.documentElement.classList.contains("on-paper")) return 1;
-    const top = frame.node.getBoundingClientRect().top + scrollY, room = innerHeight - top - 130 - 66 * listed.length, all = listed.reduce((sum, row) => sum + row.height, 0);
-    return Math.max(1, Math.min(2.4, room / all));
   }
 
   // Everything that the plots show, also the lines that are switched off

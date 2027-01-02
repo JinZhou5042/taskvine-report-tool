@@ -1,4 +1,4 @@
-// The views of a page.  The menu at the left names them and one of them has the screen, so nothing has to be opened or looked for further down.
+// The views of a page, which stand below each other.  The menu beside them names them and leads to them.
 
 import {dataCard} from "../core/datacard.js";
 import {h} from "../core/dom.js";
@@ -8,13 +8,10 @@ import {pictureCard} from "../core/picturecard.js";
 import {timeCard} from "../core/timecard.js";
 
 // A card from its plain values, or from its own function made
-export const cardOf = (spec, run) => spec.made ? spec.made(run) : (spec.rows ? timeCard : spec.paint ? pictureCard : dataCard)(spec, run, true);
+export const cardOf = (spec, run, early) => spec.made ? spec.made(run) : (spec.rows ? timeCard : spec.paint ? pictureCard : dataCard)(spec, run, early);
 
-// All cards by their ids, which main.js fills in, for a fact that shows the card that it came from
-export const specs = {};
-
-// A view is {id, title, make}.  value stands behind its title in the menu, patch is what the state needs for it, and head is a title above it
-export const viewOf = spec => ({id: spec.id, title: spec.title, make: run => cardOf(spec, run)});
+// A view is {id, title, make}, where make gets the run and whether it is the first of its page.  early in a card asks for its numbers at once, since a link can lead to a part of it.  value stands behind its title in the menu, patch is what the state needs for it, and head is a title above it
+export const viewOf = spec => ({id: spec.id, title: spec.title, make: (run, early) => cardOf(spec, run, early || spec.early)});
 export function viewsOf(run, needs, list) {
   const nothing = missing(run, needs);
   return nothing ? [{id: "nothing-here", title: nothing[0], make: () => onlyThis(run, nothing)}] : list.map(viewOf);

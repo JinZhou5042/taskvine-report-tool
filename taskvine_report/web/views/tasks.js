@@ -1,24 +1,27 @@
 // The page about tasks and their attempts.
 
 import {rowsOf} from "../core/api.js";
-import {choice} from "../core/choice.js";
 import {h} from "../core/dom.js";
 import {inLog} from "../core/evidence.js";
-import {coreTime, count, duration, level, list, often, partOf, percent, size, some, stamp, within, took} from "../core/format.js";
+import {brief, coreTime, count, duration, id, level, list, often, partOf, percent, size, some, stamp, within, took} from "../core/format.js";
 import {called, cutName, shortNames} from "../core/names.js";
-import {link} from "../core/open.js";
-import {change, state} from "../core/state.js";
-import {labels, named} from "../core/style.js";
+import {link, show} from "../core/open.js";
+import {change, pick, state} from "../core/state.js";
+import {named} from "../core/style.js";
+import {COUNTS, wholeNumbers} from "../core/units.js";
 import {here} from "../core/window.js";
 import {graph} from "../marks/graph.js";
 import {histogram, one, same} from "../marks/histogram.js";
 import {bar, bars, grid} from "../marks/table.js";
 import {viewsOf} from "./page.js";
 import {againFailed, againGood, bothKinds, FAILED, failsLater, IDLE, inQueue, total, lowHigh} from "./parts.js";
+import {oneByOne, panel, sideBySide} from "./inorder.js";
 import {longest, openBar} from "./longest.js";
+import {ofTimes, spreads, tooShort} from "./spreads.js";
 import {howEnded, LOG, taskBecame, words} from "./words.js";
 
-const mean = series => ({load}) => { const {data} = load.tables.whole; return level(data.mean[data.series.indexOf(series)]); };
+const STAGES = ["sent", "running", "ended there", "retrieval", "times not known"];
+const mean = (series, ask = "load") => results => { const {data} = results[ask].tables.whole; return level(data.mean[data.series.indexOf(series)]); };
 const running = ["runs and succeeds", "runs and fails", "runs and is not taken", "runs and never ends", "recovery runs", "waits for retrieval"];
 const totals = result => Object.fromEntries(rowsOf(result.tables.totals).map(r => [r.series, r.count]));
 
@@ -26,7 +29,7 @@ export const load = {
   id: "attempts-over-time",
   title: "Attempts over time",
   question: "How many attempts were at the workers, how did they end, and how many tasks waited?",
-  ask: {load: {metric: "load"}, ended: {metric: "attempts_ended", params: {by: "result"}, where: {kind: ["workflow"]}}},
+  ask: {load: {metric: "load"}, ended: {metric: "attempts_ended", params: {by: "result"}, where: {kind: ["workflow"]}}, stages: {metric: "attempt_stages"}, sent: {metric: "attempts_sent"}},
   tell: ({load, ended}) => {
     const all = ended.counted, {data} = load.tables.whole, later = failsLater(data.mean[data.series.indexOf("runs and fails")] > 0, ended);
     return all ? `${howEnded(totals(ended), all)}.${later ? `  ${later}` : ""}` : `No attempt ended ${here()}.`;
@@ -39,6 +42,10 @@ export const load = {
     ]},
     {id: "queue", label: "Waiting in the queue", height: 96, nothing: "no task was waiting", lines: ["queued tasks", "queued recovery"].map(series => (
       {ask: "load", series, mark: "stack", optional: series === "queued recovery", number: mean(series)}))},
+    {id: "stages", label: "The same attempts by how far they were", height: 170, nothing: "no attempt was running", lines: STAGES.map(series => (
+      {ask: "stages", series, mark: "stack", optional: !["running", "retrieval"].includes(series), number: mean(series, "stages")}))},
+    {id: "sent", label: "Attempts sent, those after the first below the line", perBucket: true, height: 130, nothing: "no attempt was sent", lines: [
+      {ask: "sent", series: "first", mark: "bars", number: total("sent", "first")}, {ask: "sent", series: "recovery", mark: "bars", optional: true, number: total("sent", "recovery")}, {ask: "sent", series: "again", mark: "bars", side: -1, number: total("sent", "again")}]},
   ],
 };
 
@@ -161,28 +168,24 @@ export const waits = {
     {title: IDLE, rows: rowsOf(idle.tables.time), columns: [{name: "State", left: true, cell: r => named("idle_states", r.state).label}, {name: "Core time", cell: r => coreTime(r.core_s)}, {name: "Share", cell: r => r.share === null ? "" : percent(r.share, 1)}]}],
 };
 
-const TIMES = ["execution", "waiting", "response", "time until lost", "retrieval"], WHAT = () => labels("distribution", TIMES);
-export const spread = {
-  id: "times",
+const timeOf = (name, unit) => ({unit, write: duration, columns: ofTimes, first: "Category", group: value => value === "unknown" ? value : category(value), more: run => longest(run, name), zero: tooShort, open: found => openBar(name, found)});
+export const spread = spreads({
+  id: "times", room: 1500,
   title: "How long things took",
   question: "How long did tasks wait and run, and which of them took much longer than the others?",
   about: ["The end of the waiting is the time when the manager had finished sending the task.  When a task began and ended at the worker is by the clock of that worker, corrected with the times of its other messages.  A function call begins when the library gets it, and ends when the worker sees the end."],
-  choices: {what: WHAT},
-  ask: {spread: {metric: "distribution", params: () => ({what: TIMES.includes(state().what) ? state().what : TIMES[0]})}, phases: {metric: "phases"}},
-  again: ["what"],
-  draw: ({spread, phases}, {run, width}) => {
-    const {what} = spread.params, groups = rowsOf(spread.tables.summary), all = groups[0], bars = rowsOf(spread.tables.main), zero = bars.filter(b => b.low === null), rest = bars.filter(b => b.low !== null);
-    const columns = [{name: "Values", cell: r => count(r.n)}, ...[["Median", "p50"], ["90% within", "p90"], ["99% within", "p99"], ["Longest", "max"]].map(([name, key]) => ({name, cell: r => r.n ? took(r[key]) : ""})), {name: "Mean", cell: r => r.n ? took(r.sum / r.n) : ""}];
-    return [choice("Time", WHAT(), () => what, name => change({what: name}, "replace")).node,
-      same(rest) ? h("p", {class: "lead"}, one(all.n - (zero[0]?.count ?? 0), duration, all)) : rest.length ? h("figure", {}, histogram({bars: rest, log: true, width, text: duration, unit: what === "waiting" ? "waits" : what === "response" ? "tasks" : "attempts", colour: named("distribution", what).colour, label: `${WHAT()[what]}, by length`,
-        marks: [{value: all.p50, text: `median ${duration(all.p50)}`}, {value: all.p99, text: `99% ${within(duration(all.p99))}`}], title: b => `${duration(b.low)} to ${duration(b.high)}`, onpick: b => openBar(what, b), hint: "click to list them"})) : h("p", {class: "quiet"}, `nothing ${here()}`),
-      all.n ? longest(run, what) : null,
-      zero.length ? h("p", {class: "quiet"}, `${count(zero[0].count)} more took less than one step of the clock of the log, and ${zero[0].count === 1 ? "is" : "are"} not in the plot.`) : null,
-      h("div", {class: width >= 1560 ? "split" : null}, groups.length > 2 ? grid({title: `${WHAT()[what]}, by category`, rows: groups.slice(1), columns: [{name: "Category", left: true, cell: r => r.group === "unknown" ? r.group : category(r.group)}, ...columns]}) : null,
-        !rowsOf(phases.tables.main).some(r => r.n) ? null : grid({title: "All phases", rows: rowsOf(phases.tables.main), columns: [{name: "Phase", left: true, cell: r => named("phases", r.phase).label}, ...columns]}))];
-  },
-  table: ({spread}) => [{rows: rowsOf(spread.tables.main), columns: [{name: "from", cell: r => r.low === null ? "" : duration(r.low)}, {name: "to", cell: r => duration(r.high)}, {name: "count", cell: r => count(r.count)}]}],
-};
+  quantities: Object.fromEntries([["execution", "attempts"], ["waiting", "waits"], ["response", "tasks"], ["time until lost", "attempts"], ["retrieval", "attempts"]].map(([name, unit]) => [name, timeOf(name, unit)])),
+  ask: {phases: {metric: "phases"}},
+  after: ({phases}) => { const rows = rowsOf(phases.tables.main); return rows.some(r => r.n) ? grid({title: "All phases", rows, columns: [{name: "Phase", left: true, cell: r => named("phases", r.phase).label}, ...ofTimes]}) : null; },
+});
+
+export const order = oneByOne({
+  id: "times-in-order", room: 700, kind: "task",
+  title: "Every attempt in order",
+  question: "How long did each attempt wait, run and hold on for its result, in the order of the submission?",
+  about: ["An attempt has its place by the moment when it began to wait.  One without success has the time until it was lost, since the log does not say for how long it ran."],
+  quantities: Object.fromEntries(["waiting", "execution", "retrieval", "response"].map(name => [name, {write: duration}])),
+});
 
 export const recovery = {
   id: "recovery",
@@ -228,4 +231,55 @@ export const feeds = {
 };
 const feedColumns = [{name: "Made by", left: true, cell: e => words(e.source, 40)}, {name: "Read by", left: true, cell: e => words(e.target, 40)}, {name: "Files", cell: e => count(e.files)}, {name: "Size", cell: e => size(e.bytes)}, {name: "Reads", cell: e => count(e.reads)}];
 
-export const tasks = run => viewsOf(run, "tasks", [ended, waits, categories, spread, tries, progress, load, recovery, feeds]);
+// ------------------------------------------------------------------------------------------- what each task needs from others
+
+const LINKS = {before: "How many other tasks made the files that a task reads", after: "How many other tasks read the files that a task made"};
+export const links = {
+  id: "links", room: 700,
+  title: "Tasks that need each other",
+  question: "From how many other tasks does each task need files, and how many need its own?",
+  about: ["Another task counts once, however many files it gives.  Only tasks of the workflow are in it."],
+  whole: true,
+  ask: {links: {metric: "task_links", whole: true}},
+  tell: ({links}) => { const [before, after] = rowsOf(links.tables.summary); return !links.counted ? "There is no task." : !before.max ? "No task reads a file that another one made." : `A task reads files of at most ${some(before.max, "other task")}, and at most ${some(after.max, "other task")} read the files of one.`; },
+  draw: ({links}, {width}) => {
+    const [before] = rowsOf(links.tables.summary), of = (table, name) => rowsOf(links.tables[table]).filter(r => r.direction === name);
+    if (!before?.max) return null;
+    return Object.entries(LINKS).map(([name, title]) => {
+      const bars = of("bars", name), none = bars.find(b => b.low === null)?.count ?? 0, rest = bars.filter(b => b.low !== null), look = () => named("task_links", name), [all] = of("summary", name);
+      return sideBySide(width, [
+        room => h("figure", {}, h("figcaption", {}, h("h3", {}, title)), same(rest) ? h("p", {class: "lead"}, one(all.n - none, count, {...all, min: rest.find(b => b.count).low})) : histogram({bars: rest, log: true, width: room, text: count, places: COUNTS, unit: "tasks", colour: look().colour, label: title, title: wholeNumbers("other task"), marks: []}), none ? h("p", {class: "quiet"}, `${some(none, "more task")} ${none === 1 ? "has" : "have"} none.`) : null),
+        room => panel({title: "For each task in the order of the submission", rows: of("order", name).map(r => ({...r, series: name})), size: all.n, width: room, look, kind: "task", write: count, places: COUNTS})]);
+    });
+  },
+};
+
+const middle = () => state().pick["groups.task"];
+const showAround = task => pick("groups.task", String(task));
+// The field for the task in the middle, which Enter or leaving it takes
+const asked = task => h("p", {class: "choice"}, h("label", {}, h("span", {class: "quiet"}, "Around the task "), h("input", {type: "text", inputmode: "numeric", size: 9, value: task ?? "", onchange: event => { const number = event.target.value.replace(/\D/g, ""); if (number) showAround(Number(number)); }})));
+export const groups = {
+  id: "groups", room: 900,
+  title: "Groups of tasks that share files",
+  question: "Which tasks hang together by their files, and which ones stand around one task?",
+  about: ["Two tasks are in one group when files lead from one to the other, over as many tasks as it takes.  Files of the program make no group."],
+  whole: true,
+  ask: {links: {metric: "task_links", whole: true}, near: {metric: "task_graph", whole: true, params: () => middle() ? {task: middle()} : {}}},
+  again: ["pick"],
+  tell: ({links}) => { const [w] = rowsOf(links.tables.whole), [largest] = rowsOf(links.tables.groups); return !largest ? "There is no task." : w.alone === links.counted ? "No two tasks share a file that one of them made." : `${some(links.counted, "task")} ${links.counted === 1 ? "is" : "are"} in ${some(w.groups, "group")}, and the largest one has ${some(largest.tasks, "task")}.${w.alone ? `  ${count(w.alone)} of the groups ${w.alone === 1 ? "is a single task" : "are single tasks"}.` : ""}`; },
+  draw: ({links, near}, {width}) => {
+    const [w] = rowsOf(links.tables.whole), [at] = rowsOf(near.tables.whole), nodes = rowsOf(near.tables.nodes), edges = rowsOf(near.tables.edges), sizes = rowsOf(links.tables.sizes);
+    if (!links.counted || w.alone === links.counted) return null;
+    const titled = at.task === null ? null : h("h3", {}, `${nodes.length === at.tasks ? `All ${some(at.tasks, "task")}` : `The ${some(nodes.length, "task")} nearest to task ${id(at.task)}, of ${count(at.tasks)}`} in group ${count(at.group)}`);
+    return [h("div", {class: sizes.length > 1 ? "split" : null}, grid({title: w.groups > links.tables.groups.rows ? `The largest ${count(links.tables.groups.rows)} of ${count(w.groups)} groups` : "Groups", rows: rowsOf(links.tables.groups), columns: [
+      {name: "Group", cell: g => h("button", {type: "button", class: "link", title: "Show its first task and those around it", onclick: () => showAround(g.task)}, count(g.group))}, {name: "Tasks", cell: g => count(g.tasks)}, {name: "with success", cell: g => count(g.succeeded)}, {name: "Attempts without success", cell: g => count(g.failed_attempts)},
+      {name: "Files between them", cell: g => count(g.files)}, {name: "First submission", cell: g => link("moment", g.created, stamp(g.created))}, {name: "Last end", cell: g => g.done === null ? "" : link("moment", g.done, stamp(g.done))}, {name: "First task", cell: g => link("task", g.task)}]}),
+      sizes.length > 1 ? grid({title: "How many groups have how many tasks", rows: sizes.toReversed(), columns: [{name: "Tasks", cell: r => count(r.tasks)}, {name: "Groups", cell: r => count(r.groups)}]}) : null),
+    h("div", {class: "grid-of"}, titled, asked(at.task), at.task === null ? h("p", {class: "quiet"}, `The workflow has no task ${middle()}.`) : graph({width, small: 124, space: 10, label: "Tasks and the files between them",
+      nodes: nodes.map(n => ({id: n.task, title: `Task ${id(n.task)}`, bad: n.failed_attempts > 0 || n.result === "failed", open: () => show("task", n.task), lines: [brief(n.category ?? "never sent", 15), n.ran_s === null ? named("task_result", n.result ?? "unfinished").label : `ran ${duration(n.ran_s)}`, [n.failed_attempts ? `${count(n.failed_attempts)} without success` : "", n.recoveries ? `${count(n.recoveries)} made again` : ""].filter(Boolean).join(", ")]})),
+      edges: edges.map(e => ({source: e.source, target: e.target, value: e.bytes, text: size(e.bytes), title: `${e.files === 1 ? e.name : `${e.name} and ${count(e.files - 1)} more`}, ${size(e.bytes)}${e.waited_s === null ? "" : e.waited_s < 0 ? `, there ${duration(-e.waited_s)} after the first dispatch of the reader` : `, there ${duration(e.waited_s)} before the first dispatch of the reader`}`}))}))];
+  },
+  table: ({near}) => [{title: "Files between the tasks in the picture", rows: rowsOf(near.tables.edges), columns: [{name: "Made by", cell: e => link("task", e.source)}, {name: "Read by", cell: e => link("task", e.target)}, {name: "Files", cell: e => count(e.files)}, {name: "First of them", left: true, cell: e => words(e.name, 40)}, {name: "Size", cell: e => size(e.bytes)}, {name: "There before the first dispatch of the reader", cell: e => e.waited_s === null ? "" : e.waited_s < 0 ? "no" : duration(e.waited_s)}]}],
+};
+
+export const tasks = run => viewsOf(run, "tasks", [ended, waits, categories, spread, order, tries, progress, load, recovery, feeds, links, groups]);

@@ -14,7 +14,7 @@ import {ink, named} from "../core/style.js";
 import {share as shares} from "../core/units.js";
 import {here} from "../core/window.js";
 import {dots, nearest, ratioScale} from "../marks/dots.js";
-import {outlines, starts, stepOf} from "../marks/heatmap.js";
+import {heatmap, stepOf} from "../marks/heatmap.js";
 import {bar, bars, grid} from "../marks/table.js";
 import {viewsOf} from "./page.js";
 import {IDLE, leavesOf, total, lowHigh} from "./parts.js";
@@ -110,6 +110,10 @@ const nameOf = (r, end) => r.machines > 1 ? `${shorten(r.first, end)} to ${short
 // The rows with a worker in the time range, which stay in the order of the whole run
 const rowsIn = ({tables}) => { const there = new Set(tables.main.data.row); return rowsOf(tables.rows).filter(r => there.has(r.row)); };
 
+// The height of so many rows, which have room for their names when they are few, and the time of a bucket
+const heightOf = (n, most) => n * (n > 220 ? 2 : Math.max(n <= 60 ? 14 : 3, Math.min(24, Math.floor(most / Math.max(n, 1)))));
+const spanOf = ({start, end}, n) => { const exact = Math.min(1, (end[n] - start[n]) / 5); return `${stamp(start[n], exact)} to ${stamp(end[n], exact)}`; };
+
 export const map = {
   id: "host-use", room: 700,
   title: "Machines over time",
@@ -123,29 +127,26 @@ export const map = {
     const rows = rowsOf(map.tables.rows), worst = rows.reduce((p, q) => q.lost_core_s > (p?.lost_core_s ?? 0) ? q : p, null);
     return !rows.length ? null : worst ? `In the whole run ${worst.machines > 1 ? `the machines from ${worst.first} to ${worst.last}` : worst.first} had the most core time in attempts without success, ${coreTime(worst.lost_core_s)}, with ${some(worst.sessions, "connection")}.` : "No attempt ended without success at any of the machines.";
   },
-  height: ({map}) => { const n = rowsIn(map).length; return n * (n > 220 ? 2 : Math.max(n <= 60 ? 14 : 3, Math.min(24, Math.floor(480 / Math.max(n, 1))))); },
+  height: ({map}) => heightOf(rowsIn(map).length, 480),
   above: ({map}) => {
     const what = picked("host-use.show", SHOWS), rows = rowsIn(map).map(r => r.machines), each = Math.max(...rows, 1), there = rows.reduce((sum, n) => sum + n, 0);
     return [buttons("Rows by", "host-use.order", ORDERS), buttons("Cells show", "host-use.show", SHOWS), key("Part of the connected cores", [{fill: ink("card"), label: "no worker", line: true}, ...LABELS.map((label, n) => ({fill: fillOf(what, n), label}))]),
       h("p", {class: "quiet"}, `${there < map.counted && each === 1 ? `${count(there)} of ${some(map.counted, "machine")} had a worker ${here()}` : some(map.counted, "machine")}${each > 1 ? `, ${count(each)} in each row` : ""}`)];
   },
   paint: ({map}, {x, height}) => {
-    const {main: {data: raw}, times: {data: at}} = map.tables, rows = rowsIn(map), place = new Map(rows.map((r, n) => [r.row, n])), cells = {...raw, row: raw.row.map(r => place.get(r))}, high = height / Math.max(rows.length, 1), what = picked("host-use.show", SHOWS), values = cells[what], end = domain(rows.flatMap(r => [r.first, r.last]));
+    const {main: {data: raw}, times: {data: at}} = map.tables, rows = rowsIn(map), place = new Map(rows.map((r, n) => [r.row, n])), cells = {...raw, row: raw.row.map(r => place.get(r))}, what = picked("host-use.show", SHOWS), values = cells[what], end = domain(rows.flatMap(r => [r.first, r.last]));
     if (!rows.length) return null;
-    const edges = at.start.map(x).concat(at.end.length ? x(at.end.at(-1)) : []), found = outlines(cells, n => stepOf(values[n], STEPS), edges, high, high >= 8 ? 1 : 0), from = starts(cells.row, rows.length);
-    const [x0] = x.range(), labels = shortNames(rows.map(r => shorten(r.first, end)), Math.floor((x0 - 8) / 7), tail);
+    const picture = heatmap({cells, rows: rows.length, times: at, x, height, step: n => stepOf(values[n], STEPS), fill: step => fillOf(what, step)}), {high} = picture, [x0] = x.range(), labels = shortNames(rows.map(r => shorten(r.first, end)), Math.floor((x0 - 8) / 7), tail);
     return {
       step: high,
-      nodes: [...found].sort(([p], [q]) => p - q).map(([step, d]) => s("path", {d, fill: fillOf(what, step), "shape-rendering": "crispEdges"})),
+      nodes: picture.nodes,
       left: high >= 14 ? rows.map((r, n) => s("text", {x: x0 - 8, y: (n + 0.5) * high, dy: "0.32em"}, labels.get(shorten(r.first, end)))) : [],
       hit: (time, _, y) => {
-        const n = Math.min(rows.length - 1, Math.floor(y / high)), row = rows[n], bucket = at.start.findLastIndex(t => t <= time);
-        if (!row || bucket < 0) return null;
-        let k = -1;
-        for (let c = from[n]; c < from[n + 1]; c++) if (cells.bucket[c] === bucket) { k = c; break; }
-        const exact = Math.min(1, (at.end[bucket] - at.start[bucket]) / 5), left = Math.max(x0, edges[bucket]);
-        return {box: [left, n * high, Math.max(2, Math.min(edges[bucket + 1], x.range()[1]) - left), high], open: row.machines === 1 ? () => show("machine", row.first) : null,
-          tip: {title: nameOf(row, end), lines: [`${stamp(at.start[bucket], exact)} to ${stamp(at.end[bucket], exact)}`], groups: [{rows: k < 0 ? [{label: "no worker was connected", text: ""}] : [
+        const found = picture.at(time, y);
+        if (!found) return null;
+        const {bucket, cell: k} = found, row = rows[found.row];
+        return {box: found.box, open: row.machines === 1 ? () => show("machine", row.first) : null,
+          tip: {title: nameOf(row, end), lines: [spanOf(at, bucket)], groups: [{rows: k < 0 ? [{label: "no worker was connected", text: ""}] : [
             {label: "connected cores", text: level(cells.cores[k])}, {label: "in use", colour: "neutral", text: cells.busy[k] === null ? "unknown" : percent(cells.busy[k])}, {label: "in attempts without success", colour: "failed", text: cells.lost[k] === null ? "unknown" : percent(cells.lost[k]), off: !cells.lost[k]},
             {label: "connections", text: count(cells.sessions[k])}, {label: "attempts without success", text: count(cells.failed[k]), off: !cells.failed[k]}]}, {label: "Whole run", rows: [{label: "connections", text: count(row.sessions)}, {label: "core time without success", text: coreTime(row.lost_core_s)}]}]}};
       },
@@ -153,6 +154,45 @@ export const map = {
   },
   table: ({map}) => [{title: "The rows of the picture, for the whole run", rows: rowsOf(map.tables.rows), columns: [{name: "Row", cell: r => count(r.row + 1)}, {name: "Machine", left: true, cell: r => nameOf(r, "")}, {name: "Connections", cell: r => count(r.sessions)}, {name: "Core time in attempts without success", cell: r => coreTime(r.lost_core_s)}]}],
 };
+
+// ------------------------------------------------------------------------------------------------------ workers over time
+
+// One quantity for each worker over time.  A cell is as dark as its part of the largest one in the picture, and the legend has the numbers
+const PARTS = [0.05, 0.2, 0.5], workersIn = r => r.workers > 1 ? `Workers ${id(r.first)} to ${id(r.last)}, ${count(r.workers)} by their first connection` : `Worker ${id(r.first)} on ${r.host}`;
+// The steps of the legend keep two digits, so that no two of them read the same
+const inOneRow = ({tables}) => Math.max(1, ...tables.rows.data.workers), twoDigits = v => String(Number(v.toPrecision(2)));
+export const byWorker = (what, {question, write = level, step: words = twoDigits, ...card}) => ({
+  ...card, question, room: 440,
+  label: "Workers in the order of their first connection",
+  ask: {cells: {metric: "worker_map", params: {what}}},
+  nothing: ({cells}) => cells.tables.rows.rows ? `No worker was connected ${here()}.` : "No worker was connected.",
+  tell: ({cells}) => { const [w] = rowsOf(cells.tables.whole), most = inOneRow(cells); return w.high === null ? null : w.high > 0 ? `The most at the same time was ${write(w.high)}, at ${most > 1 ? `the ${count(most)} workers of one row` : "one worker"}.` : `There was nothing of this ${here()}.`; },
+  height: ({cells}) => heightOf(rowsIn(cells).length, 320),
+  above: ({cells}) => {
+    const [w] = rowsOf(cells.tables.whole), {colour} = named("worker_map", what), all = cells.tables.rows.data.workers;
+    return [w.mean > 0 ? key("Mean of each step", [{fill: ink("card"), label: "not connected", line: true}, {fill: ink("idle"), label: "0"}, ...PARTS.map((p, n) => ({fill: shade(colour, part(n + 1), "idle"), label: `up to ${words(p * w.mean)}`})), {fill: shade(colour, part(STEPS), "idle"), label: `up to ${words(w.mean)}`}]) : null,
+      h("p", {class: "quiet"}, `${some(all.reduce((sum, n) => sum + n, 0), "worker")}${inOneRow(cells) > 1 ? `, ${count(inOneRow(cells))} in each row` : ""}`)];
+  },
+  paint: ({cells: result}, {x, height}) => {
+    const {main: {data: raw}, times: {data: at}, whole} = result.tables, rows = rowsIn(result), place = new Map(rows.map((r, n) => [r.row, n])), cells = {...raw, row: raw.row.map(r => place.get(r))}, most = whole.data.mean[0], {colour} = named("worker_map", what);
+    if (!rows.length) return null;
+    const step = n => { const value = raw.mean[n]; return value > 0 ? 1 + PARTS.filter(p => value > p * most).length : 0; };
+    const picture = heatmap({cells, rows: rows.length, times: at, x, height, step, fill: n => n ? shade(colour, part(n > PARTS.length ? STEPS : n), "idle") : ink("idle")}), {high} = picture, [x0] = x.range();
+    return {
+      step: high, nodes: picture.nodes,
+      left: high >= 14 ? rows.map((r, n) => s("text", {x: x0 - 8, y: (n + 0.5) * high, dy: "0.32em"}, r.workers > 1 ? `${id(r.first)}…` : id(r.first))) : [],
+      hit: (time, _, y) => {
+        const found = picture.at(time, y);
+        if (!found) return null;
+        const row = rows[found.row], n = found.cell;
+        return {box: found.box, open: row.workers === 1 ? () => show("worker", row.first) : null, tip: {title: workersIn(row), lines: [spanOf(at, found.bucket)],
+          groups: [{rows: n < 0 ? [{label: "was not connected", text: ""}] : [{label: "mean", colour, text: write(raw.mean[n])}, {label: "highest", text: write(raw.high[n])}]}, {label: "Whole run", rows: [{label: "connections", text: count(row.sessions)}]}]}};
+      },
+    };
+  },
+});
+export const running = byWorker("running", {id: "worker-running", title: "Running attempts by worker", question: "How many attempts ran at each worker at each time?", about: ["Only attempts of which the log has the start at the worker are in it.  An attempt that was given back or whose worker was gone mostly has none."]});
+export const unfetched = byWorker("retrieval", {id: "worker-retrieval", title: "Attempts waiting for the manager by worker", question: "At which workers did finished attempts wait until the manager took their result?"});
 
 // ------------------------------------------------------------------------------------------------------- list of machines
 
@@ -266,4 +306,4 @@ export const disk = {
   rows: ({disk}) => !rowsOf(disk.tables.fullest).some(r => r.share >= LEAST_OF_A_DISK) ? [] : [{id: "disk", label: "Files in the cache, as part of the disk", height: 190, unit: shares, nothing: "nothing was on the disks", lines: ["max", "p90", "p50"].map(series => ({ask: "disk", series, mark: "line", dash: series === "max", number: ({disk}) => { const known = disk.tables.main.data[series].filter(v => v !== null); const most = known.length ? percent(Math.max(...known)) : null; return most && (series === "p90" ? most.replace("less than ", "") : most.startsWith("less") ? most : `at most ${most}`); }}))}],
 };
 
-export const workers = run => viewsOf(run, null, [machines, map, joins, stays, together, reconnects, cores, resources, disk]);
+export const workers = run => viewsOf(run, null, [machines, map, running, unfetched, joins, stays, together, reconnects, cores, resources, disk]);

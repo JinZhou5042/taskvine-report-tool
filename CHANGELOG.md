@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2027.1.1 - 2027-01-01
 
 The tool was written again from the start. It has new pages, one command and a new parser.
 
@@ -8,8 +8,9 @@ The tool was written again from the start. It has new pages, one command and a n
 
 - The report says in words what stands out, how much core time each finding touches, and which lines of the log show it. `vine_report RUN --summary` prints this in the terminal.
 - Everything comes from the debug log alone. Every line of the log is known or is counted as unknown, and the numbers are checked against each other.
-- The pages Overview, Tasks, Workers, Data, Explorer and Compare. A window of time and a filter hold for all of them, and the address of a page has everything that was chosen.
-- An axis at the top of the pages shows for the whole run how busy the cores were, when attempts ended without success, and when workers were lost. The window is chosen in it with the mouse, a finger, the keys, or by typing its start and its end, and all time marks can show the clock time.
+- The pages Run, Tasks, Workers, Data, Lists and Compare. Where the core time went stands beside the drawing of what every core did, and the list of runs has a small picture of each run. A window of time and a filter hold for all of them, and the address of a page has everything that was chosen.
+- All charts of a page stand below each other, and the menu beside them leads to each. Every task, attempt, worker and file can be seen in its order or over time, besides the sums and the spreads.
+- An axis at the top of the pages shows for the whole run what the cores did, how many tasks waited, when attempts ended without success, and when workers were lost. The window is chosen in it with the mouse, a finger, the keys, or by typing its start and its end, and all time marks can show the clock time.
 - `vine_report --export` draws figures for papers as PDF, SVG or PNG, and writes their numbers and whole lists as csv files. The name of a file says which part of the run it is about.
 - A log is read when it is opened for the first time, and the result is kept in `.vine-report` beside `vine-logs`. Cut and damaged logs, logs of running managers, and logs with several managers can be read.
 - A scanner in C reads the log, and one in Python does the same where there is no compiler.

@@ -22,16 +22,15 @@ PAUSE = 0.3
 # What is made then, in this order, so that the next window and the other pages have it.  The metrics keep something
 # that takes long to make, and first come those at the top of the pages, which a reader can ask for a window at once
 SOON = (
-    "core_use",
+    "core_states",
+    "load",
     ("attempts_ended", {"by": "result"}),
     "core_time",
     "last_steps",
-    "core_states",
     ("throughput", {"by": "purpose"}),
     "transfers_open",
     "idle_states",
     "machine_map",
-    "load",
     "categories",
 )
 LISTS = ("transfers", "attempts", "tasks", "files", "waits")  # of the Explorer

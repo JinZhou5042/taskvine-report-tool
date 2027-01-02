@@ -73,6 +73,14 @@ LENGTHS = {
         "response_s": "time from the submission to the result",
     },
     "sessions": {"stayed_s": "time from the connection to its end"},
+    "workers": {
+        "connected_s": "time of all its connections together",
+        "failed_attempts": "its attempts without success",
+        "ran_s": "time that its attempts with success ran, added up",
+        "ran_mean_s": "mean of these times",
+        "most_bytes": "largest size of its cache",
+        "cached_files": "different files that it had a copy of",
+    },
 }
 # Texts of another table that belong to a row without being shown, as its number -> (table, column)
 UNSEEN = {"workers": {"worker": ("sessions", "address")}}
@@ -108,6 +116,52 @@ def schema_of(facts, table):
     return {**facts[table].schema, **names, **{name: pl.Float64 for name in LENGTHS.get(table, {})}}
 
 
+def about_workers(facts):
+    """What the other tables say about each worker."""
+    sessions = facts["sessions"].select("session", "worker", stayed=pl.col("end") - pl.col("connected"))
+    of = lambda table: facts[table].join(sessions, "session")
+    good = pl.col("ran_s").filter(pl.col("result") == "success")
+    attempts = (
+        of("attempts")
+        .group_by("worker")
+        .agg(failed_attempts=(pl.col("result") == "failed").sum(), ran_s=good.sum(), ran_mean_s=good.mean())
+    )
+    size = pl.col("bytes").fill_null(0)
+    copies = of("replicas").select("worker", "file", "start", "end", size)
+    changes = pl.concat(
+        [copies.select("worker", at="start", by="bytes"), copies.select("worker", at="end", by=-pl.col("bytes"))]
+    ).drop_nulls("at")
+    held = changes.group_by("worker", "at").agg(pl.col("by").sum()).sort("worker", "at")
+    most = (
+        held.with_columns(held=pl.col("by").cum_sum().over("worker"))
+        .group_by("worker")
+        .agg(most_bytes=pl.col("held").max())
+    )
+    return (
+        facts["workers"]
+        .select("worker")
+        .join(
+            sessions.group_by("worker").agg(connected_s=pl.col("stayed").sum()), "worker", "left", maintain_order="left"
+        )
+        .join(attempts, "worker", "left", maintain_order="left")
+        .join(most, "worker", "left", maintain_order="left")
+        .join(
+            copies.group_by("worker").agg(cached_files=pl.col("file").n_unique()),
+            "worker",
+            "left",
+            maintain_order="left",
+        )
+        .select(
+            "connected_s",
+            pl.col("failed_attempts").fill_null(0),
+            pl.col("ran_s").fill_null(0),
+            "ran_mean_s",
+            pl.col("most_bytes", "cached_files").fill_null(0),
+        )
+        .cast(pl.Float64)
+    )
+
+
 def lengths(facts, table):
     """The columns of LENGTHS for all rows of a table."""
 
@@ -127,6 +181,8 @@ def lengths(facts, table):
             return facts[table].select(longest_s=longest_runs(), response_s=pl.col("done") - pl.col("created"))
         if table == "sessions":
             return facts[table].select(stayed_s=pl.col("end") - pl.col("connected"))
+        if table == "workers":
+            return about_workers(facts)
         return pl.DataFrame()
 
     return cached(facts, "lengths", table, make)
@@ -228,7 +284,15 @@ def columns_of(table):
             {"name": name, "type": "int" if name.endswith("worker") else "text", "unit": "", "about": about}
             for name, (_, _, _, about) in NAMES.get(table, {}).items()
         ]
-        + [{"name": name, "type": "s", "unit": "s", "about": about} for name, about in LENGTHS.get(table, {}).items()]
+        + [
+            {
+                "name": name,
+                "type": "s" if name.endswith("_s") else "int",
+                "unit": "s" if name.endswith("_s") else "",
+                "about": about,
+            }
+            for name, about in LENGTHS.get(table, {}).items()
+        ]
     )
 
 

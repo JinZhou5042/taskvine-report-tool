@@ -66,7 +66,7 @@ test("the Explorer keeps the result and the status also when all rows have the s
 
 test("the page knows the cards of every file with cards, so that each link has a title", () => {
   const main = read("main.js"), withCards = readdirSync(new URL(`${web}views/`, import.meta.url)).filter(name => /^export const \w+ = \{\n  id: "/m.test(read(`views/${name}`)));
-  const named = `${main.match(/for \(const made of \[(.*?)\]/)[1]}, ${main.match(/specs\[(.*?)\.spec\.id\]/)[1]}`;
+  const named = `${main.match(/for \(const made of \[(.*?)\]/)[1]}, ${main.match(/cards\[(\w+)\.spec\.id\]/)[1]}`;
   assert.ok(withCards.length >= 4);
   for (const name of withCards) assert.ok(named.includes(`${name.replace(".js", "")}Cards`), name);
 });

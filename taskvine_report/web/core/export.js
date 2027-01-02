@@ -21,13 +21,14 @@ const keep = () => stored(choices, "export", {width, title});
 const begun = () => stored(files, "files") ?? {};
 
 // What the page shows now, as the question for the file
-export function query({choices}, id, run, format, now = state(), window = isWhole() ? null : shown()) {
+// one is the part of a card with several pictures, since a file has one of them
+export function query({choices}, id, run, format, one = null, now = state(), window = isWhole() ? null : shown()) {
   const q = new URLSearchParams({v: run.version, format, width});
   if (title) q.set("title", title);
   if (window) { q.set("from", window[0]); q.set("to", window[1]); }
   if (Object.keys(now.where).length) q.set("where", JSON.stringify(now.where));
   // A choice that is not known is the first one, as on the page
-  if (choices.length) q.set("choice", choices.map(({name, values}) => { const value = name.includes(".") ? now.pick[name] : now[name]; return values.includes(value) ? value : values[0]; }).join(":"));
+  if (choices.length) q.set("choice", choices.map(({name, values}) => { const value = one ?? (name.includes(".") ? now.pick[name] : now[name]); return values.includes(value) ? value : values[0]; }).join(":"));
   for (const line of now.hide) if (line.startsWith(`${id}.`)) q.append("hide", line.slice(id.length + 1));
   return q;
 }
@@ -71,17 +72,19 @@ function filesOf(key) {
 }
 
 // What the entry opens.  fill is called as it opens, and known promises whether there is a figure for this card
-export function exporting(id, run) {
+export function exporting(id, run, each = null) {
   const key = `${run?.id} ${id}`, {files: lines, going} = filesOf(key);          // going has the files that are being made, by their addresses
   const widths = choice("Width", WIDTHS, () => width, name => { width = name; keep(); widths.show(); });
   const titles = choice("Name of the run", TITLES, () => title, name => { title = name; keep(); titles.show(); });
 
-  let figure = null;
+  // A card that shows several pictures at once asks which of them the file has
+  let one = each && Object.keys(each)[0], figure = null;
+  const which = each && choice("Figure", each, () => one, name => { one = name; which.show(); });
 
   function remember(address, format) { const all = begun(), mine = {...all[key]}; if (format) mine[address] = format; else delete mine[address]; stored(files, "files", {...all, [key]: mine}); }
 
   // Each file has its own line, so one can be asked for while another is still being made
-  async function make(format, address = `/api/v2/runs/${run.id}/figures/${id}?${query(figure, id, run, format)}`) {
+  async function make(format, address = `/api/v2/runs/${run.id}/figures/${id}?${query(figure, id, run, format, one)}`) {
     const asked = new URLSearchParams(address.split("?")[1]), size = asked.get("width") === "two" ? "both columns" : "one column", part = asked.has("from") ? `, ${stamp(Number(asked.get("from")))} to ${stamp(Number(asked.get("to")))}` : "", mine = new AbortController();
     if (going.has(address)) return;
     if (!going.size) lines.replaceChildren();
@@ -107,7 +110,7 @@ export function exporting(id, run) {
     }
   }
 
-  const panel = h("div", {class: "export", id: `${id}-export`}, widths.node, titles.node,
+  const panel = h("div", {class: "export", id: `${id}-export`}, which?.node, widths.node, titles.node,
     h("div", {class: "choice files", role: "group", "aria-label": "Format"}, h("span", {class: "quiet"}, "Save as"), Object.entries(KINDS).map(([format, name]) => h("button", {type: "button", onclick: () => make(format)}, name))),
     lines);
   const known = run ? get("/figures").then(all => { figure = all[id]; return !!figure; }, () => false) : Promise.resolve(false);

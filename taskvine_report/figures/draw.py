@@ -7,7 +7,7 @@ import numpy as np
 import polars as pl
 
 from ..cache import make_once
-from ..formatting import core_time, count, duration, natural, part_of, percent, size, some, within
+from ..formatting import core_time, count, duration, level, natural, part_of, percent, size, some, within
 from ..metrics.timeline import timeline as packed
 from . import PAGE, NoRoom, NothingToDraw, look, timeline
 from . import hosts as hosts_
@@ -555,7 +555,10 @@ VALUES = {
     "output size": "file",
     "transfer speed": "transfer",
     "retention": "file",
+    "other retention": "file",
+    "most copies": "file",
 }
+COUNTS = [[1, 10, 100, 1000, 10000], [2, 5, 20, 50, 200, 500, 2000, 5000], [3, 4, 30, 300]]
 
 
 def draw_distribution(sheet, results, what):
@@ -576,6 +579,8 @@ def draw_distribution(sheet, results, what):
         if what.endswith("size")
         else (lambda v: f"{size(v)}/s", BYTES)
         if what == "transfer speed"
+        else (level, COUNTS)
+        if what == "most copies"
         else (duration, SECONDS)
     )
     many = one.replace("attempt", "attempts") if one.startswith("attempt") else f"{one}s"

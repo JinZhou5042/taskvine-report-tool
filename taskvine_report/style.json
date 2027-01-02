@@ -63,6 +63,14 @@
       "lost": ["in attempts without success", "failed"], "cancelled": ["in attempts with no result taken", "cancelled"], "running": ["running", "success"], "waiting": ["waiting in the queue", "neutral"], "sent": ["sent, not begun", "success", "hatched"], "retrieving": ["finished, waiting for the manager", "waiting"],
       "not submitted yet": ["before the submission of a task", "other"], "after the last task": ["after the last end of a task that had been sent", "other", "hatched"], "no task ended": ["no task ended", "neutral", "hatched"]
     },
+    "attempt_stages": {
+      "sent": ["sent, not begun", "success", "hatched"], "running": ["running", "success"], "ended there": ["ended, waiting for the worker to say so", "waiting", "hatched"], "retrieval": ["finished, waiting for the manager", "waiting"],
+      "times not known": ["the log has no start at the worker", "neutral"]
+    },
+    "attempts_sent": {"first": ["first attempt of a task", "neutral"], "again": ["later attempt of a task", "limit", "hatched"], "recovery": ["attempt of a recovery task", "recovery"]},
+    "worker_map": {"running": ["Running attempts", "success"], "retrieval": ["Finished attempts waiting for the manager", "waiting"], "incoming": ["Transfers to the worker", "transfer"], "outgoing": ["Transfers from the worker", "transfer"], "cached": ["Data in the cache", "neutral"]},
+    "copied_bytes": {"copies": ["all copies", "transfer"], "files": ["each file once", "limit"], "made": ["each file that a task made once", "neutral"]},
+    "task_links": {"before": ["Other tasks whose files a task reads", "neutral"], "after": ["Other tasks that read its files", "neutral"]},
     "phases": {
       "waiting": ["waiting in the queue", "neutral"], "sent": ["sent, not begun", "success", "hatched"], "execution": ["running", "success"], "retrieval": ["finished, waiting for the manager", "waiting"]
     },
@@ -119,7 +127,7 @@
     },
     "distribution": {
       "execution": ["Running", "success"], "waiting": ["In the queue", "neutral"], "response": ["From submission to result", "neutral"], "time until lost": ["Until a failure", "failed"], "retrieval": ["Waiting for the manager", "waiting"],
-      "input size": ["Files of the program", "neutral"], "output size": ["Files that tasks made", "neutral"], "transfer speed": ["Speed between workers", "transfer"], "retention": ["Time that files were kept", "neutral"]
+      "input size": ["Files of the program", "neutral"], "output size": ["Files that tasks made", "neutral"], "transfer speed": ["Speed between workers", "transfer"], "retention": ["Time that temporary files were kept", "neutral"], "other retention": ["Time that other files were kept", "neutral"], "most copies": ["Most copies of a file at the same time", "transfer"]
     },
     "host_matrix": {"speed": ["speed", "transfer"], "failed": ["failed", "failed"], "small": ["only small files", "harmless"]},
     "copies": {"0 copies": ["none, lost", "failed"], "1 copy": ["1 copy", "transfer-low", "edged"], "2 copies": ["2 copies", "transfer-mid", "edged"], "3 or more copies": ["3 or more copies", "transfer"]},
