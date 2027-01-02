@@ -16,7 +16,7 @@ import pytest
 
 from taskvine_report import first_answers, grammar, insights, pool, store
 from taskvine_report.facts import build, checks, find_runs, read_facts
-from taskvine_report.facts.schema import TABLES
+from taskvine_report.facts.schema import BESIDE, TABLES
 from taskvine_report.facts.states import STATES
 from taskvine_report.facts.tables import FINAL, PLAN
 from taskvine_report.insights import derive
@@ -510,7 +510,7 @@ def must_have(table):
 def everything(folder):
     """All facts, the terminal and the pages of a log in which one part of the program fails."""
     (facts,) = map(derive, read_facts(fuzz.PUBLIC / "fork-lose-worker"))
-    assert set(facts) == set(TABLES) and len(facts["run"]) == 1 and len(facts["outlook"]) == 1
+    assert set(facts) == {*TABLES, *BESIDE} and len(facts["run"]) == 1 and len(facts["outlook"]) == 1
     assert summary(facts, "run")
     return facts
 

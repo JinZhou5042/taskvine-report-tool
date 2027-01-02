@@ -12,6 +12,34 @@ PEER_ERROR = (
 )
 
 
+NAMES = (  # of some columns of a performance log
+    "timestamp workers_connected tasks_done tasks_recovery time_send time_receive time_status_msgs time_internal "
+    "time_polling time_application time_scheduling capacity_tasks capacity_instantaneous capacity_weighted"
+).split()
+
+
+def performance_line(row, start=START):
+    """A row of a performance log, from its second, the seconds of each part until then, and the three capacities."""
+    at, *spent = row[:8]
+    counters = [round(1e6 * value) for value in spent]
+    return " ".join(map(str, [round((start + at) * 1e6), 1, 2, 0, *counters, *row[8:]]))
+
+
+def performance_log(rows, start=START):
+    return "# " + " ".join(NAMES) + "\n" + "".join(performance_line(row, start) + "\n" for row in rows)
+
+
+def busy_manager(length, step=1.0):
+    """The rows of a manager that sends more and more, where nobody counts one part in twenty of the time."""
+    rows, spent, n = [], [0.0] * 7, 0
+    while n * step <= length:
+        rows.append((n * step + 0.004, *spent, 10 + n % 7, 20 + n % 5, 15 + n % 3))
+        sending = 0.6 * n * step / length
+        share = (sending, 0.05, 0.02, 0.03, 0.8 - sending, 0.05, sending / 2)
+        spent, n = [a + b * step for a, b in zip(spent, share)], n + 1
+    return rows
+
+
 class Worker:
     def __init__(self, name, host, address, cores):
         self.name, self.host, self.address, self.cores = name, host, address, cores

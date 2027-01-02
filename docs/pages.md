@@ -135,14 +135,14 @@ for the other way.
 ## The figure of a card
 
 The button Export gives the figure that `vine_report --export` makes. A card and its figure are one thing with one id, one title and
-one question, and the id is what a person types after `vine_report RUN --export -f`. So give a new card a short id that says what it
+one question, and the id is what a person types after `vine_report --debug-logs RUN --export -f`. So give a new card a short id that says what it
 shows, such as `host-use`. The button is there when `FIGURES` in `figures/charts.py` has an entry with the id of the card.
 
 1. Add a `Figure` with the same id, title and question, metrics of the card in `ask`, and the same rows with the same series, marks and numbers. `rows` can be a function of the answers, as on the page, and then `lines` names the rows that there can be. A chart without a time axis names a function of `figures/draw.py` in `draw`, and the table for the csv file in `data`.
-2. Give the small choices of the card in `choices`, each with the name that it has in the address, and give the card the same `choices` as objects of value and title. The first value is the one that is chosen at the start. `vine_report RUN --export -f host-use:lost:name` takes them in this order.
+2. Give the small choices of the card in `choices`, each with the name that it has in the address, and give the card the same `choices` as objects of value and title. The first value is the one that is chosen at the start. `vine_report --debug-logs RUN --export -f host-use:lost:name` takes them in this order.
 3. Take names and colours from `style.json`. When two colours of one plot are nearly the same in a grey print, give one of them a texture in `print` there. The red of failures is a bit darker in print, for the same reason.
 4. Name in `replaces` the chart of the old export, if there was one. The button, the command, its list and the tests find the rest by themselves. `tests/test_figures.py` compares ids, titles, questions, choices, words, colours and numbers of all cards with those of the figures. A card that has no figure stands in `NO_FIGURE` there.
-5. Look at it with `vine_report RUN --export -f ID -w one -t png` and with `-w two`, on a run that went well and on one that did not.
+5. Look at it with `vine_report --debug-logs RUN --export -f ID -w one -t png` and with `-w two`, on a run that went well and on one that did not.
 
 A card that is made with `card()` itself gives `run` to it, like the others do. Without it there is no button.
 
@@ -222,6 +222,7 @@ ended and why a worker left, with their colours, so that all lists say the same.
 ## Run, Lists and Compare
 
 * Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all facts with everything that the log has about them, all main numbers as a table, and the other checks, which are those that found nothing. Beside the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
+* Time of the manager is there only for a run with a performance log beside its debug log, which `performance` in the answer of the run says. Its parts are shares of the real time and never scaled to fill it, so what no counter has is its own part, not recorded. Where a counter has more than fits between two rows, the first of them was written in the middle of a part, and `metrics/performance.py` joins it with the next.
 * A fact is a title that is itself a statement, its share of the core time or of its own kind, and one sentence with at most three numbers. Below it stand the `details`, the lines of the log and the links, one of them to the chart that it belongs to. It never says why something happened, what to do, or what would have been. A test reads the texts of all rules and fails on words of guessing.
 * A word for a state, a reason or a time agrees with the code of TaskVine that writes the line. It has one place, which is `style.json` for names, `core/terms.js` for meanings, and `core/names.js` for values of tables. What is worked out and stands in no line of the log says so in `about` of its card.
 * A card with numbers of the whole run gives `whole: true` in `ask`, so that it does not follow the window and is not asked again. While a window is chosen the card says that it is about the whole run. A card of which only a part follows the window has its own sentence in `whole`.

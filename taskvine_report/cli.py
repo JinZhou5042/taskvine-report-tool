@@ -7,6 +7,7 @@ import argparse
 import errno
 import getpass
 import os
+import shlex
 import signal
 import socket
 import sys
@@ -30,25 +31,30 @@ except KeyboardInterrupt:  # the libraries take a moment to load
     sys.exit(STOPPED)
 
 USAGE = """
-  vine_report [PATH] [--port PORT] [--host HOST]     pages for a browser
-  vine_report [PATH ...] --summary                   the conclusions in the terminal
-  vine_report [PATH ...] --parse [--again]           only parse the logs
-  vine_report [PATH ...] --export [options]          figures and csv files"""
+  vine_report --debug-logs PATH [PATH ...] [--port PORT] [--host HOST]   pages for a browser
+  vine_report --debug-logs PATH [PATH ...] --summary                     the conclusions in the terminal
+  vine_report --debug-logs PATH [PATH ...] --parse [--again]             only parse the logs
+  vine_report --debug-logs PATH [PATH ...] --export [options]            figures and csv files"""
 ABOUT = """Say what TaskVine debug logs show.  The pages stand at the address that is printed.  A log that was
 not parsed yet is parsed first.  The results go into .vine-report beside vine-logs, and vine-logs stays
-as it is."""
+as it is.  Where the time of the manager went comes from the log performance, when it lies beside the
+debug log.  Everything else comes from the debug log."""
 EXAMPLES = """examples
-  vine_report RUN                                                 the pages of a run, or of all runs in a folder
-  vine_report RUN --summary                                       what stands out, in the terminal
-  vine_report RUN --parse                                         only parse the logs
-  vine_report RUN --export                                        all figures as PDF, one column wide, in RUN/figures
-  vine_report RUN --export -f timeline,progress -w two            two figures over both columns
-  vine_report RUN --export -f timeline --from 1h --to 2h30min     a part of the run
-  vine_report RUN --export -f times:waiting --where category=hist waiting times of one category
-  vine_report RUN --export -f timeline,what-happened --hide idle  two figures without their idle cores
-  vine_report RUN --export --csv                                  only the numbers of all figures, as csv files
-  vine_report RUN --export --tables tasks,attempts                whole lists, with a row for each task and each attempt
-  vine_report --export --list                                     all figures with the old charts that they replace
+  vine_report --debug-logs run1/vine-logs/debug             the pages of a run
+  vine_report --debug-logs run1 run2 run3                   the pages of these runs
+  vine_report --debug-logs runs                             the pages of all runs below a folder
+  vine_report --debug-logs run1 --summary                   what stands out, in the terminal
+  vine_report --debug-logs runs --parse                     only parse the logs
+  vine_report --debug-logs run1 --export                    all figures as PDF, one column wide, in run1/figures
+  vine_report --export --list                               all figures with the old charts that they replace
+
+behind  vine_report --debug-logs run1 --export
+  -f timeline,progress -w two                               two figures over both columns
+  -f timeline --from 1h --to 2h30min                        a part of the run
+  -f times:waiting --where category=hist                    waiting times of one category
+  -f timeline,what-happened --hide idle                     two figures without their idle cores
+  --csv                                                     only the numbers of all figures, as csv files
+  --tables tasks,attempts                                   whole lists, with a row for each task and each attempt
 """
 
 
@@ -111,14 +117,13 @@ def answer(argv):
         allow_abbrev=False,
     )
     p.add_argument(
-        "paths",
-        nargs="*",
+        "--debug-logs",
+        nargs="+",
+        action="extend",
         metavar="PATH",
-        help=(
-            "a debug log, a run directory, or a folder with runs below it, by default this folder.  The pages "
-            "take only one"
-        ),
+        help="debug logs, run directories, or folders with runs below them",
     )
+    p.add_argument("stray", nargs="*", help=argparse.SUPPRESS)  # a path without its option, to say what to write
     p.add_argument("-v", "--version", action="version", version=f"%(prog)s {__version__}")
     instead = p.add_argument_group("instead of the pages").add_mutually_exclusive_group()
     instead.add_argument(
@@ -161,12 +166,12 @@ def answer(argv):
                     ".  To keep the summary in a file, write > and its name behind the command" if args.summary else ""
                 )
                 p.error(f"{option.option_strings[-1]} goes with {where}{more * (option.dest == 'out')}")
-    paths = args.paths or ["."]
-    if paths[0] in WAYS and not os.path.exists(paths[0]):
-        p.error(f"There is no folder {paths[0]}.  Did you mean --{paths[0]}")
-    for path in paths:
-        if path and not os.path.lexists(path) and os.sep not in path and (known := near(path, WAYS, "--")):
-            p.error(f"There is nothing at {path}{known}")
+    if args.list and not args.debug_logs:
+        args.debug_logs = []
+    elif args.stray or not args.debug_logs:
+        complain(what_to_write(p, args, argv))
+        return 2
+    paths = args.debug_logs
     if not for_pages and signal.getsignal(signal.SIGINT) is signal.default_int_handler:
         signal.signal(signal.SIGINT, only_once)
     if args.parse:
@@ -175,9 +180,31 @@ def answer(argv):
         return export.write(args, paths)
     if args.summary:
         return print_summary(paths)
-    if len(paths) > 1:
-        p.error("the pages take only one path.  Name one run, or the folder that holds all of them")
-    return show_pages(paths[0], args.host or "127.0.0.1", args.port or 9122)
+    return show_pages(paths, args.host or "127.0.0.1", args.port or 9122)
+
+
+def what_to_write(parser, args, argv):
+    """The command as it has to be, for one without --debug-logs or with a path that does not stand behind it."""
+    stray = args.stray
+    if not stray:
+        return (
+            "Say which debug logs to read, as in\n  vine_report --debug-logs run1/vine-logs/debug run2/vine-logs/debug"
+        )
+    for word in stray:
+        if args.export:
+            try:
+                export.check_path(word)
+            except export.WrongCall as error:
+                return error
+        if not os.path.lexists(word) and os.sep not in word and (known := near(word, WAYS, "--")):
+            return f"There is nothing at {word}{known}"
+    rest, options = [], parser._option_string_actions
+    for before, word in zip(["", *argv], argv):
+        value = before in options and options[before].nargs is None  # of an option before it
+        if value or word not in [*stray, *(args.debug_logs or ()), "--debug-logs", "--"]:
+            rest.append(word)
+    whole = shlex.join(["vine_report", "--debug-logs", *(args.debug_logs or ()), *stray, *rest])
+    return f"The paths of the debug logs stand behind --debug-logs, as in\n  {whole}"
 
 
 def print_summary(paths):
@@ -205,16 +232,16 @@ def address_for_ssh():
         return socket.gethostname()
 
 
-def show_pages(path, host, port):
+def show_pages(paths, host, port):
     from .server import create_app, make_server
 
-    logs, empty = logs_at([path])
+    logs, empty = logs_at(paths)
     if empty:
         return 1
     if len(logs) == 1:  # the only one is ready when the page opens
         open_log(logs[0])
     try:
-        server = make_server(create_app(path, host), host, port)
+        server = make_server(create_app(paths, host), host, port)
     except OSError as error:
         if error.errno == errno.EADDRNOTAVAIL:
             complain(f"This machine does not have the address {host}.  Choose another one with --host")

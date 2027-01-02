@@ -8,7 +8,7 @@ from scripts.write_contract import contract
 from taskvine_report.facts import read_facts
 from taskvine_report.facts.schema import KINDS, PURPOSES, REASONS, RESULTS, ROUTES, STATES, TABLES
 from taskvine_report.insights import derive
-from taskvine_report.metrics import METRICS, sources
+from taskvine_report.metrics import METRICS, columns_used, sources
 from tests.logs import SMALL, there
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -23,7 +23,7 @@ def test_contract_is_current():
 
 def test_every_metric_names_its_messages():
     for name in METRICS:
-        assert sources(name), name
+        assert bool(sources(name)) != bool(columns_used(name)), name
     assert "worker {host:_} ({worker:w}) removed" in sources("core_time")
 
 

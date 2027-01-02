@@ -28,12 +28,12 @@ const format = await import(`${web}core/format.js`);
 globalThis.fetch = async () => ({json: async () => JSON.parse(readFileSync(new URL("../../taskvine_report/style.json", import.meta.url)))});
 const {load: loadStyle, named} = await import(`${web}core/style.js`);
 await loadStyle("");
-const {checks, conclusions, mainNumbers, picture} = await import(`${web}views/overview.js`), {spec: steps} = await import(`${web}views/laststeps.js`);
+const {checks, conclusions, mainNumbers, managerTime, picture} = await import(`${web}views/overview.js`), {spec: steps} = await import(`${web}views/laststeps.js`);
 const {load, ended, progress, ...others} = await import(`${web}views/tasks.js`);
 const {timeline} = await import(`${web}views/timeline.js`);
 const {axis} = await import(`${web}core/strip.js`);
 const marks = await import(`${web}marks/timeline.js`);
-const charts = [picture, load, ended, timeline, progress], text = told => told == null ? null : typeof told === "string" ? told : told.flat(9).map(part => part.text ?? String(part)).join(""), tables = [...Object.values(others).filter(c => c.draw), mainNumbers, steps, conclusions, checks];
+const charts = [picture, managerTime, load, ended, timeline, progress], text = told => told == null ? null : typeof told === "string" ? told : told.flat(9).map(part => part.text ?? String(part)).join(""), tables = [...Object.values(others).filter(c => c.draw), mainNumbers, steps, conclusions, checks];
 // The pages about workers and data
 const {workers: _w, columnsOf: _c, ...ofWorkers} = await import(`${web}views/workers.js`), {data: _d, ...ofData} = await import(`${web}views/data.js`);
 for (const chart of [...Object.values(ofWorkers), ...Object.values(ofData)]) if (chart?.rows) charts.push(chart); else if (chart?.draw || chart?.paint) tables.push(chart);

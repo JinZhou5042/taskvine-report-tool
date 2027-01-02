@@ -721,3 +721,24 @@ for (const [name, title] of Object.entries(PAGES)) {
     expect(narrow).toEqual(wide);
   });
 }
+
+test("the time of the manager is there with a performance log, and its rows can be seen one by one", async ({page, request}) => {
+  await open(page, request, "troubled", "&page=overview&card=manager-time");
+  const card = page.locator("#manager-time"), run = (await ids(request)).troubled, {version} = await (await request.get(`/api/v2/runs/${run}`)).json();
+  const answer = async (query = "") => (await request.get(`/api/v2/runs/${run}/metrics/manager_time?v=${version}${query}`)).json();
+  const sending = ({tables: {time: {data}}}) => data.spent_s[data.series.indexOf("sending")];
+  await expect(card.getByText("sending tasks and files").first()).toBeVisible();
+  const box = await card.locator("svg.time").first().boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 60);
+  await expect(page.locator(".tooltip")).toContainText("choosing workers");
+  // TaskVine writes a row about every second, and a few seconds have steps that are shorter
+  await open(page, request, "troubled", "&page=overview&card=manager-time&from=400&to=404");
+  await expect(card.getByText("sending tasks and files").first()).toBeVisible();
+  const part = await answer("&from=400&to=404");
+  expect(part.bucket_s).toBeLessThan(0.5);
+  expect(sending(part)).toBeGreaterThan(0);
+  expect(sending(part)).toBeLessThan(sending(await answer()) / 50);
+  await open(page, request, "恢复 one");
+  await expect(page.locator("#what-happened")).toBeVisible();
+  await expect(card).toHaveCount(0);
+});

@@ -7,7 +7,7 @@ import polars as pl
 import pytest
 
 from taskvine_report.facts import read_facts
-from taskvine_report.facts.schema import TABLES
+from taskvine_report.facts.schema import BESIDE, TABLES
 from taskvine_report.insights import derive
 from taskvine_report.metrics import METRICS, compute
 from taskvine_report.metrics.core import FILTERS, TablesInUse, bucketed, edges, lines_by, series_of
@@ -122,7 +122,7 @@ def test_output(facts, name):
     """Every metric works on every log, for the whole run, for a part, and for one moment, and fits its description."""
     length = facts["run"]["duration_s"][0]
     metric = METRICS[name]
-    assert set(metric.uses) <= set(TABLES) and set(metric.filters) <= set(FILTERS)
+    assert set(metric.uses) <= {*TABLES, *BESIDE} and set(metric.filters) <= set(FILTERS)
     for window in (None, (0.3 * length, 0.4 * length), (0.5 * length, 0.5 * length), (length, length)):
         result = compute(facts, name, window)
         out = json.loads(json.dumps(result.to_dict(), allow_nan=False))

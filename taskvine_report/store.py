@@ -11,7 +11,8 @@ again, and so is every log after the parser has changed.
     KEY/0/timeline.bin.gz   the bars of the timeline for such a run, packed as they are sent
     failed.json             why the last parse did not work
 
-A parse is written into a folder of its own and gets its name when it is complete.
+A parse is written into a folder of its own and gets its name when it is complete.  The performance log beside the debug
+log is small, so it is read each time and has no part in the results.
 """
 
 import contextlib
@@ -34,7 +35,8 @@ import polars as pl
 
 from .cache import CachedTables
 from .compiled import native
-from .facts.schema import TABLES
+from .facts import performance
+from .facts.schema import TABLES, empty
 from .failures import is_out_of_resources
 from .first_answers import packed_bars
 from .grammar import compiled_scanner, first_line_if_not_a_log, log_files
@@ -69,9 +71,9 @@ CODE = (  # what makes the tables, so a change of it makes older results useless
 class Tables(CachedTables):
     """The tables of one run by name.  A table is read from its file when it is asked for the first time."""
 
-    def __init__(self, folder):
+    def __init__(self, folder, performance=None):
         super().__init__()
-        self.folder = folder
+        self.folder, self.performance = folder, performance  # the path of the performance log, when there is one
 
     @functools.cached_property
     def answers(self):
@@ -88,7 +90,21 @@ class Tables(CachedTables):
         except FileNotFoundError:
             return packed_bars(self)
 
+    def read_performance(self):
+        """The table of the performance log, which is empty when there is none that belongs to this run.
+
+        It is an extra, so whatever is wrong with it does not disturb the rest.
+        """
+        if self.performance:
+            with contextlib.suppress(Exception):
+                runs = json.loads((self.folder.parent / "meta.json").read_text())["runs"]
+                return performance.read(self.performance, runs, int(self.folder.name))
+        return empty(performance.NAME)
+
     def __missing__(self, name):
+        if name == performance.NAME:
+            self[name] = self.read_performance()
+            return self[name]
         if name not in TABLES:
             raise KeyError(name)
         # Polars reads a path with threads that it starts again after ten idle seconds, and it waits for ever where the
@@ -102,7 +118,11 @@ class Parsed:
 
     def __init__(self, folder, files, meta):
         self.folder, self.files, self.meta = folder, files, meta  # files is empty when the log is gone
-        self.runs = [Tables(folder / str(n)) for n in range(len(meta["runs"]))]
+        beside = performance.beside(files)
+        self.runs = [Tables(folder / str(n), beside) for n in range(len(meta["runs"]))]
+        self.version = folder.name  # changes with everything that the numbers are made from
+        if beside:
+            self.version += "-" + hashlib.blake2b(repr(signature([beside])).encode(), digest_size=4).hexdigest()
 
     def lines(self, first, last):
         """Lines of the log as they stand there, with the first line of debug.old as line 1."""
@@ -396,10 +416,36 @@ def find_logs(path, without=None, slow=None):
     return found or [str(path)] * os.path.isfile(own)  # a parse of the only file with this name says what is wrong
 
 
+def each_once(logs):
+    """The logs without those whose debug log is the one of a log before them."""
+    return list({os.path.realpath(log_files(log)[-1]): log for log in reversed(logs)}.values())[::-1]
+
+
+def run_folder(log):
+    """The folder of the run of a log, which is given as this folder, its vine-logs, or the file itself."""
+    folder = os.path.dirname(log) if os.path.isfile(log) else log
+    return os.path.dirname(folder) if os.path.basename(folder) == "vine-logs" else folder
+
+
+def common_folder(paths):
+    """The folder from which the runs at some paths get their names, so that runs in different folders differ."""
+    paths = [os.path.abspath(path) for path in paths]
+    if len(paths) == 1:
+        return paths[0] if os.path.isdir(paths[0]) else os.path.dirname(paths[0])
+    return os.path.commonpath(
+        [os.path.dirname(run_folder(path)) if os.path.isfile(path) or is_run(path) else path for path in paths]
+    )
+
+
+def is_run(path):
+    """Whether a folder is one run and not a folder with runs."""
+    return any(os.path.isfile(os.path.join(path, *place)) for place in (("debug",), ("vine-logs", "debug")))
+
+
 def why_no_log(path):
     """Why find_logs found nothing at a path, in words for the user."""
     if not str(path).strip():
-        return "The path is empty.  Without a path it is this folder"
+        return "The path is empty"
     if not os.path.exists(path):
         return f"{path} is a link to nothing" if os.path.islink(path) else f"There is nothing at {path}"
     if not os.path.isdir(path):

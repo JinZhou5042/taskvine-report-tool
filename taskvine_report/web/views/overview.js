@@ -8,6 +8,7 @@ import {cardLink, cards, pages, rows as rowsLink, to} from "../core/open.js";
 import {state} from "../core/state.js";
 import {named} from "../core/style.js";
 import {headline, rich} from "../core/terms.js";
+import {share} from "../core/units.js";
 import {grid} from "../marks/table.js";
 import {lastSteps, spec} from "./laststeps.js";
 import {cardOf, missing, viewOf, viewsOf} from "./page.js";
@@ -99,6 +100,25 @@ export const picture = {
 
 const highest = ({tables: {whole: {data}}}, series) => data.high[data.series.indexOf(series)];
 
+// --------------------------------------------------------------------------------------------------- the manager
+
+const OF_MANAGER = ["application", "choosing", "sending", "receiving", "status", "internal", "polling", "not recorded"];
+
+// Only a run with a performance log beside its debug log has it
+export const managerTime = {
+  id: "manager-time",
+  title: "Time of the manager",
+  question: "What did the manager spend its time on, and how many tasks can it keep running?",
+  about: ["Polling and waiting is the time in which the manager looked for news of the workers and waited for it.  It is the closest that the log has to idle time."],
+  ask: {time: {metric: "manager_time", what: "The time of the manager"}, capacity: {metric: "manager_capacity", what: "The capacity of the manager"}, load: {metric: "load"}},
+  tell: ({time}) => { const [most] = rowsOf(time.tables.time).filter(r => r.spent_s > 0).sort((p, q) => q.spent_s - p.spent_s); return most ? `${upper(named("manager_time", most.series).label)} took ${percent(most.share)} of the time of the manager, ${duration(most.spent_s)}.` : null; },
+  rows: ({time}) => !time.tables.time.data.spent_s.some(v => v > 0) ? [] : [
+    {id: "parts", label: "Parts of its time, from the performance log", height: 190, unit: share, nothing: "nothing is recorded", lines: OF_MANAGER.map(series => ({ask: "time", series, mark: "stack", optional: ["choosing", "not recorded"].includes(series), number: ({time}) => { const r = rowsOf(time.tables.time).find(r => r.series === series); return `${percent(r.share)}, ${duration(r.spent_s)}`; }}))},
+    {id: "capacity", label: "Tasks that it can keep running, as TaskVine works it out in this log", height: 130, nothing: "nothing is recorded", lines: [...["last", "weighted", "recent"].map(series => ({ask: "capacity", series, mark: "line", number: meanOf("capacity", series)})), {ask: "load", series: "at the workers", label: "attempts at the workers, from the debug log", colour: "limit", mark: "line", dash: true, number: meanOf("load", "at the workers")}]},
+  ],
+};
+const meanOf = (ask, series) => results => { const {data} = results[ask].tables.whole; return `mean ${level(data.mean[data.series.indexOf(series)])}`; };
+
 // --------------------------------------------------------------------------------------------------- all numbers
 
 export const mainNumbers = {
@@ -122,6 +142,6 @@ const main = {...viewOf(timeline), make: (run, early) => {
 
 export function overview(run) {
   const nothing = missing(run), steps = run.counts.attempts ? [viewOf({...spec, made: lastSteps})] : [];
-  const views = nothing ? viewsOf(run, null, []) : [main, ...[picture].map(viewOf), ...steps];
+  const views = nothing ? viewsOf(run, null, []) : [main, viewOf(picture), ...(run.performance ? [viewOf(managerTime)] : []), ...steps];
   return [...views, viewOf(conclusions), viewOf(mainNumbers), viewOf(checks)];
 }

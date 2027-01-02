@@ -43,7 +43,7 @@ def test_old_options_say_what_to_do(option, tmp_path, monkeypatch, capsys):
 @pytest.mark.parametrize("wrong, right", [("--sumary", "--summary"), ("--widht=two", "--width"), ("--xyz", "")])
 def test_a_mistyped_option_gets_a_suggestion(wrong, right, capsys):
     with pytest.raises(SystemExit) as end:
-        cli.report([".", wrong])
+        cli.report(["--debug-logs", ".", wrong])
     said = capsys.readouterr().err
     assert end.value.code == 2 and f"There is no option {wrong.split('=')[0]}" in said
     assert f"Did you mean {right}" in said if right else "Did you mean" not in said
@@ -53,9 +53,9 @@ def test_a_run_can_have_the_name_of_an_old_word(tmp_path, monkeypatch, capsys):
     monkeypatch.chdir(tmp_path)
     shutil.copytree(RUN / "vine-logs", tmp_path / "gc" / "vine-logs")
     assert (
-        cli.report(["--summary", "gc"]) == 0
-        and cli.report(["./gc", "--summary"]) == 0
-        and cli.report(["gc", "--summary"]) == 0
+        cli.report(["--summary", "--debug-logs", "gc"]) == 0
+        and cli.report(["--debug-logs", "./gc", "--summary"]) == 0
+        and cli.report(["--debug-logs", "gc", "--summary"]) == 0
     )
 
 
@@ -84,7 +84,9 @@ def test_old_results_stay_and_are_not_read(tmp_path):
 
 def test_the_same_without_the_c_scanner(tmp_path):
     """A machine without a compiler reads the log with the scanner in Python, and says the same."""
-    code = "import sys; {}; from taskvine_report.cli import report; sys.exit(report([{!r}, '--summary']))"
+    code = (
+        "import sys; {}; from taskvine_report.cli import report; sys.exit(report(['--debug-logs', {!r}, '--summary']))"
+    )
     said = []
     for number, block in enumerate(("pass", "sys.modules['taskvine_report.grammar._scan'] = None")):
         shutil.copytree(RUN / "vine-logs", tmp_path / str(number) / "run" / "vine-logs")

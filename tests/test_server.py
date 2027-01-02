@@ -29,7 +29,12 @@ from tests.logs import INVENTED, PUBLIC, SMALL, copied, there
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 LOGS, RUN = PUBLIC, "fork-lose-worker"
-REPORT = [sys.executable, "-c", "import sys; from taskvine_report.cli import report; sys.exit(report())"]
+REPORT = [
+    sys.executable,
+    "-c",
+    "import sys; from taskvine_report.cli import report; sys.exit(report())",
+    "--debug-logs",
+]
 ODD = ["分析 第二次", "Übung ñ", "a b&c=d#e?f%20", "<img src=x onerror=alert(1)>", "run", "run.2", "x" * 200]
 
 
@@ -47,7 +52,7 @@ def folder(tmp_path_factory):
 
 @pytest.fixture(scope="module")
 def client(folder):
-    return create_app(folder).test_client()
+    return create_app([folder]).test_client()
 
 
 def runs(client):
@@ -95,7 +100,7 @@ def test_a_name_that_is_no_text(tmp_path):
     except OSError:
         pytest.skip("this file system has only names that are text")
     shutil.copytree(LOGS / RUN / "vine-logs", os.fsdecode(folder) + "/vine-logs")
-    client = create_app(tmp_path).test_client()
+    client = create_app([tmp_path]).test_client()
     (entry,) = client.get("/api/v2/runs").json["runs"]
     answer = opened(client, entry["id"])  # Polars cannot write there, and the page can say it
     assert answer.status_code == 200 or answer.status_code == 422 and answer.json["error"]["message"]
@@ -128,7 +133,7 @@ def test_a_log_that_grows(tmp_path):
     log.mkdir()
     lines = (LOGS / RUN / "vine-logs" / "debug").read_bytes().splitlines(keepends=True)
     (log / "debug").write_bytes(b"".join(lines[: len(lines) // 2]))
-    client = create_app(tmp_path).test_client()
+    client = create_app([tmp_path]).test_client()
     (entry,) = client.get("/api/v2/runs").json["runs"]
     address = f"/api/v2/runs/{entry['id']}"
     old = opened(client, entry["id"]).json
@@ -153,7 +158,7 @@ def test_no_thread_left(folder, tmp_path, monkeypatch):
         raise RuntimeError("can't start new thread")
 
     monkeypatch.setattr(threading.Thread, "start", full)
-    client = create_app(tmp_path).test_client()
+    client = create_app([tmp_path]).test_client()
     (entry,) = client.get("/api/v2/runs").json["runs"]
     answer = client.get(f"/api/v2/runs/{entry['id']}")
     assert answer.status_code == 200 and answer.json["run"]["lines"] > 0
@@ -541,7 +546,7 @@ def test_only_names_of_this_machine(folder, host):
     """A page of a stranger can point its own name to this machine and would then read the logs in the browser of the
     user.
     """
-    client = create_app(folder, host).test_client()
+    client = create_app([folder], host).test_client()
     for name in ("localhost", "localhost:9122", "127.0.0.1", "127.0.0.1:18080", "[::1]", "[::1]:9122", "LOCALHOST:1"):
         assert client.get("/api/v2/runs", headers={"Host": name}).status_code == 200, name
     for name in (
@@ -567,7 +572,7 @@ def test_only_names_of_this_machine(folder, host):
 def test_any_name_when_the_user_opens_the_server(folder):
     """With another --host the user wants others to come, and they use the name of the machine."""
     for host in ("0.0.0.0", "10.1.2.3", "cluster.example", "::"):
-        client = create_app(folder, host).test_client()
+        client = create_app([folder], host).test_client()
         for name in ("cluster.example:9122", "10.1.2.3", "localhost"):
             assert client.get("/api/v2/runs", headers={"Host": name}).status_code == 200, (host, name)
 
@@ -651,7 +656,7 @@ def test_the_slow_parts_are_made_ahead(folder, monkeypatch):
     once.
     """
     monkeypatch.setattr("taskvine_report.server.runs.PAUSE", 0.05)
-    app = create_app(folder)
+    app = create_app([folder])
     client, open_ = app.test_client(), app.config["RUNS"].open
     for name in ("run", "run.2"):
         opened(client, runs(client)[name]["id"])
@@ -682,7 +687,7 @@ def test_a_large_run_has_its_first_answers_in_a_file(tmp_path, monkeypatch):
             == timeline(store.Tables(facts.folder))
             == gzip.decompress(facts.packed_timeline())
         )
-    client = create_app(folder).test_client()
+    client = create_app([folder]).test_client()
     run = runs(client)["run"]["id"]
     opened(client, run)
     asked = []

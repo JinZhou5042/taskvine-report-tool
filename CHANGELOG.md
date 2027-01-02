@@ -6,9 +6,11 @@ The tool was written again from the start. It has new pages, one command and a n
 
 ### New
 
-- The report says in words what stands out, how much core time each finding touches, and which lines of the log show it. `vine_report RUN --summary` prints this in the terminal.
-- Everything comes from the debug log alone. Every line of the log is known or is counted as unknown, and the numbers are checked against each other.
+- The report says in words what stands out, how much core time each finding touches, and which lines of the log show it. `vine_report --debug-logs RUN --summary` prints this in the terminal.
+- The logs are given behind `--debug-logs`, any number of them, as files or as folders with runs.
+- Everything comes from the debug log, but for the card Time of the manager. Every line of the log is known or is counted as unknown, and the numbers are checked against each other.
 - The pages Run, Tasks, Workers, Data, Lists and Compare. Where the core time went stands beside the drawing of what every core did, and the list of runs has a small picture of each run. A window of time and a filter hold for all of them, and the address of a page has everything that was chosen.
+- Time of the manager shows from the log `performance`, when it lies beside the debug log, which part of each moment the manager chose workers, sent, received, answered, polled or left to the program of the user, and how many tasks it can keep running. The parts are shares of the real time, and what no counter has is shown as not recorded.
 - All charts of a page stand below each other, and the menu beside them leads to each. Every task, attempt, worker and file can be seen in its order or over time, besides the sums and the spreads.
 - An axis at the top of the pages shows for the whole run what the cores did, how many tasks waited, when attempts ended without success, and when workers were lost. The window is chosen in it with the mouse, a finger, the keys, or by typing its start and its end, and all time marks can show the clock time.
 - `vine_report --export` draws figures for papers as PDF, SVG or PNG, and writes their numbers and whole lists as csv files. The name of a file says which part of the run it is about.
@@ -19,11 +21,11 @@ The tool was written again from the start. It has new pages, one command and a n
 ### Gone
 
 - The commands `vine_parse` and `vine_export`. `vine_report` is the only command. It parses a log when that is needed, `--parse` only parses, and `--export` writes figures.
-- The options `--templates`, `--logs-dir` and all that chose how much data is left out. The command takes a path now, and an old option says what to do instead.
+- The options `--templates`, `--logs-dir` and all that chose how much data is left out. The command takes its logs behind `--debug-logs` now, and an old option says what to do instead.
 - The folders `csv-files`, `pkl-files` and `svg-files`. Old ones are not read and not deleted. `vine_report --export --csv` and `--tables` write csv files when you want them.
 - `/api/v1` and the old addresses of the pages.
 - The HTML file and the long picture of the old `vine_export`.
-- The logs `transactions`, `performance` and `taskgraph` are not read any more.
+- The logs `transactions` and `taskgraph` are not read any more.
 
 ### Changed
 

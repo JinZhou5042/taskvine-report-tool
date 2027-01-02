@@ -9,7 +9,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from taskvine_report.facts import read_facts  # noqa: E402
-from taskvine_report.facts.schema import KINDS, PURPOSES, REASONS, RESULTS, ROUTES, STATES, TABLES  # noqa: E402
+from taskvine_report.facts.schema import BESIDE, KINDS, PURPOSES, REASONS, RESULTS, ROUTES, STATES, TABLES  # noqa: E402
 from taskvine_report.grammar.messages import RULES as MESSAGES  # noqa: E402
 from taskvine_report.insights import RULES, derive  # noqa: E402
 from taskvine_report.metrics import FILTERS, METRICS  # noqa: E402
@@ -22,7 +22,8 @@ HEAD = """# The data contract
 The pages, the paper figures, and the terminal are built from this file alone.  It is written by
 `scripts/write_contract.py` out of the code.  Do not edit it by hand.
 
-Everything comes from the `debug` log, with `debug.old` in front of it when the log was rotated.  No other log is read.
+Everything comes from the `debug` log, with `debug.old` in front of it when the log was rotated.  The one exception is the
+table `performance`, which comes from the file `performance` beside it.
 
 ## Open a log
 
@@ -43,6 +44,7 @@ parsed.lines(120, 125)              # lines of the log as they stand there, a li
 | `Parsed.meta` | `parser`, `content` (hash of the log), `files` (name, bytes, and time of change in ns of each file), `parsed_at` (seconds since 1970), `seconds` (time of the parse), and `runs`, which has for each run `start_epoch`, `utc_offset_s`, `duration_s`, `complete`, `version`, `tasks`, `succeeded`, `attempts`, `failed_attempts`, `workers`, `checks_ok`, `headline`. The numbers of tasks and attempts are without recovery. |
 | `Parsed.files` | The files of the log, empty when the log is gone. The tables can still be read then. |
 | `Parsed.folder` | The folder of the result. Its name changes when the log or the parser changes. |
+| `Parsed.version` | Changes when the folder or the performance log changes, which is read each time and not kept in the results. |
 | `Parsed.lines(first, last)` | Raises `LogError` when the log is gone or has changed since it was parsed. |
 
 The results are in `RUN/.vine-report/KEY/`, beside `vine-logs` and never in it. `meta.json` and `lines.json` stand in
@@ -88,10 +90,10 @@ def contract():
     out = [
         HEAD,
         "## Tables\n",
-        rows(("Table", "What a row is"), ((f"[`{n}`](#{n})", about) for n, (about, _) in TABLES.items())),
+        rows(("Table", "What a row is"), ((f"[`{n}`](#{n})", about) for n, (about, _) in {**TABLES, **BESIDE}.items())),
         "The type `time` is a moment and `s` is a length of time, both stored as float.\n",
     ]
-    for name, (about, columns) in TABLES.items():
+    for name, (about, columns) in {**TABLES, **BESIDE}.items():
         out += [
             f"### {name}\n",
             about.replace("  ", " ") + "\n",
@@ -205,11 +207,12 @@ rows it is about, and a filter for them. The filter names columns of that table,
 
 | Command | What it does |
 |---|---|
-| `vine_report [PATH ...] --parse` | Parses every log at or below the paths. `--again` parses also what has a result. Returns 1 when a log did not work and says why |
-| `vine_report [PATH ...] --summary` | Prints the conclusions and the main numbers of every log at or below the paths. Returns 1 when a log cannot be opened |
-| `vine_report [PATH ...] --export` | Writes figures, or their numbers and whole lists as csv files. Returns 1 when there is no log, when something could not be made, or when a figure that was named has nothing to show, and 2 when the call is wrong. A figure named without its choice needs only one of its choices, and without `-f` a figure with nothing to show leaves the code at 0 |
+| `vine_report --debug-logs PATH [PATH ...]` | Shows the pages of every log at or below the paths |
+| `vine_report --debug-logs PATH [PATH ...] --parse` | Parses every log at or below the paths. `--again` parses also what has a result. Returns 1 when a log did not work and says why |
+| `vine_report --debug-logs PATH [PATH ...] --summary` | Prints the conclusions and the main numbers of every log at or below the paths. Returns 1 when a log cannot be opened |
+| `vine_report --debug-logs PATH [PATH ...] --export` | Writes figures, or their numbers and whole lists as csv files. Returns 1 when there is no log, when something could not be made, or when a figure that was named has nothing to show, and 2 when the call is wrong. A figure named without its choice needs only one of its choices, and without `-f` a figure with nothing to show leaves the code at 0 |
 
-A path that does not exist ends each command with 1 before any work. Ctrl C ends it with 130, and nothing that is half done stays.
+A log that several paths lead to counts once. A call without `--debug-logs` ends with 2 and shows the right command. A path that does not exist ends each command with 1 before any work. Ctrl C ends it with 130, and nothing that is half done stays.
 
 ## The csv files of `--export`
 

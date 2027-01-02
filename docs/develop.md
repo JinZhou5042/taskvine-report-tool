@@ -18,8 +18,13 @@ rx from node010 (10.0.0.11:9000): info temperature 93.0
 5. `parse.py` writes the tables to Parquet files, and `store.py` finds and opens them the next time.
 6. `server`, `export.py` and `summary.py` show all this to people.
 
-Two rules hold everywhere. Everything comes from the debug log, never from another file. A value that the log does not
-say is null and never 0.
+Two rules hold everywhere. Everything comes from the debug log, and `facts/performance.py` is the one exception.
+A value that the log does not say is null and never 0.
+
+That file reads the log `performance` beside the debug log, for the time of the manager. It is strict and raises with the
+reason when it cannot use the file. Only `read_performance` in `store.py` catches this, and then the run has no card and
+no figure of it and nothing is said. The file is small, so it is read each time and its table is not kept with the results.
+`Parsed.version` changes when it grows, and the pages open the run again.
 
 ## The layers
 
@@ -328,7 +333,7 @@ python -m pytest -q tests/test_insights.py tests/test_texts.py tests/test_contra
 ```
 
 Then run `ruff format . && ruff check .` and the whole test suite. If the finding should also cover what the tests do not
-have, open a real log with `vine_report --parse --again RUN` and look at the result.
+have, open a real log with `vine_report --debug-logs RUN --parse --again` and look at the result.
 
 ## A message about an attempt
 

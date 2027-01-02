@@ -12,7 +12,7 @@ from collections import OrderedDict, deque
 
 from ..grammar import log_files
 from ..metrics import compute
-from ..store import LogError, find_logs, open_log, peek
+from ..store import LogError, common_folder, each_once, find_logs, open_log, peek, run_folder
 from . import tables
 
 MOST_OPEN = 3  # parsed logs that stay in memory
@@ -45,7 +45,7 @@ LATER = (
 )
 
 
-NO_LOG = "The folder vine-logs has no debug log, and this program reads nothing else."
+NO_LOG = "The folder vine-logs has no debug log, and nothing can be shown without it."
 
 
 class Unknown(Exception):
@@ -66,15 +66,16 @@ class Changed(Exception):
 
 
 class Runs:
-    """All runs at a path, which is a log or a folder with logs somewhere below it.
+    """All runs at some paths, of which each is a log or a folder with logs somewhere below it.
 
     A run is known by an id of plain letters, made of its name and a hash of its path, so that a name in any language
     works in a URL and in a header.  A log that was not parsed yet is parsed by one thread that is there from the start,
     so opening a run never needs a new thread, and a second request does not parse it again.
     """
 
-    def __init__(self, path):
-        self.path = os.path.abspath(path)
+    def __init__(self, paths):
+        self.paths = [os.path.abspath(path) for path in paths]
+        self.root = common_folder(self.paths)
         self.lock = threading.RLock()
         self.logs, self.looked = {}, 0.0  # id -> path of the log
         self.without = {}  # id -> path of a run that has no debug log
@@ -92,10 +93,9 @@ class Runs:
     # ---------------------------------------------------------------------------------------------------------- names
 
     def name(self, log):
-        """The name of a run is the path of its folder as seen from the folder of the server."""
-        folder = os.path.dirname(log) if os.path.basename(log) == "debug" and os.path.isfile(log) else log
-        folder = os.path.dirname(folder) if os.path.basename(folder) == "vine-logs" else folder
-        name = os.path.relpath(folder, self.path if os.path.isdir(self.path) else os.path.dirname(self.path))
+        """The name of a run is the path of its folder as seen from the folder that all runs have in common."""
+        folder = run_folder(log)
+        name = os.path.relpath(folder, self.root)
         return os.path.basename(folder) or folder if name.startswith(".") else name
 
     def title(self, run, parsed):
@@ -111,7 +111,10 @@ class Runs:
         with self.lock:
             if again or time.monotonic() - self.looked > LOOK_AGAIN or not self.logs:
                 without = []
-                self.logs = {self.short(log): log for log in find_logs(self.path, without)}
+                self.logs = {
+                    self.short(log): log
+                    for log in each_once([log for path in self.paths for log in find_logs(path, without)])
+                }
                 self.without = {self.short(run): run for run in without}
                 self.looked = time.monotonic()
             return self.logs
@@ -182,9 +185,9 @@ class Runs:
         path, number = self.find(run)
         with self.lock:
             parsed = self.open.get(path)
-            if parsed is None or parsed.folder.name != version:
+            if parsed is None or parsed.version != version:
                 parsed = peek(path)
-                if parsed is None or isinstance(parsed, LogError) or parsed.folder.name != version:
+                if parsed is None or isinstance(parsed, LogError) or parsed.version != version:
                     raise Changed()
             return self.keep(path, parsed, number), self.checked(run, parsed, number)
 
@@ -202,7 +205,7 @@ class Runs:
         """The same object for the same result, so that its tables are read only once."""
         with self.lock:
             old = self.open.pop(path, None)
-            if old is not None and old.folder == parsed.folder and old.meta["files"] == parsed.meta["files"]:
+            if old is not None and old.version == parsed.version and old.meta["files"] == parsed.meta["files"]:
                 old.files, parsed = parsed.files, old  # the log itself can be gone by now
             else:
                 self.opened.append((parsed, number))

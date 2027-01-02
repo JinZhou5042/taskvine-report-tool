@@ -31,7 +31,9 @@ def run(tmp_path):
 
 
 def exported(call):
-    return cli.report(["--export", *call])
+    """The command with the paths before the options."""
+    logs = [] if call[0].startswith("-") else ["--debug-logs"]
+    return cli.report(["--export", *logs, *call])
 
 
 def files(folder):
@@ -50,6 +52,7 @@ def test_all_figures(run, capsys):
         line.split(".")[0].strip().replace(":", "-")
         for line in said.out.partition("nothing to show\n")[2].partition("  Not")[0].splitlines()
     }
+    every.remove("manager-time")  # there is no performance log
     assert made | named == every and not made & named and "timeline" in made
     assert all((run / "figures" / f"{name}.pdf").read_bytes().startswith(b"%PDF") for name in made)
     assert not said.err
@@ -124,6 +127,7 @@ def test_the_real_exit_code(run):
             sys.executable,
             "-c",
             "import sys; from taskvine_report.cli import report; sys.exit(report())",
+            "--debug-logs",
             str(run),
             "--export",
             *more,
@@ -324,7 +328,7 @@ def start(*call, **more):
 @pytest.mark.parametrize("call", [["--export", "-f", "progress,tries,cores"], ["--summary"], ["--export", "--list"]])
 def test_a_closed_pipe_ends_only_the_words(run, call):
     store.open_log(run)
-    process = start(run, *call)
+    process = start("--debug-logs", run, *call)
     process.stdout.close()
     assert process.stderr.read() == "" and process.wait(60) == 0
     process.stderr.close()
@@ -357,7 +361,7 @@ def test_ctrl_c_leaves_nothing_behind(run, call, slow):
         store.open_log(run)
     before = files(run)
     process = subprocess.Popen(
-        [sys.executable, "-c", SLOW.format(slow), str(run), *call],
+        [sys.executable, "-c", SLOW.format(slow), "--debug-logs", str(run), *call],
         cwd=ROOT,
         text=True,
         stdout=subprocess.PIPE,
@@ -536,7 +540,7 @@ def test_the_name_of_the_run_stands_in_the_picture_when_asked(run, client):
 
 @pytest.fixture
 def client(run):
-    client = create_app(run).test_client()
+    client = create_app([run]).test_client()
     client.run = client.get("/api/v2/runs").json["runs"][0]["id"]
     while client.get(f"/api/v2/runs/{client.run}").status_code == 202:
         time.sleep(0.05)
@@ -668,7 +672,7 @@ import os, pathlib, sys, time
 from taskvine_report import store
 from taskvine_report.figures import __main__ as drawing
 sys.argv = [sys.argv[0], sys.argv[-1]]
-store.Tables = lambda path: (pathlib.Path(MARK).write_text(str(os.getpid())), time.sleep(50))
+store.Tables = lambda *_: (pathlib.Path(MARK).write_text(str(os.getpid())), time.sleep(50))
 drawing.main()
 """,
     )
@@ -683,7 +687,8 @@ drawing.main()
 import sys, time
 from taskvine_report.server import figures
 sys.executable = {str(slow)!r}
-asked = dict(facts={str(run)!r}, name="progress", kind="pdf", width=3, window=None, where=None, choice=None, hide=[])
+asked = dict(facts={str(run)!r}, performance=None, name="progress", kind="pdf", width=3)
+asked |= dict(window=None, where=None, choice=None, hide=[])
 figures.Drawer().ask(dict(asked, seconds=50))
 time.sleep(50)
 """,

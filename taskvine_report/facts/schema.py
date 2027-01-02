@@ -411,9 +411,43 @@ REASONS = {
 }
 
 
+# What does not come from the debug log.  It is read from the file beside it each time and is not among the results
+BESIDE = {
+    "performance": (
+        "One row for each row of the performance log that TaskVine writes beside the debug log, empty when "
+        "there is none of this manager.  The lengths are all that there was since "
+        "the start, and each is raised only when what it counts has ended.",
+        {
+            "time": ("time", "when the row was written"),
+            "application": ("s", "outside of vine_wait, where the program of the user runs"),
+            "choosing": (
+                "s",
+                "looking for a worker for a task, which is a part of sending, null for a TaskVine from before "
+                "May 2023, which does not count it",
+            ),
+            "sending": ("s", "sending tasks and their files"),
+            "receiving": ("s", "taking results of tasks and their files"),
+            "status": ("s", "reading and answering what workers say"),
+            "internal": ("s", "own work of the manager"),
+            "polling": ("s", "looking for news of the workers, together with waiting for it"),
+            "capacity_last": ("float", "how many tasks the manager can keep running, from the last task that ended"),
+            "capacity_weighted": (
+                "float",
+                "the same, where the last task counts for 5 percent and the value before it for the rest",
+            ),
+            "capacity_recent": ("float", "the same from the recent tasks together, and never less than 10"),
+        },
+    ),
+}
+
+
 def empty(table):
     """The table without a row."""
-    return pl.DataFrame(schema={name: DTYPES[kind] for name, (kind, _) in TABLES[table][1].items()})
+    return pl.DataFrame(schema={name: DTYPES[kind] for name, (kind, _) in columns_of(table).items()})
+
+
+def columns_of(table):
+    return (TABLES.get(table) or BESIDE[table])[1]
 
 
 def finish(table, frame, second=1e6):
@@ -421,7 +455,7 @@ def finish(table, frame, second=1e6):
 
     Times and lengths come in with this many units in a second.
     """
-    columns = TABLES[table][1]
+    columns = columns_of(table)
     extra = set(frame.columns) - set(columns)
     missing = set(columns) - set(frame.columns)
     if extra or missing:

@@ -11,7 +11,7 @@ import re
 import shlex
 
 from .formatting import LABELS, count, duration, listed, some
-from .store import FOLDER, LogError, open_log, results_folder
+from .store import FOLDER, LogError, common_folder, open_log, results_folder, run_folder
 from .terminal import complain, either, logs_at, near, say
 
 KINDS = ("pdf", "svg", "png")
@@ -119,8 +119,8 @@ def write(args, paths):
         complain(f"vine_report: {error}")
         return 2
     logs, empty = logs_at(paths)
-    root = paths[0] if len(paths) == 1 or not logs else os.path.commonpath([os.path.abspath(log) for log in logs])
-    broken = sum(job.run(log, os.path.relpath(log, root) if len(logs) > 1 else ".") for log in logs)
+    root = common_folder(paths)
+    broken = sum(job.run(log, os.path.relpath(run_folder(log), root) if len(logs) > 1 else ".") for log in logs)
     return 1 if broken or empty else 0
 
 
@@ -331,10 +331,15 @@ class Job:
                     raise WrongCall(f"There is no {called} {value}{known}")
         return self.maker.Part(facts, run, window, self.where)
 
+    def figures_of(self, facts):
+        """The figures to make.  The one of the performance log is there only for a run that has this log."""
+        there = self.args.figures is not None or len(facts["performance"])
+        return self.figures if there else [(name, choice) for name, choice in self.figures if name != "manager-time"]
+
     def write_figures(self, part, folder):
         broken, missing, notes, drawn = 0, {}, [], set()  # missing has the label of a figure, and why it is not drawn
         hidden = self.hidden_lines(part, notes)
-        for figure in self.figures:
+        for figure in self.figures_of(part.facts):
             name, choice = figure
             label, stem = (f"{name}{between}{as_one_word(choice)}" if choice else name for between in ":-")
             suffix = self.maker.file_suffix(self.maker.part_shown(name, *part))

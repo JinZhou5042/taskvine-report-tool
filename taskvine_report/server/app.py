@@ -45,7 +45,7 @@ from flask import Blueprint, Flask, Response, current_app, redirect, request
 from ..cache import make_once
 from ..colours import read_style, words_on
 from ..compare import compare
-from ..metrics import METRICS, as_json, compute, question_key, sources
+from ..metrics import METRICS, as_json, columns_used, compute, question_key, sources
 from ..metrics.timeline import timeline
 from ..store import LogError
 from . import details, figures, tables
@@ -144,10 +144,7 @@ def with_facts(run, use):
 
 @api.get("/runs")
 def list_runs():
-    runs = current_app.config["RUNS"]
-    return answer(
-        {"path": runs.path.encode("utf-8", "surrogateescape").decode("utf-8", "replace"), "runs": runs.list()}
-    )
+    return answer({"runs": current_app.config["RUNS"].list()})
 
 
 @api.get("/runs/<run>")
@@ -159,7 +156,7 @@ def one_run(run):
             {
                 "id": run,
                 "name": current_app.config["RUNS"].title(run, parsed),
-                "version": parsed.folder.name,
+                "version": parsed.version,
                 "state": "ready",
                 "run": about,
                 "counts": {name: known[name] for name in ("tasks", "attempts", "workers", "transfers", "copies")},
@@ -168,6 +165,7 @@ def one_run(run):
                 "headline": facts["outlook"]["headline"][0],
                 "open_tasks": facts["tasks"]["done"].null_count(),
                 "checks": facts["checks"].to_dicts(),
+                "performance": len(facts["performance"]) > 0,
             }
         )
 
@@ -353,7 +351,7 @@ def one_figure(run, name):
 
     def use(parsed, facts):
         asked = figures.question(
-            facts.folder,
+            facts,
             name,
             request.args,
             window(facts["run"]["duration_s"][0]),
@@ -388,6 +386,7 @@ def metrics():
                 "params": {p: {"default": d, "about": a} for p, (d, a) in m.params.items()},
                 "filters": list(m.filters),
                 "sources": sources(name),
+                "columns": columns_used(name),
             }
             for name, m in METRICS.items()
         }
@@ -479,8 +478,8 @@ def is_loopback(host):
         return False
 
 
-def create_app(path, host="127.0.0.1"):
-    """The pages for a log or a folder.  host is the address that the server listens on."""
+def create_app(paths, host="127.0.0.1"):
+    """The pages for some logs and folders.  host is the address that the server listens on."""
     app = Flask(__name__, static_folder=None)
 
     if is_loopback(host):
@@ -499,7 +498,7 @@ def create_app(path, host="127.0.0.1"):
                     "This server only answers to the name localhost.  Use localhost in the address, with the same port",
                 )
 
-    app.config["RUNS"], app.config["WEB"] = Runs(path), Web()
+    app.config["RUNS"], app.config["WEB"] = Runs(paths), Web()
     app.config["DRAWER"] = figures.Drawer()
     app.register_blueprint(api)
     app.add_url_rule("/", view_func=index)

@@ -44,7 +44,7 @@ def listing():
     }
 
 
-def question(folder, name, args, window, where, run=""):
+def question(facts, name, args, window, where, run=""):
     """What is drawn, as plain values, checked as far as it goes without the log."""
     kind, width = args.get("format", "pdf"), args.get("width", "one")
     figure, choice = FIGURES[name], args.get("choice")
@@ -54,7 +54,8 @@ def question(folder, name, args, window, where, run=""):
         raise ValueError(f"There is no width {width}, only {', '.join(WIDTHS)}")
     figure.chosen(choice)
     return {
-        "facts": str(folder),
+        "facts": str(facts.folder),
+        "performance": facts.performance,
         "run": run,
         "name": name,
         "kind": kind,

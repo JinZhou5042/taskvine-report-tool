@@ -23,6 +23,7 @@ from taskvine_report.metrics import METRICS, compute
 from taskvine_report.metrics.timeline import timeline as packed
 from taskvine_report.store import open_log
 from tests.logs import EXAMPLES, INVENTED, LARGE, PUBLIC, copied, there
+from tests.simulate import busy_manager, performance_log
 
 pytest.importorskip("matplotlib")
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -39,7 +40,13 @@ LOGS = [
 @pytest.fixture(scope="module", params=LOGS, ids=lambda p: p.name)
 def facts(request, tmp_path_factory):
     log = there(request.param)
-    return open_log(log if log in LARGE else copied(log, tmp_path_factory.mktemp("log"))).runs[0]
+    if log in LARGE:
+        return open_log(log).runs[0]
+    run = copied(log, tmp_path_factory.mktemp("log"))
+    if log.name == "killed-worker":
+        length = open_log(run).runs[0]["run"]["duration_s"][0]
+        (run / "vine-logs" / "performance").write_text(performance_log(busy_manager(length, length / 300)))
+    return open_log(run).runs[0]
 
 
 def test_what_does_not_follow_a_filter_has_a_name():
@@ -575,7 +582,7 @@ import sys
 from taskvine_report.cli import parse, print_summary, report
 from taskvine_report.server import create_app
 assert parse([{str(log)!r}]) == 0 and print_summary([{str(log)!r}]) == 0
-app = create_app({str(log)!r}).test_client()
+app = create_app([{str(log)!r}]).test_client()
 assert app.get('/api/v2/figures').json['timeline']
 assert report(['--export', '--list']) == 0
 assert not [m for m in sys.modules if m.startswith('matplotlib')]
