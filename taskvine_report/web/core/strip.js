@@ -28,7 +28,7 @@ export const axis = {
     states: {metric: "core_states", whole: true, what: "Cores"},
     load: {metric: "load", whole: true, what: "Waiting tasks"},
     ended: {metric: "attempts_ended", params: {by: "result"}, where: () => state().where.kind ? {} : {kind: ["workflow"]}, whole: true, what: "Attempts without success"},
-    leaves: {metric: "joins_leaves", whole: true, what: "Unplanned ends of connections"},
+    leaves: {metric: "joins_leaves", whole: true, what: "Dropped workers"},
   },
 };
 
@@ -117,7 +117,7 @@ function plot({run}) {
 
   const drawn = () => [LANES.map(({id}) => lane(id, lines[id], x)), lines.connected?.high.some(v => v) ? null : sentence("no worker was connected", "cores", x)];
   const sum = ([line]) => line ? line.value.reduce((p, q) => p + q, 0) : 0;
-  const said = () => { const ways = lines.ways.filter(way => sum([way.line])); return `${some(sum(lines.failed), "attempt")} without success and ${some(sum(lines.ends), "connection")} that ended unplanned${ways.length ? `, ${list(ways.map(way => `${count(sum([way.line]))} ${way.label}`))}` : ""}`; };
+  const said = () => { const ways = lines.ways.filter(way => sum([way.line])); return `${some(sum(lines.failed), "attempt")} without success and ${some(sum(lines.ends), "connection")} dropped${ways.length ? `, ${list(ways.map(way => `${count(sum([way.line]))} ${way.label}`))}` : ""}`; };
 
   function pointed(at) {
     cursor.setAttribute("visibility", at && x ? "visible" : "hidden");
@@ -154,5 +154,5 @@ function numbersAt(run, {cores, queue, failed, ways, connected, used, everyEnd},
     groups: [
       {label: there ? `Cores, ${percent(used.value[n], connected.value[n])} in use` : "No worker was connected", rows: !there ? [] : [...cores.map(amount), amount({...connected, label: "connected", colour: "limit", mark: "dash"})]},
       {label: "Waiting in the queue", rows: queue.map(amount)},
-      {label: everyEnd ? "Events, connections are not filtered" : "Events", rows: [number("attempts without success", failed[0]), ...left.map(way => number(`connections ${way.label}`, way.line)), ...(left.length ? [] : [number("unplanned ends of connections")])]}].filter(group => group.rows.length || !there && group.label.startsWith("No worker"))};
+      {label: everyEnd ? "Events, connections are not filtered" : "Events", rows: [number("attempts without success", failed[0]), ...left.map(way => number(`connections ${way.label}`, way.line)), ...(left.length ? [] : [number("connections dropped")])]}].filter(group => group.rows.length || !there && group.label.startsWith("No worker"))};
 }

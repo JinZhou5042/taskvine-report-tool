@@ -58,7 +58,7 @@ test("it stands on every page that follows the window, in little height, and not
   for (const name of ["overview", "tasks", "workers", "data", "explorer"]) {
     await open(page, request, `&page=${name}`);
     await expect(lanes(page)).toBeVisible();
-    await expect(page.locator(".strip .lane-name")).toHaveText(["Cores", "Waiting tasks", "No success", "Unplanned ends"]);
+    await expect(page.locator(".strip .lane-name")).toHaveText(["Cores", "Waiting tasks", "Failed attempts", "Dropped workers"]);
     expect((await page.locator(".top").boundingBox()).height).toBeLessThanOrEqual(180);
   }
   await open(page, request, "&page=compare");
@@ -113,7 +113,7 @@ test("the lane of the cores has each state with its part of the core time", asyn
   const found = await picture(page), {data} = (await metric(request, "core_states")).time, every = Object.values(found).reduce((a, b) => a + b, 0);
   expect(every).toBeGreaterThan(1000);
   for (const [name, n] of Object.entries(found)) expect.soft(Math.abs(n / every - data.share[data.state.indexOf(name)]), name).toBeLessThan(0.07);
-  await expect(lanes(page)).toHaveAttribute("aria-label", /\d+ attempts? without success and \d+ connections? that ended unplanned(, \d+ .*)?$/);
+  await expect(lanes(page)).toHaveAttribute("aria-label", /\d+ attempts? without success and \d+ connections? dropped(, \d+ .*)?$/);
 });
 
 test("the mouse chooses a part, moves it, and moves its ends, and each drag is one step back", async ({page, request}) => {
@@ -399,7 +399,7 @@ test("the tooltip has the numbers under the pointer with the lowest and the high
   const row = tip.locator("tr", {hasText: /^idle/});
   await expect(row).toContainText(`${busy.low} to ${busy.high}`);
   await expect(tip).toContainText("attempts without success");
-  await expect(tip).toContainText(/unplanned ends of connections|connections (lost|closed|ended)/);
+  await expect(tip).toContainText(/connections dropped|connections (lost|closed|ended)/);
   expect((await tip.boundingBox()).y).toBeGreaterThan((await lanes(page).boundingBox()).y + 40);          // it does not lie over the picture
   await expect(page.locator(".card .cursor[visibility=visible]").first()).toBeAttached();
   const before = rows.find(r => data.high[data.series.indexOf("connected") + rows.indexOf(r)] === 0);
