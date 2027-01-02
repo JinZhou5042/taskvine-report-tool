@@ -1,5 +1,6 @@
 // The moment panel, the details of single things, the facts, the lists and Compare, in a real browser.
 import {expect, test} from "@playwright/test";
+import {rested} from "./rest.mjs";
 
 let said;
 test.beforeEach(({page, baseURL}) => {
@@ -15,7 +16,7 @@ const ids = async request => Object.fromEntries((await (await request.get("/api/
 async function open(page, request, rest = "", name = "恢复 one") {
   await page.goto(`/?run=${(await ids(request))[name]}${rest}`);
   await page.locator("main .card").first().waitFor();
-  await quiet(page);
+  await rested(page);
 }
 const entry = (page, name) => page.getByRole("navigation", {name: "Views of this page"}).getByRole("link", {name, exact: true});
 const views = page => page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(e => e.dataset.key.slice("view ".length)));
@@ -107,7 +108,7 @@ test("a fact is an entry of the menu and leads to its lines", async ({page, requ
   await expect(page.locator(".headline")).not.toContainText("No rule");
   await factsOf(page, request, "stopped");
   await page.locator("a.fact-of").first().click();
-  const fact = page.locator("main .fact");
+  const fact = page.locator("main .fact").first();
   await expect(fact.getByRole("heading").first()).toContainText("The log has no end of the manager");
   await quiet(page);
   await fact.getByRole("button", {name: /^Lines? /}).click();
@@ -273,44 +274,39 @@ for (const part of ["", "&from=5&to=10"]) test(`a link with a number opens as ma
   for (const name of ["overview", "tasks", "workers", "data"]) {
     await open(page, request, `&page=${name}${part}`);
     if (name === "overview") await factsOf(page, request, "恢复 one");
-    for (const view of await views(page)) {
-      await open(page, request, `&page=${name}&card=${view}${part}`);
-      const texts = await links.allInnerTexts();
-      for (let k = 0; k < texts.length; k++) {
-        const n = /^(?:(?:Show|List) (?:the |all )?)?([\d,]*\d)(?: of [\d,]*\d)?(?!\d|[\d.,]*%)/.exec(texts[k])?.[1];
-        if (!n) continue;
-        await links.nth(k).click();
-        await expect(page.locator(".explorer .rows-told")).not.toBeEmpty();
-        await quiet(page);
-        expect.soft((await page.locator(".explorer .rows-told").innerText()).split(" ")[0], `${view}, ${texts[k]}`).toBe(n);
-        looked++;
-        await open(page, request, `&page=${name}&card=${view}${part}`);
-      }
+    const found = await links.evaluateAll(all => all.map(a => [a.innerText, a.closest(".card").id]));
+    for (const [k, [text, card]] of found.entries()) {
+      const n = /^(?:(?:Show|List) (?:the |all )?)?([\d,]*\d)(?: of [\d,]*\d)?(?!\d|[\d.,]*%)/.exec(text)?.[1];
+      if (!n) continue;
+      await links.nth(k).click();
+      await expect(page.locator(".explorer .rows-told")).not.toBeEmpty();
+      await quiet(page);
+      expect.soft((await page.locator(".explorer .rows-told").innerText()).split(" ")[0], `${card}, ${text}`).toBe(n);
+      looked++;
+      await open(page, request, `&page=${name}${part}`);
+      await expect(links).toHaveCount(found.length);
     }
   }
   expect(looked).toBeGreaterThan(5);
 });
 
-test("a fact has the chart that it came from below it, and its machines and tasks are links", async ({page, request}) => {
+test("a fact leads to the chart that it came from, and its machines and tasks are links", async ({page, request}) => {
   await open(page, request, "", "troubled");
   const data = await conclusions(request, "troubled"), facts = await factsOf(page, request, "troubled");
   let charts = 0;
   for (const [n, id] of facts.entries()) {
-    await page.locator(`a[data-key='view ${id}']`).click();
-    await quiet(page);
-    await expect(page.locator("#fact-title")).toHaveText(data.title[n]);
-    expect((await state(page)).card).toBe(id);
     if (!data.card[n]) continue;
-    await expect(page.locator(`main .fact #${data.card[n]}`), id).toBeVisible();
+    const link = page.locator(`#${id} .links a[title^="On the page"]`);
+    await link.click();
+    await rested(page);
+    await expect(page.locator(`#${data.card[n]}`), id).toBeInViewport();
+    expect((await state(page)).card).toBe(data.card[n]);
     charts++;
+    await open(page, request, "", "troubled");
+    await factsOf(page, request, "troubled");
   }
   expect(charts).toBeGreaterThan(0);
-  const machine = page.locator(".fact .facts a.link").filter({hasText: "node009.example.test"});
-  for (const id of facts) {
-    await page.locator(`a[data-key='view ${id}']`).click();
-    if (await machine.count()) break;
-  }
-  await machine.first().click();
+  await page.locator(".fact .facts a.link").filter({hasText: "node009.example.test"}).first().click();
   await expect(side(page).getByRole("heading").first()).toHaveText("node009.example.test");
   await quiet(page);
 });
@@ -318,18 +314,15 @@ test("a fact has the chart that it came from below it, and its machines and task
 test("a card about the whole run says so only while a part is chosen", async ({page, request}) => {
   for (const id of ["last-steps", "main-numbers"]) {
     await open(page, request, `&card=${id}`);
-    await expect(page.locator(".of-whole:visible")).toHaveCount(0);
+    await expect(page.locator(`#${id} .of-whole:visible`)).toHaveCount(0);
     await open(page, request, `&card=${id}&from=5&to=10`);
     await expect(page.locator(`#${id} .of-whole`)).toBeVisible();
   }
 });
 
-test("a fact is about the whole run and says so while a part is chosen", async ({page, request}) => {
+test("the facts are about the whole run and say so while a part is chosen", async ({page, request}) => {
   await open(page, request, "&from=100&to=200", "troubled");
-  const [id] = await factsOf(page, request, "troubled");
-  await page.locator(`a[data-key='view ${id}']`).click();
-  await quiet(page);
-  await expect(page.locator("main .fact .of-whole").first()).toBeVisible();
+  await expect(page.locator("#what-stands-out header .of-whole")).toBeVisible();
 });
 
 test("what is the same in every row stands above the table, and the result stays a column", async ({page, request}) => {

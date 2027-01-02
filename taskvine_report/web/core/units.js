@@ -1,6 +1,6 @@
 // Axes and words for values that are no plain counts.  A row of a card over time takes one of them as its unit.
 
-import {duration, percent, size} from "./format.js";
+import {count, duration, percent, size, some} from "./format.js";
 import {valueScale} from "./scales.js";
 
 // An axis with round marks in the largest unit that the values reach, for example whole hours, and none below the least value that has a text of its own
@@ -26,3 +26,7 @@ export const share = {scale: valueScale, tick: v => `${Number((100 * v).toPrecis
 
 // Good places for sizes and speeds on an axis of equal ratios, the best ones first
 export const SIZES = [BYTES, BYTES.flatMap(b => [16 * b, 128 * b]), BYTES.flatMap(b => [4 * b, 64 * b, 512 * b])];
+
+// The same for whole numbers, and the words for a bar of them, whose upper edge belongs to the next bar
+export const COUNTS = [[1, 10, 100, 1000, 10000, 100000], [2, 5, 20, 50, 200, 500, 2000, 5000], [3, 4, 30, 300, 3000]];
+export const wholeNumbers = (one, many = `${one}s`) => ({low, high}) => high - low <= 1 ? some(low, one, many) : `${count(low)} to ${count(high - 1)} ${many}`;

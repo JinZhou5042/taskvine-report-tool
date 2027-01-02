@@ -7,7 +7,7 @@ import threading
 from collections import OrderedDict
 from concurrent.futures import Future
 
-MOST_RESULTS = 40  # of a run that stay in memory for the next window
+MOST_RESULTS = 60  # of a run that stay in memory for the next window
 LOCK = threading.Lock()
 
 

@@ -1,5 +1,5 @@
-// The axis at the top of a page.  It has Task Execution Details of the whole run in small, the chosen part as a frame through it, and above it the
-// chosen part in words with the buttons and the filter.  On the page with the large picture it is only a low track.  It stays in sight and has the same left and right edge as all charts over time.
+// The axis at the top of a page.  It has the whole run in lanes, with the states of the cores, the tasks that waited and what went wrong, the chosen part as a frame through them, and above it the chosen part
+// in words with the buttons and the filter.  It stays in sight and has the same left and right edge as all charts over time.
 
 import {asking} from "./asking.js";
 import {choice} from "./choice.js";
@@ -10,31 +10,30 @@ import {grips} from "./grips.js";
 import {onPointer} from "./pointer.js";
 import {timeScale, timeTexts, timeTicks} from "./scales.js";
 import {change, listen, state} from "./state.js";
-import {endsOf, named, onTheme, paint as colourOf} from "./style.js";
+import {endsOf, named} from "./style.js";
 import {markNow, nowLine} from "./timecard.js";
 import * as tooltip from "./tooltip.js";
 import {typed} from "./typed.js";
 import {whenBack} from "./trouble.js";
 import {further, isWhole, length, shown, whole, zoom} from "./window.js";
-import {engineOf} from "../marks/engine.js";
+import {grounds, HEIGHT, lane, LANES, words as sentence} from "../marks/lanes.js";
 import {bucketAt, read} from "../marks/timeplot.js";
 
-const TICK = 4, TEXT = 14, HIGH = 56, LOW = 14, FINEST = 0.001;          // pixels of the time marks below, and of the small picture and the track, and the shortest window in seconds
-const STATES = ["success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle"];
+const TICK = 4, TEXT = 14, NARROW = 680, FINEST = 0.001;          // pixels of the time marks below the lanes, the width of a narrow page, and the shortest window in seconds
 
 // The attempts are those of the workflow, as in the charts, unless the filter names a kind
 export const axis = {
   id: "axis",
   ask: {
-    use: {metric: "core_use", whole: true, what: "Cores in use"},
+    states: {metric: "core_states", whole: true, what: "Cores"},
+    load: {metric: "load", whole: true, what: "Waiting tasks"},
     ended: {metric: "attempts_ended", params: {by: "result"}, where: () => state().where.kind ? {} : {kind: ["workflow"]}, whole: true, what: "Attempts without success"},
     leaves: {metric: "joins_leaves", whole: true, what: "Unplanned ends of connections"},
   },
 };
 
-// low is true beside the large picture
-export function strip(run, low) {
-  const row = controls(run), lanes = plot(run, low), node = h("div", {class: "strip"}, row.node, lanes.node);
+export function strip(run) {
+  const row = controls(run), lanes = plot(run), node = h("div", {class: "strip"}, row.node, lanes.node);
   let stopWaiting = null;            // the cards have a button for it, and here it is asked again without one
   const frame = {node: lanes.node, loading: on => lanes.node.classList.toggle("loading", on), fail: error => { stopWaiting?.(); stopWaiting = error?.status === 0 ? whenBack(() => asked.load()) : null; if (error) lanes.fail(error.message); }};
   const asked = asking({ask: axis.ask, run, frame, early: true}, found => lanes.fill(found));
@@ -77,12 +76,15 @@ function controls(about) {
   return {node, stop: () => { stop(); chosen.stop(); }};
 }
 
-// ----------------------------------------------------------------------------------------------------------- the picture
+// ----------------------------------------------------------------------------------------------------------- the lanes
 
-// What the tooltip says, as lines of timeplot.js.  A kind of event that the run does not have is missing
-function linesOf({use, ended, leaves}) {
-  const cores = read(use);
-  return {used: cores.get("in use"), connected: cores.get("connected"), others: cores.get("other"), failed: read(ended).get("failed"), ends: unplannedOf(read(leaves)), everyEnd: leaves.left.length > 0};
+// What the lanes and the tooltip show, as lines of timeplot.js.  What the run does not have is missing
+const STATES = ["success", "recovery", "failed", "cancelled", "unfinished", "waiting", "other", "idle"], QUEUES = ["queued tasks", "queued recovery"];
+function linesOf({states, load, ended, leaves}) {
+  const cores = read(states), waits = read(load), ends = unplannedOf(read(leaves)), failed = read(ended).get("failed");
+  const some = (metric, names, lines) => names.filter(name => lines.get(name)?.high.some(v => v)).map(name => ({...lines.get(name), ...named(metric, name), mark: "stack"}));
+  const events = line => line ? [{...line, mark: "bars", colour: "failed"}] : [];
+  return {cores: some("core_states", STATES, cores), queue: some("load", QUEUES, waits), failed: events(failed), ends: events(ends), connected: cores.get("connected"), used: cores.get("in use"), ways: ends?.ways ?? [], everyEnd: leaves.left.length > 0};
 }
 
 // All ways in which a connection ended that were not planned, as one line with the line of each group of style.json
@@ -93,15 +95,12 @@ function unplannedOf(lines) {
   return ways.length ? {...together(ways.map(way => way.line)), ways} : undefined;
 }
 
-let kept = null;              // the last small picture, which the next page shows at once
-
-function plot(about, low) {
-  const {run} = about, HEIGHT = low ? LOW : HIGH, canvas = h("canvas", {"aria-hidden": "true"});
-  const svg = s("svg", {height: HEIGHT + TICK + TEXT, role: "group"}), ground = s("rect", {class: "ground", height: HEIGHT}), nobody = s("text", {class: "nothing over", y: HEIGHT / 2, dy: "0.33em"}), times = s("g", {}), cursor = s("line", {class: "cursor", y1: 0, y2: HEIGHT, visibility: "hidden"}), now = nowLine(HEIGHT);
-  const place = h("div", {}, low ? null : canvas, svg), node = h("div", {class: low ? "strip-plot low" : "strip-plot"}, place);
-  let x = null, width = 0, lines = null, wrong = null, ended = false, asking = null;
+function plot({run}) {
+  const svg = s("svg", {height: HEIGHT + TICK + TEXT, role: "group"}), picture = s("g", {}), times = s("g", {}), cursor = s("line", {class: "cursor", y1: 0, y2: HEIGHT, visibility: "hidden"}), now = nowLine(HEIGHT);
+  const place = h("div", {}, svg), node = h("div", {class: "strip-plot"}, place);
+  let x = null, width = 0, lines = null, wrong = null;
   const part = grips(svg, () => x, HEIGHT, run);
-  put(svg, times, ground, nobody, part.nodes, now, cursor, part.handles);
+  put(svg, times, picture, part.nodes, now, cursor, part.handles);
 
   function paint() {
     width = place.clientWidth;
@@ -110,40 +109,15 @@ function plot(about, low) {
     x = timeScale([0, length()], width);
     const axis = timeTicks(x, run);
     put(times, s("g", {class: "ticks"}, axis.ticks.map(t => s("line", {x1: x(t), x2: x(t), y1: HEIGHT, y2: HEIGHT + TICK}))), timeTexts(axis, x, HEIGHT + TICK + TEXT - 3));
-    const [x0, x1] = x.range();
-    for (const [k, v] of Object.entries({x: x0, width: x1 - x0})) ground.setAttribute(k, v);
-    nobody.setAttribute("x", (x0 + x1) / 2);
-    nobody.textContent = wrong ?? (lines && !lines.connected?.high.some(v => v) ? "no worker was connected" : "");
-    if (!low) sketch();
+    put(picture, grounds(x, width < NARROW), wrong ? sentence(wrong, "cores", x) : lines ? drawn() : null);
     svg.setAttribute("aria-label", `The whole run, with the time range that all charts show${lines ? `.  ${said()}` : ""}`);
     part.place();
     markNow([{now}], x);
   }
 
-  // The picture comes from the worker that paints the large one.  The last one stays until the new one is there
-  async function sketch() {
-    const [x0, x1] = x.range(), ratio = devicePixelRatio, ask = {where: state().where, width: Math.round((x1 - x0) * ratio), ratio, height: HEIGHT};
-    const colours = Object.fromEntries(STATES.map(name => [name, colourOf(named("core_states", name).colour)])), key = JSON.stringify([about.id, about.version, ask, colours]);
-    Object.assign(canvas.style, {left: `${x0}px`, width: `${x1 - x0}px`, height: `${HEIGHT}px`});
-    const show = () => {
-      [canvas.width, canvas.height] = [ask.width, Math.round(HEIGHT * ratio)];
-      if (kept.bitmap) canvas.getContext("2d").drawImage(kept.bitmap, 0, 0, canvas.width, canvas.height);
-      ground.classList.toggle("drawn", !!kept.bitmap);
-    };
-    if (kept?.key === key) { asking = null; show(); return; }
-    if (!lines || asking === key) return;                // the numbers of the page come first
-    asking = key;
-    const found = await engineOf(about).ask("sketch", {...ask, colours}).catch(() => null);          // without a picture there is still the axis
-    if (ended || asking !== key) { found?.bitmap?.close(); return; }
-    asking = null;
-    kept?.bitmap?.close();
-    kept = found && {key, bitmap: found.bitmap};
-    // The next drawing asks again after an error
-    if (!kept) { canvas.width = 0; ground.classList.remove("drawn"); return; }
-    show();
-  }
-  const sum = line => line ? line.value.reduce((p, q) => p + q, 0) : 0;
-  const said = () => `${some(sum(lines.failed), "attempt")} without success and ${some(sum(lines.ends), "connection")} that ended unplanned${lines.ends ? `, ${list(lines.ends.ways.filter(way => sum(way.line)).map(way => `${count(sum(way.line))} ${way.label}`))}` : ""}`;
+  const drawn = () => [LANES.map(({id}) => lane(id, lines[id], x)), lines.connected?.high.some(v => v) ? null : sentence("no worker was connected", "cores", x)];
+  const sum = ([line]) => line ? line.value.reduce((p, q) => p + q, 0) : 0;
+  const said = () => { const ways = lines.ways.filter(way => sum([way.line])); return `${some(sum(lines.failed), "attempt")} without success and ${some(sum(lines.ends), "connection")} that ended unplanned${ways.length ? `, ${list(ways.map(way => `${count(sum([way.line]))} ${way.label}`))}` : ""}`; };
 
   function pointed(at) {
     cursor.setAttribute("visibility", at && x ? "visible" : "hidden");
@@ -156,27 +130,29 @@ function plot(about, low) {
 
   const size = new ResizeObserver(() => { if (place.clientWidth !== width) paint(); });
   size.observe(place);
-  const stops = [part.stop, onTheme(() => { if (!low && x) sketch(); }), () => size.disconnect(), onPointer(at => { if (!at) tooltip.hide(); pointed(at); }), listen((_, changed) => {
-    if (changed.has("clock") || changed.has("where")) paint(); else if (changed.has("from") || changed.has("to")) part.place();
+  const stops = [part.stop, () => size.disconnect(), onPointer(at => { if (!at) tooltip.hide(); pointed(at); }), listen((_, changed) => {
+    if (changed.has("clock")) paint(); else if (changed.has("from") || changed.has("to")) part.place();
     if (changed.has("open") && x) markNow([{now}], x);
   })];
   return {
     node,
     fill(results) { lines = linesOf(results); wrong = null; paint(); },
     fail(message) { wrong = message; paint(); },
-    stop: () => { ended = true; stops.forEach(stop => stop()); }};
+    stop: () => stops.forEach(stop => stop())};
 }
 
 // The numbers of the bucket at a time, for the tooltip.  The mean alone hides cores that come and go within the bucket
-function numbersAt(run, {used, connected, others, failed, ends, everyEnd}, time) {
+function numbersAt(run, {cores, queue, failed, ways, connected, used, everyEnd}, time) {
   const edges = connected?.edges ?? [], n = bucketAt(edges, time);
   if (n < 0) return null;
   const from = edges[n], to = edges[n + 1], exact = Math.min(1, (to - from) / 5), there = connected.high[n] > 0;
-  const cores = (label, line, colour) => ({label, colour, text: level(line.value[n]), more: line.low[n] === line.high[n] ? "" : `${level(line.low[n])} to ${level(line.high[n])}`, off: !line.high[n]});
+  const amount = line => ({label: line.label, colour: line.colour, mark: line.mark === "dash" ? "dash" : undefined, text: level(line.value[n]), more: line.low[n] === line.high[n] ? "" : `${level(line.low[n])} to ${level(line.high[n])}`, off: !line.high[n]});
   const number = (label, line) => ({label, colour: "failed", text: count(line?.value[n] ?? 0), off: !line?.value[n]});
+  const left = ways.filter(way => way.line.value[n]);
   return {
     title: `${stamp(from, exact)} to ${stamp(to, exact)}`, lines: [otherStamp(from)],
     groups: [
-      {label: there ? `Cores, ${percent(used.value[n], connected.value[n])} in use` : "No worker was connected", rows: !there ? [] : [cores("in use", used, named("core_use", "in use").colour), ...(others ? [cores("other attempts", others, "other")] : []), {...cores("connected", connected, "limit"), mark: "dash"}]},
-      {label: everyEnd ? "Events, connections are not filtered" : "Events", rows: [number("attempts without success", failed), ...(ends?.ways.filter(way => way.line.value[n]) ?? []).map(way => number(`connections ${way.label}`, way.line)), ...(ends?.value[n] ? [] : [number("unplanned ends of connections", ends)])]}]};
+      {label: there ? `Cores, ${percent(used.value[n], connected.value[n])} in use` : "No worker was connected", rows: !there ? [] : [...cores.map(amount), amount({...connected, label: "connected", colour: "limit", mark: "dash"})]},
+      {label: "Waiting in the queue", rows: queue.map(amount)},
+      {label: everyEnd ? "Events, connections are not filtered" : "Events", rows: [number("attempts without success", failed[0]), ...left.map(way => number(`connections ${way.label}`, way.line)), ...(left.length ? [] : [number("unplanned ends of connections")])]}].filter(group => group.rows.length || !there && group.label.startsWith("No worker"))};
 }

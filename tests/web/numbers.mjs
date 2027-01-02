@@ -28,19 +28,19 @@ const format = await import(`${web}core/format.js`);
 globalThis.fetch = async () => ({json: async () => JSON.parse(readFileSync(new URL("../../taskvine_report/style.json", import.meta.url)))});
 const {load: loadStyle, named} = await import(`${web}core/style.js`);
 await loadStyle("");
-const {conclusions, mainNumbers, picture} = await import(`${web}views/overview.js`), {spec: steps} = await import(`${web}views/laststeps.js`);
+const {checks, conclusions, mainNumbers, picture} = await import(`${web}views/overview.js`), {spec: steps} = await import(`${web}views/laststeps.js`);
 const {load, ended, progress, ...others} = await import(`${web}views/tasks.js`);
 const {timeline} = await import(`${web}views/timeline.js`);
 const {axis} = await import(`${web}core/strip.js`);
 const marks = await import(`${web}marks/timeline.js`);
-const charts = [picture, load, ended, timeline, progress], text = told => told == null ? null : typeof told === "string" ? told : told.flat(9).map(part => part.text ?? String(part)).join(""), tables = [...Object.values(others).filter(c => c.draw), mainNumbers, steps, {...conclusions, draw: (results, {run}) => conclusions.facts(results, run).map(({value, make}) => [value, make().node])}];
+const charts = [picture, load, ended, timeline, progress], text = told => told == null ? null : typeof told === "string" ? told : told.flat(9).map(part => part.text ?? String(part)).join(""), tables = [...Object.values(others).filter(c => c.draw), mainNumbers, steps, conclusions, checks];
 // The pages about workers and data
 const {workers: _w, columnsOf: _c, ...ofWorkers} = await import(`${web}views/workers.js`), {data: _d, ...ofData} = await import(`${web}views/data.js`);
 for (const chart of [...Object.values(ofWorkers), ...Object.values(ofData)]) if (chart?.rows) charts.push(chart); else if (chart?.draw || chart?.paint) tables.push(chart);
 const input = () => JSON.parse(readFileSync(0, "utf8"));
 
 const what = {
-  cards: () => Object.fromEntries([...charts, ...tables].map(({id, title, question, choices = {}, ask}) => [id, {title, question, metrics: [...new Set(Object.values(ask).map(a => a.metric))], choices: Object.fromEntries(Object.entries(choices).map(([name, titles]) => [name, typeof titles === "function" ? titles() : titles]))}])),
+  cards: () => Object.fromEntries([...charts, ...tables].map(({id, title, question, each, choices = each ? {[`${id}.what`]: each} : {}, ask}) => [id, {title, question, metrics: [...new Set(Object.values(ask).map(a => a.metric))], choices: Object.fromEntries(Object.entries(choices).map(([name, titles]) => [name, typeof titles === "function" ? titles() : titles]))}])),
   asks: () => Object.fromEntries([...charts, ...tables, axis].map(c => [c.id, Object.fromEntries(Object.entries(c.ask).map(([name, a]) => [name, {...a, params: typeof a.params === "function" ? a.params() : a.params, where: typeof a.where === "function" ? a.where() : a.where}]))])),
   timeline: () => {
     const {file, windows} = input(), {buffer, byteOffset, length} = readFileSync(file), data = marks.decode(buffer.slice(byteOffset, byteOffset + length));
@@ -68,7 +68,7 @@ const what = {
         return [chart.id, {tell: text(chart.tell(results)), text: node.text}];
       }
       if (chart.draw) {
-        const node = new Node("plot"), run = {id: "run", version: "1", run: {start_epoch: 0, utc_offset_s: 0, duration_s: 1e9}};
+        const node = new Node("plot"), run = {id: "run", version: "1", checks: [], run: {start_epoch: 0, utc_offset_s: 0, duration_s: 1e9}};
         node.append(...[chart.draw(results, {run, width: 1300})].flat(9).filter(Boolean));
         return [chart.id, {tell: text(chart.tell?.(results)), text: node.text, rows: node.all("tr").map(row => row.children.filter(cell => !cell.classList.contains("bar-of")).map(cell => cell.text))}];
       }

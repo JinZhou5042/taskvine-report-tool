@@ -4,7 +4,7 @@
 //   from   start of the window in seconds      to     its end, both null for the whole run
 //   lanes  the part of the timeline that is enlarged, as two places in the cores of all rows, null for all rows
 //   where  {filter: [values]}                  hide   names of lines that are switched off, as "chart.row.line"
-//   rows   the order of the rows of workers    what   the time whose spread is shown
+//   rows   the order of the rows of workers 
 //   open   what stands beside the page, as task-12, attempt-40, worker-3, file-7 or moment-93.5, core/open.js makes the links
 //   around   the seconds before and after an open moment, null for a length that fits the window
 //   find   the list of the Explorer, {list, pick: {column: [values] or {from, to} for a length}, search, ended, sort}, where ended leaves only what ended in the window, null for the first one
@@ -13,7 +13,7 @@
 //   card   the view of the page that has the screen, null for the first one.  It stays when another run is chosen
 //   clock  true when the time marks say the time of the clock, and else the time since the start
 
-const EMPTY = {run: null, page: "overview", from: null, to: null, lanes: null, where: {}, hide: [], rows: "compact", what: "execution", open: null, around: null, find: null, other: null, pick: {}, card: null, clock: false};
+const EMPTY = {run: null, page: "overview", from: null, to: null, lanes: null, where: {}, hide: [], rows: "compact", open: null, around: null, find: null, other: null, pick: {}, card: null, clock: false};
 // What belongs to one run and ends when another one is chosen
 export const FRESH = {from: null, to: null, lanes: null, where: {}, hide: [], open: null, around: null, find: null, other: null, pick: {}};
 export const ROWS = {compact: "Compact", join: "First connection", machine: "Machine"};
@@ -25,7 +25,7 @@ const number = text => text !== null && text !== "" && Number.isFinite(Number(te
 const FAR = 1e12;
 export function fromSearch(search) {
   const q = new URLSearchParams(search), out = {...EMPTY, run: q.get("run"), page: q.get("page") || EMPTY.page, from: number(q.get("from")), to: number(q.get("to")), hide: q.getAll("hide"),
-    rows: Object.hasOwn(ROWS, q.get("rows")) ? q.get("rows") : EMPTY.rows, what: q.get("what") || EMPTY.what,
+    rows: Object.hasOwn(ROWS, q.get("rows")) ? q.get("rows") : EMPTY.rows,
     open: q.get("open") ?? (q.get("attempt") ? `attempt-${q.get("attempt")}` : null),                       // links of before had the attempt by itself
     around: number(q.get("around")), find: null, other: q.get("other"), card: q.get("card"), clock: q.get("marks") === "clock"};
   const lanes = (q.get("lanes") ?? "").split(",").map(number);
@@ -53,7 +53,6 @@ export function toSearch(state) {
   if (state.lanes !== null) q.set("lanes", state.lanes.join(","));
   if (Object.keys(state.where).length) q.set("where", JSON.stringify(state.where));
   if (state.rows !== EMPTY.rows) q.set("rows", state.rows);
-  if (state.what !== EMPTY.what) q.set("what", state.what);
   if (state.open !== null) q.set("open", state.open);
   if (state.around !== null) q.set("around", state.around);
   if (state.find !== null) q.set("find", JSON.stringify(state.find));

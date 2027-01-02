@@ -29,14 +29,16 @@ QUANTITIES = {
     "input size": ("bytes", "size of files that came from the program or a url, by their first copy"),
     "output size": ("bytes", "size of files that tasks made, by their first copy"),
     "retention": ("s", "time a temporary file had at least one copy, by its first copy"),
+    "other retention": ("s", "time a file that is not temporary had at least one copy, by its first copy"),
+    "most copies": ("copies", "largest number of copies of a file at the same time, by its first copy"),
     "transfer speed": ("bytes/s", "speed of transfers between workers that took at least 1 ms, by their end"),
 }
+COUNTED = ("most copies",)  # whole numbers, whose bars have whole numbers as their edges
 # Filters that a quantity does not follow.  A file belongs to no attempt alone, and a transfer to machines only
 OF_ATTEMPTS = ("kind", "category", "result", "reason")
-NO_EFFECT = {
-    "transfer speed": OF_ATTEMPTS,
-    **dict.fromkeys(("input size", "output size", "retention"), (*OF_ATTEMPTS, "host", "worker")),
-}
+TIMES = ("execution", "time until lost", "waiting", "retrieval", "response")
+OF_FILES = ("input size", "output size", "retention", "other retention", "most copies")
+NO_EFFECT = {"transfer speed": OF_ATTEMPTS, **dict.fromkeys(OF_FILES, (*OF_ATTEMPTS, "host", "worker"))}
 
 
 def ends(facts, *more):
@@ -49,19 +51,28 @@ def waiting_times(facts, a, b, length, where):
     if {"host", "worker", "result", "reason"} & set(where):  # only the waits before the attempts that the filter leaves
         waits = waits.join(facts["attempts"].select("task", "try"), ["task", "try"], "semi")
     return workflow_rows(
-        inside(waits.select("task", "end", "seconds"), a, b, length, "end").join(
+        inside(waits.select("task", "try", "start", "end", "seconds"), a, b, length, "end").join(
             facts["tasks"].select("task", "category", "kind"), "task", "left", maintain_order="left"
         ),
         where,
     )
 
 
-def quantity(facts, what, a, b, where):
-    """All values of one quantity in a window, with the category where there is one."""
+def quantity(facts, what, a, b, where, named=False):
+    """All values of one quantity in a window, with the category where there is one.
+
+    With named they also have since, the moment that gives their order, and the number of what they belong to.
+    """
     length = facts["run"]["duration_s"][0]
     none = pl.lit(None, pl.String).alias("group")
+    about = lambda since, number, attempt=None: (
+        {"since": since, "number": number, "try": pl.lit(None, pl.Int64) if attempt is None else attempt}
+        if named
+        else {}
+    )
     if what in ("execution", "time until lost", "retrieval"):
-        rows = workflow_rows(inside(ends(facts, "dispatched", "finished", "kind"), a, b, length, "end"), where)
+        more = ("ready", "task", "try") if named else ()
+        rows = workflow_rows(inside(ends(facts, "dispatched", "finished", "kind", *more), a, b, length, "end"), where)
         if what == "execution":
             rows = rows.filter(pl.col("result") == "success").with_columns(value="ran_s")
         elif what == "retrieval":
@@ -70,34 +81,73 @@ def quantity(facts, what, a, b, where):
             rows = rows.filter(pl.col("result") == "failed").with_columns(
                 value=pl.coalesce("finished", "end") - pl.col("dispatched")
             )
-        return rows.select("value", group="category")
+        return rows.select("value", group="category", **about("ready", "task", "try"))
     if what == "waiting":
         rows = waiting_times(facts, a, b, length, where)
-        return rows.select(value="seconds", group="category")
+        return rows.select(value="seconds", group="category", **about("start", "task", "try"))
     if what == "response":
         rows = inside(
             facts["tasks"]
             .filter(pl.col("kind") == "workflow")
-            .select("created", "done", "category")
+            .select("task", "created", "done", "category")
             .drop_nulls("done"),
             a,
             b,
             length,
             "done",
         )
-        return rows.select(value=pl.col("done") - pl.col("created"), group="category")
+        return rows.select(value=pl.col("done") - pl.col("created"), group="category", **about("created", "task"))
     if what == "transfer speed":
         rows = facts["transfers"].filter(
             (pl.col("route") == "worker to worker") & (pl.col("result") == "ok") & (pl.col("seconds") >= 0.001)
         )
-        return inside(rows, a, b, length, "ended").select(value=pl.col("bytes") / pl.col("seconds"), group=none)
+        return inside(rows, a, b, length, "ended").select(
+            value=pl.col("bytes") / pl.col("seconds"), group=none, **about("requested", "file")
+        )
     files = inside(facts["files"].filter(pl.col("first_copy").is_not_null()), a, b, length, "first_copy")
-    if what == "retention":
-        return files.filter(pl.col("kind") == "temp").select(value="kept_s", group="kind")
-    made = pl.col("producer").is_not_null()
-    return files.filter(made if what == "output size" else ~made).select(
-        value=pl.col("bytes").cast(pl.Float64), group="kind"
-    )
+    made, temporary = pl.col("producer").is_not_null(), pl.col("kind") == "temp"
+    keep, value = {
+        "retention": (temporary, "kept_s"),
+        "other retention": (~temporary.fill_null(False), "kept_s"),
+        "most copies": (pl.lit(True), "most_copies"),
+        "input size": (~made, "bytes"),
+        "output size": (made, "bytes"),
+    }[what]
+    return files.filter(keep).select(value=pl.col(value).cast(pl.Float64), group="kind", **about("first_copy", "file"))
+
+
+BARS = {
+    "low": ("same", "lower edge of the bar, null for values of 0 or less"),
+    "high": ("same", "upper edge of the bar"),
+    "count": ("count", "values from low up to high"),
+}
+
+
+def bars_of(value, scale="log", counted=False):
+    """Bars over sorted values, of equal ratio or of equal width.  Those of counted things have whole edges."""
+    bars = {"low": [], "high": [], "count": []}
+    if len(value):
+        positive = value[value > 0]
+        if scale == "log" and len(positive):
+            if len(value) > len(positive):
+                bars = {"low": [None], "high": [0.0], "count": [len(value) - len(positive)]}
+            low, high = np.log10(positive[0]), np.log10(positive[-1])
+            step = next((s for s in (0.05, 0.1, 0.2, 0.25, 0.5, 1) if (high - low) / s <= 40), 2)
+            bounds = 10 ** (np.arange(np.floor(low / step), np.floor(high / step) + 2) * step)
+            if counted:
+                bounds = np.unique(np.ceil(np.append(bounds, positive[-1] + 1)))
+        else:
+            positive = value
+            width = 10 ** np.ceil(np.log10(max(value[-1] - value[0], 1e-9) / 40))
+            width = next(width * f for f in (0.1, 0.2, 0.5, 1) if (value[-1] - value[0]) / (width * f) <= 40)
+            bounds = np.arange(np.floor(value[0] / width), np.floor(value[-1] / width) + 2) * width
+        count = np.histogram(positive, bounds)[0]
+        bars = {
+            "low": bars["low"] + bounds[:-1].tolist(),
+            "high": bars["high"] + bounds[1:].tolist(),
+            "count": bars["count"] + count.tolist(),
+        }
+    return pl.DataFrame(bars, schema={"low": pl.Float64, "high": pl.Float64, "count": pl.Int64})
 
 
 @metric(
@@ -108,11 +158,7 @@ def quantity(facts, what, a, b, where):
     ),
     ("attempts", "tasks", "waits", "files", "transfers"),
     {
-        "main": {
-            "low": ("same", "lower edge of the bar, null for values of 0 or less"),
-            "high": ("same", "upper edge of the bar"),
-            "count": ("count", "values from low up to high"),
-        },
+        "main": BARS,
         "cdf": {"value": ("same", "value"), "share": ("fraction", "part of all values that are at most this large")},
         "summary": {"group": ("", "category, or kind of the file, all for everything together"), **SUMMARY},
     },
@@ -122,7 +168,7 @@ def quantity(facts, what, a, b, where):
         "group": (None, "only this group"),
     },
     filters=("kind", "category", "host", "result", "reason"),
-    first=AS_IT_IS,
+    first=tuple(({"what": what}, {}) for what in TIMES),
 )
 def distribution(result, facts, a, b, what, scale, group):
     if what not in QUANTITIES or scale not in ("log", "linear"):
@@ -137,27 +183,7 @@ def distribution(result, facts, a, b, what, scale, group):
     rows = rows.drop_nulls("value")
     value = np.sort(rows["value"].to_numpy())
     result.counted = len(value)
-    bars = {"low": [], "high": [], "count": []}
-    if len(value):
-        positive = value[value > 0]
-        if scale == "log" and len(positive):
-            if len(value) > len(positive):
-                bars = {"low": [None], "high": [0.0], "count": [len(value) - len(positive)]}
-            low, high = np.log10(positive[0]), np.log10(positive[-1])
-            step = next((s for s in (0.05, 0.1, 0.2, 0.25, 0.5, 1) if (high - low) / s <= 40), 2)
-            bounds = 10 ** (np.arange(np.floor(low / step), np.floor(high / step) + 2) * step)
-        else:
-            positive = value
-            width = 10 ** np.ceil(np.log10(max(value[-1] - value[0], 1e-9) / 40))
-            width = next(width * f for f in (0.1, 0.2, 0.5, 1) if (value[-1] - value[0]) / (width * f) <= 40)
-            bounds = np.arange(np.floor(value[0] / width), np.floor(value[-1] / width) + 2) * width
-        count = np.histogram(positive, bounds)[0]
-        bars = {
-            "low": bars["low"] + bounds[:-1].tolist(),
-            "high": bars["high"] + bounds[1:].tolist(),
-            "count": bars["count"] + count.tolist(),
-        }
-    result.tables["main"] = pl.DataFrame(bars, schema={"low": pl.Float64, "high": pl.Float64, "count": pl.Int64})
+    result.tables["main"] = bars_of(value, scale, what in COUNTED)
     place = (
         np.unique(np.linspace(0, len(value) - 1, min(len(value), 400)).astype(int)) if len(value) else np.zeros(0, int)
     )
@@ -170,6 +196,74 @@ def distribution(result, facts, a, b, what, scale, group):
     result.tables["summary"] = pl.concat(
         [whole, each.with_columns(pl.col("group").fill_null("unknown")).select(whole.columns)]
     )
+
+
+IN_ORDER = {
+    "place": ("", "place in the order, from 0, of the first value of the row"),
+    "count": ("values", "in the row"),
+    "low": ("same", "the smallest of them"),
+    "p50": ("same", "their median"),
+    "high": ("same", "the largest of them"),
+    "number": ("id", "task or file with the largest one"),
+    "try": ("", "its attempt, null where the value belongs to no attempt"),
+}
+
+
+def in_order(rows, most):
+    """Rows in the order that they have, each by itself, or as many neighbours together as leave at most this many."""
+    each = -(-len(rows) // most) or 1
+    largest = lambda column: pl.col(column).get(pl.col("value").arg_max())
+    return (
+        rows.with_row_index("place")
+        .with_columns(pl.col("place").cast(pl.Int64))
+        .group_by("series", pl.col("place") // each * each, maintain_order=True)
+        .agg(
+            count=pl.len().cast(pl.Int64),
+            low=pl.col("value").min(),
+            p50=pl.col("value").median(),
+            high=pl.col("value").max(),
+            number=largest("number"),
+            **{"try": largest("try")},
+        )
+    )
+
+
+# An attempt without success has no time of running, so it stands beside the others with the time until it was lost
+BESIDE = {"execution": ("execution", "time until lost")}
+
+
+@metric(
+    "How long or how large was each one, in the order in which they came?",
+    (
+        "The same values as in distribution, in the order of the submission, which for an attempt is the moment when "
+        "it began to wait, and for a file that of its first copy.  With more values than rows, neighbours share a row "
+        "that has the smallest, the median and the largest one of them."
+    ),
+    ("attempts", "tasks", "waits", "files", "transfers"),
+    {"main": {"series": ("", "the quantity, and for execution also time until lost"), **IN_ORDER}},
+    params={
+        "what": ("execution", "a quantity as in distribution"),
+        "most": (8000, "rows at most for each series"),
+    },
+    filters=("kind", "category", "host", "result", "reason"),
+    first=tuple(
+        ({"what": what}, {}) for what in QUANTITIES if what not in (*BESIDE["execution"][1:], "transfer speed")
+    ),
+)
+def one_by_one(result, facts, a, b, what, most):
+    if what not in QUANTITIES or most < 1:
+        raise ValueError(f"one_by_one does not know {what} with {most} rows")
+    rows = pl.concat(
+        quantity(facts, name, a, b, result.where, named=True).with_columns(series=pl.lit(name))
+        for name in BESIDE.get(what, (what,))
+    ).sort("since", "number", "try", nulls_last=True, maintain_order=True)
+    result.no_effect = [name for name in result.where if name in NO_EFFECT.get(what, ())]
+    result.total = len(rows)
+    if missing := rows["value"].null_count():
+        result.left_out.append([missing, "values that the log does not say"])
+    rows = rows.drop_nulls("value")
+    result.counted = len(rows)
+    result.tables["main"] = in_order(rows, most)
 
 
 @metric(

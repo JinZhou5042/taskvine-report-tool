@@ -1,5 +1,6 @@
 import {readFileSync} from "node:fs";
 import {expect, test} from "@playwright/test";
+import {rested} from "./rest.mjs";
 
 let said;
 test.beforeEach(({page, baseURL}) => {
@@ -19,13 +20,14 @@ const ids = async request => Object.fromEntries((await (await request.get("/api/
 async function open(page, request, name = "恢复 one", rest = "") {
   await page.goto(`/?run=${(await ids(request))[name]}${rest}`);
   await page.locator(".card").first().waitFor();
-  await quiet(page);
+  await rested(page);
 }
 const window = page => page.evaluate(() => { const q = new URLSearchParams(location.search); return [q.get("from"), q.get("to")].map(t => t === null ? null : Number(t)); });
-// The entries of the menu in the margin and of the bill, and the one that has the screen.  On a narrow screen they are in one select
-const entry = (page, id) => page.locator(`a[data-key="view ${id}"]`);
-const nowShown = page => page.locator(":is(nav.views a, a.fact-of)[aria-current=true]").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
-const cardsOf = page => page.locator("main .card:visible").evaluateAll(all => all.map(c => c.id));
+// The entries of the menu in the margin, and the one that is marked since its card is being read.  On a narrow screen they are in one select
+const entry = (page, id) => page.locator(`nav.views a[data-key="view ${id}"]`);
+const entries = page => page.locator("nav.views a:not(.fact-of)").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
+const marked = page => page.locator("nav.views a[aria-current=true]").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
+const cardsOf = page => page.locator("main .card").evaluateAll(all => all.map(c => c.id));
 const conclusions = async (request, run) => (await (await request.get(`/api/v2/runs/${run}/metrics/conclusions`)).json()).tables;
 // The facts come into the menu a moment after the page, and a run without one has no title for them
 async function factsThere(page) {
@@ -35,15 +37,8 @@ async function factsThere(page) {
 async function show(page, id) {
   if (await page.locator("nav.views").isVisible()) await entry(page, id).click();
   else await page.locator(".views-short").selectOption(id);
-  await expect.poll(() => nowShown(page)).toEqual([id]);
-  await quiet(page);
-}
-// Shows every view of the page once and does something with each.  The page about the run has one for each fact too
-async function each(page, look) {
-  if (await page.locator("nav.pages-of a[aria-current=page]").getAttribute("data-key") === "overview") await factsThere(page);
-  const views = await page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(a => a.dataset.key.replace("view ", "")));
-  for (const id of views) { await show(page, id); await look(id); }
-  return views;
+  await rested(page);
+  await expect(page.locator(`#${id}`)).toBeInViewport();
 }
 const toPage = (page, name) => page.locator("nav.pages-of").getByRole("link", {name, exact: true}).click();
 const button = (card, name) => card.locator(".actions").getByRole("button", {name, exact: true});
@@ -106,12 +101,12 @@ test("a log without an end is marked", async ({page, request}) => {
 
 test("the window is chosen by dragging, and everything follows it", async ({page, request}) => {
   await open(page, request, "恢复 one", PICTURE);
-  const first = await page.locator("figcaption").first().innerText();
+  const words = page.locator("#what-happened figcaption").first(), first = await words.innerText();
   await expect(page.getByRole("button", {name: "Whole run", exact: true})).toBeDisabled();
   await drag(page, plot(page), 0.3, 0.6, "Shift");
   const [a, b] = await window(page);
   expect(b - a).toBeGreaterThan(0);
-  expect(await page.locator("figcaption").first().innerText()).not.toBe(first);
+  expect(await words.innerText()).not.toBe(first);
   await expect(page.locator(".strip .window")).toContainText(" of ");       // how long the part is, and the run
   await page.reload();
   await quiet(page);
@@ -135,7 +130,7 @@ test("the window is chosen by dragging, and everything follows it", async ({page
   expect(await window(page)).toEqual([null, null]);
   await toPage(page, "Run");
   await show(page, "what-happened");
-  expect(await page.locator("figcaption").first().innerText()).toBe(first);
+  expect(await words.innerText()).toBe(first);
 });
 
 test("while the window is dragged the server is not asked at every step, and in the end it is asked for the last window", async ({page, request}) => {
@@ -204,6 +199,8 @@ test("wheel, double click and keys", async ({page, request}) => {
   await page.mouse.wheel(0, -200);
   await quiet(page);
   expect(await window(page)).toEqual([null, null]);               // a plain wheel belongs to the page
+  await page.mouse.wheel(0, 200);
+  await expect.poll(async () => (await plot(page).boundingBox()).y).toBe(box.y);
   await page.keyboard.down("Control");
   await page.mouse.wheel(0, -200);
   await page.keyboard.up("Control");
@@ -247,7 +244,8 @@ test("the pointer shows the values of its bucket in all rows", async ({page, req
   const tip = page.locator(".tooltip");
   await expect(tip).toBeVisible();
   await expect(tip.locator("th")).toHaveText(["Cores", "Attempts that ended", "Workers"]);
-  await expect(page.locator(".cursor[visibility=visible]")).toHaveCount(4);         // three rows and the axis at the top
+  await expect(page.locator("#what-happened .cursor[visibility=visible]")).toHaveCount(3);
+  await expect(page.locator(".strip .cursor")).toHaveAttribute("visibility", "visible");
   const title = await tip.locator(".tooltip-title").innerText();
   await page.mouse.move(box.x + box.width / 4, box.y + 40);
   await expect(tip.locator(".tooltip-title")).not.toHaveText(title);
@@ -535,21 +533,19 @@ test("every kind of thing that the pages about workers and data link to opens be
   for (const name of ["workers", "data"]) {
     const kinds = new Set();
     await open(page, request, "恢复 one", `&page=${name}`);
-    await each(page, async () => {
-      const titles = await page.locator(".card a.link[title^=Open]:visible").evaluateAll(list => list.map(e => e.title));
-      for (const title of titles) {
-        const [, kind, ...rest] = title.split(" "), thing = rest.join(" ");
-        if (kinds.has(kind)) continue;
-        kinds.add(kind);
-        await page.locator(`.card a.link[title="${title}"]:visible`).first().click();
-        await quiet(page);
-        expect(await page.evaluate(() => new URLSearchParams(location.search).get("open"))).toBe(`${kind}-${thing}`);
-        await expect(page.locator(".side h2")).toContainText(thing);
-        await expect(page.locator(".side")).not.toContainText("Try again");
-        await page.locator(".side").getByRole("button", {name: "Close"}).click();
-        await quiet(page);
-      }
-    });
+    const titles = await page.locator(".card a.link[title^=Open]:visible").evaluateAll(list => list.map(e => e.title));
+    for (const title of titles) {
+      const [, kind, ...rest] = title.split(" "), thing = rest.join(" ");
+      if (kinds.has(kind)) continue;
+      kinds.add(kind);
+      await page.locator(`.card a.link[title="${title}"]:visible`).first().click();
+      await quiet(page);
+      expect(await page.evaluate(() => new URLSearchParams(location.search).get("open"))).toBe(`${kind}-${thing}`);
+      await expect(page.locator(".side h2")).toContainText(thing);
+      await expect(page.locator(".side")).not.toContainText("Try again");
+      await page.locator(".side").getByRole("button", {name: "Close"}).click();
+      await quiet(page);
+    }
     expect([...kinds].sort()).toEqual(expect.arrayContaining(name === "workers" ? ["machine"] : ["file", "machine"]));
   }
 });
@@ -596,19 +592,33 @@ test("the matrix shows the bytes too, with the pairs that moved the most", async
   expect(await page.evaluate(() => new URLSearchParams(location.search).getAll("pick"))).toEqual(["host-matrix.show:bytes"]);
 });
 
-test("one view has the screen, the first one unless another is chosen, and the choice stays in the address", async ({page, request}) => {
+test("the cards of a page stand below each other in the order of the menu, and an entry leads to its card, which stays in the address", async ({page, request}) => {
   for (const [name, first, other] of [["overview", "timeline", "last-steps"], ["tasks", "attempts-ended", "waits"], ["workers", "machines", "lifetimes"], ["data", "routes", "losses"]]) {
     await open(page, request, "恢复 one", `&page=${name}`);
-    expect([await nowShown(page), await cardsOf(page)]).toEqual([[first], [first]]);
-    await show(page, other);
-    expect([await cardsOf(page), new URL(page.url()).searchParams.get("card")]).toEqual([[other], other]);
-    await page.reload();
-    await quiet(page);
-    expect([await nowShown(page), await cardsOf(page)]).toEqual([[other], [other]]);
+    const all = await entries(page);
+    expect(all.length).toBeGreaterThan(4);
+    expect([await cardsOf(page), all[0], await marked(page)]).toEqual([all, first, [first]]);
+    for (const again of [() => show(page, other), () => page.reload()]) {
+      await again();
+      await rested(page);
+      expect([await marked(page), new URL(page.url()).searchParams.get("card")]).toEqual([[other], other]);
+      const [card, top] = await Promise.all([`#${other}`, ".top"].map(name => page.locator(name).boundingBox()));
+      expect(Math.abs(card.y - top.y - top.height - 12), name).toBeLessThan(3);
+    }
     await page.goBack();
-    await quiet(page);
-    expect(await cardsOf(page)).toEqual([first]);
+    await rested(page);
+    expect([await marked(page), await page.evaluate(() => scrollY)]).toEqual([[first], 0]);
   }
+});
+
+test("the menu marks the card that is being read", async ({page, request}) => {
+  await open(page, request, "恢复 one", "&page=tasks");
+  const all = await entries(page);
+  await page.locator(`#${all[2]}`).evaluate(card => scrollBy(0, card.getBoundingClientRect().top - document.querySelector(".top").offsetHeight - 30));
+  await expect.poll(() => marked(page)).toEqual([all[2]]);
+  await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => marked(page)).toEqual([all.at(-1)]);
+  expect(new URL(page.url()).searchParams.get("card")).toBeNull();          // only a click goes into the address
 });
 
 test("how the run went stands above its timeline, and is marked as the whole run while a part is chosen", async ({page, request}) => {
@@ -621,22 +631,23 @@ test("how the run went stands above its timeline, and is marked as the whole run
   await expect(whole).toBeVisible();
 });
 
-test("a fact is a view with its sentence, its links and the chart that it belongs to", async ({page, request}) => {
+test("all facts stand on the page about the run with their links, and the entry of one leads to it", async ({page, request}) => {
   await open(page, request, "troubled");
   const {data, rows} = (await conclusions(request, (await ids(request)).troubled)).main;
   expect(rows).toBeGreaterThan(0);
   await factsThere(page);
-  expect((await page.locator("a.fact-of").evaluateAll(all => all.map(a => a.dataset.key)))).toEqual(expect.arrayContaining(data.rule.map(rule => `view fact-${rule}`)));
+  await expect(page.locator("#what-stands-out article h3")).toHaveText(data.title);
   for (const [n, rule] of data.rule.entries()) {
-    await show(page, `fact-${rule}`);
-    await expect(page.locator(".fact h2").first()).toHaveText(data.title[n]);
-    expect(await cardsOf(page)).toEqual(data.card[n] ? [data.card[n]] : []);
-    if (data.rows[n]) await expect(page.locator(".fact .links").first()).toContainText("List ");
-    if (data.lines[n].length) await expect(page.locator(".fact .links").first()).toContainText(" of the log");
+    await page.locator(`a[data-key="view fact-${rule}"]`).click();
+    await rested(page);
+    const fact = page.locator(`#fact-${rule}`);
+    await expect(fact).toBeInViewport();
+    if (data.rows[n]) await expect(fact.locator(".links").first()).toContainText("List ");
+    if (data.lines[n].length) await expect(fact.locator(".links").first()).toContainText(" of the log");
   }
 });
 
-test("a run without a worker has one view on each page that says so, and the one about the run has the numbers too", async ({page, request}) => {
+test("a run without a worker has one card on each page that says so, and the one about the run has the numbers too", async ({page, request}) => {
   for (const name of ["tasks", "workers", "data"]) {
     await open(page, request, "nobody", `&page=${name}`);
     await expect(page.locator("nav.views a")).toHaveCount(1);
@@ -648,7 +659,7 @@ test("a run without a worker has one view on each page that says so, and the one
   await quiet(page);
   await expect(page.locator("#explorer tbody tr")).toHaveCount(3);
   await open(page, request, "nobody", "");
-  expect(await cardsOf(page)).toEqual(["nothing-here"]);
+  expect((await cardsOf(page))[0]).toBe("nothing-here");
   await expect(page.locator("#nothing-here")).toContainText("No worker connected in this run");
   await show(page, "main-numbers");
   await expect(page.locator("#main-numbers tbody tr").first()).toBeVisible();
@@ -671,7 +682,7 @@ test("the button for the figure is there where there is one, and works on every 
   const there = await (await request.get("/api/v2/figures")).json();
   for (const [name, id] of [["overview", "what-happened"], ["tasks", "waits"], ["workers", "host-use"], ["data", "routes"]]) {
     await open(page, request, "恢复 one", `&page=${name}&pick=host-use.show:lost`);
-    await each(page, async () => { for (const card of await page.locator("main .card").all()) await expect(card.locator(".actions button:visible").filter({hasText: /^Export$/})).toHaveCount(Object.hasOwn(there, await card.getAttribute("id")) ? 1 : 0); });
+    for (const id of await cardsOf(page)) await expect(page.locator(`#${id} .actions button:visible`).filter({hasText: /^Export$/}), id).toHaveCount(Object.hasOwn(there, id) ? 1 : 0);
     await show(page, id);
     const card = page.locator(`#${id}`);
     await button(card, "Export").click();
@@ -681,50 +692,45 @@ test("the button for the figure is there where there is one, and works on every 
   }
 });
 
-// --------------------------------------------------------------------------------------------- every view of every page
+// --------------------------------------------------------------------------------------------- every page as a whole
 
 const PAGES = {overview: "the run", tasks: "tasks", workers: "workers", data: "data"}, NOT_A_TEXT = /null|undefined|NaN|Infinity|\[object/;
 for (const [name, title] of Object.entries(PAGES)) {
-  for (const width of [390, 1440, 1920]) test(`no view about ${title} is wider than ${width} pixels, and one moment stands at one place in all plots`, async ({page, request}) => {
+  for (const width of [390, 1440, 1920]) test(`the page about ${title} is not wider than ${width} pixels, and one moment stands at one place in all plots`, async ({page, request}) => {
     test.slow();
     await page.setViewportSize({width, height: 900});
     const edges = new Map();
     for (const run of name === "overview" ? ["恢复 one", "troubled"] : ["恢复 one"]) {           // the other one has facts
       await open(page, request, run, `&page=${name}`);
-      await each(page, async id => {
-        expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), id).toBeLessThanOrEqual(0);
-        const here = await page.evaluate(() => [document.querySelector(".strip .ground"), ...document.querySelectorAll(".card svg.time clipPath rect")].filter(r => r?.ownerSVGElement.getClientRects().length).map(r => { const s = r.ownerSVGElement.getBoundingClientRect(); return [s.left + r.x.baseVal.value, r.width.baseVal.value].map(Math.round).join(); }));
-        for (const edge of here) edges.set(edge, [...edges.get(edge) ?? [], id]);
-      });
+      expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), run).toBeLessThanOrEqual(0);
+      const here = await page.evaluate(() => [document.querySelector(".strip .ground"), ...document.querySelectorAll("main .card svg.time clipPath rect")].filter(r => r?.ownerSVGElement.getClientRects().length).map(r => { const s = r.ownerSVGElement.getBoundingClientRect(); return [[s.left + r.x.baseVal.value, r.width.baseVal.value].map(Math.round).join(), r.closest(".card")?.id]; }));
+      for (const [edge, id] of here) edges.set(edge, [...edges.get(edge) ?? [], id]);
     }
     expect(edges.size, JSON.stringify([...edges])).toBe(1);
   });
 
-  test(`no view about ${title} says something that is no text, and every table opens`, async ({page, request}) => {
+  test(`the page about ${title} says nothing that is no text, and every table opens`, async ({page, request}) => {
     test.slow();
     const nothing = name === "tasks" ? {category: ["nothing has this"]} : {host: ["nothing has this"]};
     for (const [run, rest] of [["恢复 one", ""], ["stopped", ""], ...(name === "overview" ? [["troubled", ""]] : []), ["恢复 one", "&from=0.001&to=0.002"], ["恢复 one", `&where=${encodeURIComponent(JSON.stringify(nothing))}`]]) {
       await open(page, request, run, `&page=${name}${rest}`);
-      await each(page, async id => {
-        expect(await page.locator("main").innerText(), id).not.toMatch(NOT_A_TEXT);
-        await expect(page.locator(".card > .wrong:visible"), id).toHaveCount(0);
-        for (const table of await page.locator("main .card .actions").getByRole("button", {name: "Table", exact: true}).all()) {
-          await table.click();
-          await expect(page.locator("main .card > .table").first()).toBeVisible();
-        }
-        expect(await page.locator("main").innerText(), id).not.toMatch(NOT_A_TEXT);
-      });
+      const text = async id => expect(await page.locator("main").innerText(), id).not.toMatch(NOT_A_TEXT);
+      await text(run);
+      await expect(page.locator(".card > .wrong:visible")).toHaveCount(0);
+      for (const id of await cardsOf(page)) for (const table of await page.locator(`#${id} .actions`).getByRole("button", {name: "Table", exact: true}).all()) {
+        await table.click();
+        await expect(page.locator(`#${id} > .table`).first()).toBeVisible();
+      }
+      await text(`${run} with its tables`);
     }
   });
 
   test(`the page about ${title} has the same numbers in a narrow and a wide browser`, async ({page, request}) => {
     test.slow();
     const read = async width => {
-      const out = [];
       await page.setViewportSize({width, height: 900});
       await open(page, request, "恢复 one", `&page=${name}&from=2&to=7`);
-      await each(page, async id => { out.push(id, ...await page.evaluate(() => [...document.querySelectorAll("main :is(.headline, .legend, .told, .grid-of td, .bars-of td, figcaption h3)")].map(e => e.textContent))); });
-      return out;
+      return page.evaluate(() => [...document.querySelectorAll("main .card")].flatMap(card => [card.id, ...[...card.querySelectorAll(":is(.headline, .legend, .told, .grid-of td, .bars-of td, figcaption h3)")].map(e => e.textContent)]));
     };
     const wide = await read(1700), narrow = await read(420);
     expect(wide.length).toBeGreaterThan(40);

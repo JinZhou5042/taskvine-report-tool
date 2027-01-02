@@ -1,5 +1,6 @@
 // How the pages look, as far as it can be measured.  Edges, sizes, words that lie on each other and words that are cut.
 import {expect, test} from "@playwright/test";
+import {rested} from "./rest.mjs";
 
 const WIDTHS = [390, 1024, 1440, 1920], PAGES = ["overview", "tasks", "workers", "data", "explorer", "compare"];
 const quiet = page => page.waitForFunction(() => document.documentElement.dataset.busy === "0");
@@ -14,19 +15,12 @@ async function open(page, request, name, which, rest = "") {
   await quiet(page);
 }
 
-// Calls look(name) for every view in the menu of a page, one after the other in the same page as a reader goes through them
-async function throughViews(page, request, which, look) {
+// Calls look(name) for a page with all its cards
+async function whole(page, request, which, look) {
   await open(page, request, which === "data" ? "恢复 one" : "troubled", which);           // no file moved in the other one
-  if (which === "compare") { await look(which); return; }                 // its menu has the other runs
   if (which === "overview") await page.waitForFunction(() => document.querySelector("a.fact-of"));
-  const keys = await page.locator("nav.views a, a.fact-of").evaluateAll(all => all.map(a => a.dataset.key));
-  expect(keys.length, which).toBeGreaterThan(3);
-  for (const key of keys) {
-    await page.evaluate(key => [...document.querySelectorAll("nav.views a, a.fact-of")].find(a => a.dataset.key === key).click(), key);       // also where the picker has the place of the menu
-    await quiet(page);
-    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
-    await look(`${which}, ${key}`);
-  }
+  await rested(page);
+  await look(which);
 }
 
 // Each text that can be seen with the box of its letters.  What stays in sight while the rest is moved has a ground of its own, such as the
@@ -69,7 +63,7 @@ function overlaps(all) {
 for (const width of WIDTHS) test(`no words lie on other words and nothing is wider than the page, ${width} wide`, async ({page, request}) => {
   test.setTimeout(240000);
   await page.setViewportSize({width, height: 900});
-  for (const which of PAGES) await throughViews(page, request, which, async view => {
+  for (const which of PAGES) await whole(page, request, which, async view => {
     expect.soft(overlaps(await texts(page)), view).toEqual([]);
     expect.soft(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), view).toBeLessThanOrEqual(0);
     expect.soft(await page.evaluate(cutWords), view).toEqual([]);
@@ -78,10 +72,10 @@ for (const width of WIDTHS) test(`no words lie on other words and nothing is wid
 
 test("all of a card begins at one edge, and no table is narrow in it or goes over its edge", async ({page, request}) => {
   test.setTimeout(120000);
-  for (const which of PAGES) await throughViews(page, request, which, async view => {
+  for (const which of PAGES) await whole(page, request, which, async view => {
     const wrong = await page.evaluate(() => [...document.querySelectorAll("main .card")].filter(c => c.checkVisibility() && c.querySelector("h2")).flatMap(card => {
       const style = getComputedStyle(card), left = card.getBoundingClientRect().left + parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft), right = card.getBoundingClientRect().right - parseFloat(style.borderRightWidth) - parseFloat(style.paddingRight);
-      const first = [...card.querySelectorAll(":scope > header h2, :scope > .told, h3, .legend:first-of-type .swatch, .scroll tr > :first-child")].filter(e => e.checkVisibility() && !e.closest(".two, .halves, .side"));
+      const first = [...card.querySelectorAll(":scope > header h2, :scope > .told, h3, .legend:first-of-type .swatch, .scroll tr > :first-child")].filter(e => e.checkVisibility() && !e.closest(".two, .halves, .split, .spread.beside, .side"));
       const begins = e => { const range = document.createRange(); range.selectNodeContents(e); return e.matches(".swatch") ? e.getBoundingClientRect().left : e.getBoundingClientRect().left + parseFloat(getComputedStyle(e).paddingLeft); };
       // Halves that stand beside each other have an edge of their own each
       const edges = first.filter(e => e.matches(".swatch") ? begins(e) < left - 1 : Math.abs(begins(e) - left) > 1).map(e => `${card.id} ${e.className} ${e.textContent.slice(0, 20)} begins ${begins(e) - left}`);
@@ -96,7 +90,7 @@ test("all of a card begins at one edge, and no table is narrow in it or goes ove
 test("three sizes, two weights, and one height and one border for the controls of a page", async ({page, request}) => {
   test.setTimeout(120000);
   const sizes = new Set(), weights = new Set();
-  for (const which of PAGES) await throughViews(page, request, which, async view => {
+  for (const which of PAGES) await whole(page, request, which, async view => {
     const seen = await page.evaluate(() => {
       const all = [...document.querySelectorAll("body *")].filter(e => e.checkVisibility() && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && !e.closest("option")).map(e => getComputedStyle(e));
       const controls = [...document.querySelectorAll("button, select, input")].filter(e => e.checkVisibility() && getComputedStyle(e).borderTopColor !== "rgba(0, 0, 0, 0)" && parseFloat(getComputedStyle(e).borderTopWidth) && !e.closest(".chip, .info, .which"));         // the round ones and the picker of the run are of their own size
@@ -118,9 +112,9 @@ for (const [width, height] of [[390, 900], [1024, 900], [1440, 900], [1440, 500]
   for (const n of [0, 1]) expect.soft(Math.abs(lanes[n] - chart[n]), `${lanes} and ${chart}`).toBeLessThanOrEqual(1);
 });
 
-test("the header with the axis is at most 170 pixels high", async ({page, request}) => {
+test("the header with the axis is at most 180 pixels high", async ({page, request}) => {
   await open(page, request, "troubled", "overview");
-  expect(await page.evaluate(() => document.querySelector("main").getBoundingClientRect().top + scrollY)).toBeLessThanOrEqual(170);
+  expect(await page.evaluate(() => document.querySelector("main").getBoundingClientRect().top + scrollY)).toBeLessThanOrEqual(180);
 });
 
 test("the steps of the last chain have words that can be read on them", async ({page, request}) => {
@@ -192,7 +186,7 @@ test("on paper the bars of the timeline stay on its axis", async ({page, request
   await open(page, request, "troubled", "overview");
   const edges = () => page.evaluate(() => {
     const layers = document.querySelector(".layers"), box = name => layers.querySelector(name).getBoundingClientRect();
-    return box("svg").height / box("canvas").height;
+    return box("svg").width / box("canvas").width;
   });
   const before = await edges();
   await page.emulateMedia({media: "print"});

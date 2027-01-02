@@ -9,18 +9,19 @@ import {domain, shorten, tail} from "../core/names.js";
 import {fileLink, link, machineLink, rows as rowsLink} from "../core/open.js";
 import {key, shade} from "../core/ramp.js";
 import {change, picked} from "../core/state.js";
-import {ink, labels, named} from "../core/style.js";
-import {bytes, seconds, share as shares, SIZES, speed, speedOf} from "../core/units.js";
+import {ink, named} from "../core/style.js";
+import {bytes, COUNTS, seconds, share as shares, SIZES, speed, speedOf, wholeNumbers} from "../core/units.js";
 import {here} from "../core/window.js";
 import {flow} from "../marks/flow.js";
-import {histogram, one, same} from "../marks/histogram.js";
 import {matrix} from "../marks/matrix.js";
 import {bar, bars, grid} from "../marks/table.js";
 import {read} from "../marks/timeplot.js";
 import {viewsOf} from "./page.js";
 import {BAD, lowHigh, range, total} from "./parts.js";
+import {ofFiles, spreads} from "./spreads.js";
 import {LOG, words} from "./words.js";
-import {columnsOf} from "./workers.js";
+import {oneByOne} from "./inorder.js";
+import {byWorker, columnsOf} from "./workers.js";
 
 const wholeOf = (result, series, column) => { const {data} = result.tables.whole, n = data.series.indexOf(series); return n < 0 ? null : data[column][n]; };
 const WAYS = ["manager to worker", "worker to worker", "url to worker", "worker to manager"], way = name => named("routes", name).label;
@@ -258,31 +259,33 @@ export const cache = {
   id: "cached-bytes", room: 380,
   title: "Data in the caches",
   question: "How much data was at the workers, and how much of it were further copies?",
-  ask: {cache: {metric: "cached_bytes"}, one: {metric: "distinct_bytes"}},
+  ask: {cache: {metric: "cached_bytes"}, one: {metric: "distinct_bytes"}, copied: {metric: "copied_bytes"}},
   tell: ({cache, one}) => { const all = wholeOf(cache, "all", "mean"), single = wholeOf(one, "one copy", "mean"); return all ? `The caches held ${size(all)} on average and ${size(wholeOf(cache, "all", "high"))} at most, ${single < 0.9995 * all ? `and ${percent(all - single, all)} of it were further copies.` : "and less than 0.1% of it were further copies."}` : `Nothing was in the caches ${here()}.`; },
   rows: ({cache}) => !wholeOf(cache, "all", "mean") ? [] : [{id: "cached", label: "Files at the workers", height: 190, unit: bytes, nothing: "nothing was in the caches", lines: [...cache.tables.whole.data.series.filter(name => name !== "all").map(series => ({ask: "cache", series, mark: "stack", optional: true, number: ({cache}) => `mean ${size(wholeOf(cache, series, "mean"))}`})), lowHigh("cache", "all", "all files, lowest to highest", size),
-    {ask: "one", series: "one copy", mark: "line", dash: true, number: ({one}) => `mean ${size(wholeOf(one, "one copy", "mean"))}`}]}],
+    {ask: "one", series: "one copy", mark: "line", dash: true, number: ({one}) => `mean ${size(wholeOf(one, "one copy", "mean"))}`}]},
+    {id: "copied", label: "Put into the caches since the beginning of the run", height: 130, unit: bytes, nothing: "no file had been copied", lines: ["copies", "files", "made"].map(series => ({ask: "copied", series, mark: "line", dash: series === "files", number: ({copied}) => size(wholeOf(copied, series, "high"))}))}],
 };
 
-const WHAT = () => labels("distribution", ["input size", "output size", "transfer speed", "retention"]);
-export const sizes = {
-  id: "file-sizes", room: 380,
+const filesOf = (name, {write = size, unit = "files", zero = n => n === 1 ? "has the value 0" : "have the value 0", ...more} = {}) => [name, {unit, write, zero, columns: ofFiles(write, name.endsWith("size")), first: "Group", group: value => words(name === "input size" ? kindOf(value) : value, 40), ...more}];
+const empty = {places: SIZES, zero: n => n === 1 ? "is empty" : "are empty"};
+export const sizes = spreads({
+  id: "file-sizes", room: 1000,
   title: "Sizes and speeds",
   question: "How large are the files, and how fast do they move?",
-  choices: {"file-sizes.what": WHAT},
-  ask: {sizes: {metric: "distribution", params: () => ({what: picked("file-sizes.what", WHAT())})}},
-  again: ["pick"],
-  draw: ({sizes}, {width}) => {
-    const {what} = sizes.params, write = {retention: duration, "transfer speed": speedOf}[what] ?? size, every = rowsOf(sizes.tables.summary), groups = every.length === 2 && every[1].n === every[0].n ? [every[0]] : every, all = groups[0], parts = rowsOf(sizes.tables.main), zero = parts.filter(b => b.low === null), rest = parts.filter(b => b.low !== null);
-    if (!groups.some(r => r.n)) return [buttons("Show", "file-sizes.what", WHAT()), h("p", {class: "quiet"}, `nothing ${here()}`)];
-    const columns = [{name: "Values", cell: r => count(r.n)}, ...[["Median", "p50"], ["90% within", "p90"], ["99% within", "p99"], ["Largest", "max"], ...(what.endsWith("size") ? [["Together", "sum"]] : [])].map(([name, column]) => ({name, cell: r => r.n ? write(r[column]) : ""}))];
-    return [buttons("Show", "file-sizes.what", WHAT()), same(rest) ? h("p", {class: "lead"}, one(all.n - (zero[0]?.count ?? 0), write, all)) : rest.length ? h("figure", {}, histogram({bars: rest, log: true, width, text: write, unit: what === "transfer speed" ? "transfers" : "files", colour: named("distribution", what).colour, label: WHAT()[what], ...(what === "retention" ? {} : {places: SIZES}),
-      marks: [{value: all.p50, text: `median ${write(all.p50)}`}, {value: all.p99, text: `99% ${within(write(all.p99))}`}], title: b => `${write(b.low)} to ${write(b.high)}`})) : h("p", {class: "quiet"}, `nothing ${here()}`),
-    zero.length ? h("p", {class: "quiet"}, `${count(zero[0].count)} more ${what.endsWith("size") ? zero[0].count === 1 ? "is empty" : "are empty" : zero[0].count === 1 ? "has the value 0" : "have the value 0"}.`) : null,
-    grid({rows: groups, columns: [{name: "Group", left: true, cell: r => r.group === "all" ? "all" : words(what === "input size" ? kindOf(r.group) : r.group, 40)}, ...columns]})];
-  },
-  table: ({sizes}) => { const write = {retention: duration, "transfer speed": speedOf}[sizes.params.what] ?? size; return [{rows: rowsOf(sizes.tables.main), columns: [{name: "from", cell: r => r.low === null ? "" : write(r.low)}, {name: "to", cell: r => write(r.high)}, {name: "count", cell: r => count(r.count)}]}]; },
-};
+  quantities: Object.fromEntries([filesOf("input size", empty), filesOf("output size", empty), filesOf("transfer speed", {write: speedOf, unit: "transfers", places: SIZES}), filesOf("retention", {write: duration}), filesOf("other retention", {write: duration}), filesOf("most copies", {write: level, places: COUNTS, title: wholeNumbers("copy", "copies")})]),
+});
+
+export const order = oneByOne({
+  id: "files-in-order", room: 700, kind: "file",
+  title: "Every file in order",
+  question: "How large was each file, how many copies did it have, and how long was it kept, in the order of the first copies?",
+  quantities: {"input size": {write: size, places: SIZES}, "output size": {write: size, places: SIZES}, "most copies": {write: count, places: COUNTS}, retention: {write: duration}, "other retention": {write: duration}},
+});
+
+// Who sent and received at each time, and what each worker had
+export const incoming = byWorker("incoming", {id: "worker-incoming", title: "Transfers to each worker", question: "How many transfers to each worker were under way at each time?", about: ["A transfer counts from the start of the fetch to its end.  One that failed has no start in the log, and counts from its request."]});
+export const outgoing = byWorker("outgoing", {id: "worker-outgoing", title: "Transfers from each worker", question: "How many transfers from each worker were under way at each time?", about: ["A transfer counts from the start of the fetch to its end.  One that failed has no start in the log, and counts from its request."]});
+export const cached = byWorker("cached", {id: "worker-cached", title: "Data in the cache of each worker", question: "How much data did each worker hold at each time?", write: size, step: size});
 
 export const manager = {
   id: "manager", room: 380,
@@ -296,4 +299,4 @@ export const manager = {
   ],
 };
 
-export const data = run => viewsOf(run, "files", [ways, moved, costs, pairs, senders, peers, failures, cache, hits, copies, losses, sizes, manager]);
+export const data = run => viewsOf(run, "files", [ways, moved, costs, pairs, senders, peers, failures, incoming, outgoing, cache, cached, hits, copies, losses, sizes, order, manager]);

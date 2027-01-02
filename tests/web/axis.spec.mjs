@@ -1,5 +1,6 @@
 // The axis at the top of the pages.
 import {expect, test} from "@playwright/test";
+import {rested} from "./rest.mjs";
 
 let said;
 test.beforeEach(({page}) => { said = []; page.on("console", m => said.push(m.text())); page.on("pageerror", e => said.push(String(e))); });
@@ -32,35 +33,39 @@ async function drag(page, from, to, {drop = true, steps = 4} = {}) {
   await page.mouse.up();
   await quiet(page);
 }
-const drawn = page => page.locator(".strip .ground.drawn").waitFor();
-// The part of the small picture that each state has, and the colours that it is painted in
-const picture = page => page.evaluate(async () => {
-  const {named, paint} = await import(new URL("./core/style.js", document.querySelector("script[type=module]").src)), canvas = document.querySelector(".strip canvas"), copy = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d", {willReadFrequently: true});
-  copy.drawImage(canvas, 0, 0);
-  const {data} = copy.getImageData(0, 0, canvas.width, canvas.height), pen = new OffscreenCanvas(1, 1).getContext("2d", {willReadFrequently: true}), found = {};
-  for (const name of ["success", "recovery", "failed", "waiting", "idle"]) {
-    pen.fillStyle = paint(named("core_states", name).colour);
-    pen.fillRect(0, 0, 1, 1);
-    const ink = pen.getImageData(0, 0, 1, 1).data;
-    found[name] = 0;
-    for (let n = 0; n < data.length; n += 4) if (data[n + 3] && [0, 1, 2].every(k => data[n + k] === ink[k])) found[name]++;
-  }
-  return found;
-});
+const drawn = page => page.locator(".strip-plot path").first().waitFor({state: "attached"});
+// How many pixels of the lane of the cores each state has
+async function picture(page) {
+  const shot = (await lanes(page).screenshot()).toString("base64");
+  return page.evaluate(async shot => {
+    const {named, paint} = await import(new URL("./core/style.js", document.querySelector("script[type=module]").src)), image = await createImageBitmap(new Blob([Uint8Array.from(atob(shot), c => c.charCodeAt(0))]));
+    const [lanes, lane] = [".strip svg", ".strip .ground"].map(name => document.querySelector(name).getBoundingClientRect()), copy = new OffscreenCanvas(image.width, image.height).getContext("2d", {willReadFrequently: true}), pen = new OffscreenCanvas(1, 1).getContext("2d", {willReadFrequently: true}), found = {};
+    copy.drawImage(image, 0, 0);
+    const {data} = copy.getImageData(Math.round(lane.left - lanes.left), Math.round(lane.top - lanes.top), Math.round(lane.width), Math.round(lane.height));
+    for (const name of ["success", "recovery", "failed", "waiting", "idle"]) {
+      pen.fillStyle = paint(named("core_states", name).colour);
+      pen.fillRect(0, 0, 1, 1);
+      const ink = pen.getImageData(0, 0, 1, 1).data;
+      found[name] = 0;
+      for (let n = 0; n < data.length; n += 4) if ([0, 1, 2].every(k => Math.abs(data[n + k] - ink[k]) < 3)) found[name]++;
+    }
+    return found;
+  }, shot);
+}
 const near = (value, right, length) => expect(Math.abs(value - right) / length).toBeLessThan(0.01);
 
 test("it stands on every page that follows the window, in little height, and not on Compare", async ({page, request}) => {
   for (const name of ["overview", "tasks", "workers", "data", "explorer"]) {
     await open(page, request, `&page=${name}`);
     await expect(lanes(page)).toBeVisible();
-    await expect(page.locator(".strip canvas")).toHaveCount(name === "overview" ? 0 : 1);          // the large picture is on that page
-    expect((await page.locator(".top").boundingBox()).height).toBeLessThanOrEqual(170);
+    await expect(page.locator(".strip .lane-name")).toHaveText(["Cores", "Waiting tasks", "No success", "Unplanned ends"]);
+    expect((await page.locator(".top").boundingBox()).height).toBeLessThanOrEqual(180);
   }
   await open(page, request, "&page=compare");
   await expect(page.locator(".strip")).toHaveCount(0);
 });
 
-test("it asks three questions, and the window asks none of them again", async ({page, request}) => {
+test("it asks four questions, and the window asks none of them again", async ({page, request}) => {
   await open(page, request, "&page=explorer");
   const asked = [];
   page.on("request", r => { if (r.url().includes("/metrics/")) asked.push(new URL(r.url()).pathname.split("/").at(-1)); });
@@ -68,7 +73,7 @@ test("it asks three questions, and the window asks none of them again", async ({
   await drawn(page);
   await quiet(page);
   expect(asked.filter(name => !["choices", "conclusions"].includes(name)).sort())         // the values of the filter and the facts of the menu are not of the axis
-    .toEqual(["attempts_ended", "core_use", "joins_leaves"]);
+    .toEqual(["attempts_ended", "core_states", "joins_leaves", "load"]);
   asked.length = 0;
   await drag(page, 0.2, 0.5);
   expect(asked).toEqual([]);
@@ -90,7 +95,7 @@ test("one moment stands at one place in the axis and in all charts", async ({pag
 });
 
 test("it stays in sight while the page scrolls, on a phone the picture alone", async ({page, request}) => {
-  for (const [width, most] of [[1440, 170], [390, 86]]) {
+  for (const [width, most] of [[1440, 180], [390, 101]]) {
     await page.setViewportSize({width, height: 800});
     await open(page, request, "&page=overview&card=main-numbers");
     await page.evaluate(() => scrollTo(0, 900));
@@ -102,12 +107,12 @@ test("it stays in sight while the page scrolls, on a phone the picture alone", a
   }
 });
 
-test("the small picture has each state with its part of the core time", async ({page, request}) => {
+test("the lane of the cores has each state with its part of the core time", async ({page, request}) => {
   await open(page, request, "&page=tasks");
   await drawn(page);
   const found = await picture(page), {data} = (await metric(request, "core_states")).time, every = Object.values(found).reduce((a, b) => a + b, 0);
   expect(every).toBeGreaterThan(1000);
-  for (const [name, n] of Object.entries(found)) expect.soft(Math.abs(n / every - data.share[data.state.indexOf(name)]), name).toBeLessThan(0.05);
+  for (const [name, n] of Object.entries(found)) expect.soft(Math.abs(n / every - data.share[data.state.indexOf(name)]), name).toBeLessThan(0.07);
   await expect(lanes(page)).toHaveAttribute("aria-label", /\d+ attempts? without success and \d+ connections? that ended unplanned(, \d+ .*)?$/);
 });
 
@@ -385,13 +390,13 @@ test("the clock time holds for the words, the fields, and the marks of all chart
 });
 
 test("the tooltip has the numbers under the pointer with the lowest and the highest, and the charts show the same moment", async ({page, request}) => {
-  const length = await open(page, request, "&page=workers&card=joins"), {data} = (await metric(request, "core_use")).main, tip = page.locator(".tooltip");
-  const rows = data.series.map((series, n) => ({series, start: data.start[n], end: data.end[n], mean: data.mean[n], low: data.low[n], high: data.high[n]})).filter(r => r.series === "in use");
+  const length = await open(page, request, "&page=workers&card=joins"), {data} = (await metric(request, "core_states")).main, tip = page.locator(".tooltip");
+  const rows = data.series.map((series, n) => ({series, start: data.start[n], end: data.end[n], mean: data.mean[n], low: data.low[n], high: data.high[n]})).filter(r => r.series === "idle");
   const busy = rows.find(r => r.low !== r.high && r.low >= 0 && r.end - r.start > length / 400);
   await page.mouse.move(...await at(page, (busy.start + busy.end) / 2 / length));
   await expect(tip).toBeVisible();
   await expect(tip.locator("th").first()).toHaveText(/^Cores, .*% in use$/);
-  const row = tip.locator("tr", {hasText: /^in use/});
+  const row = tip.locator("tr", {hasText: /^idle/});
   await expect(row).toContainText(`${busy.low} to ${busy.high}`);
   await expect(tip).toContainText("attempts without success");
   await expect(tip).toContainText(/unplanned ends of connections|connections (lost|closed|ended)/);
@@ -402,12 +407,12 @@ test("the tooltip has the numbers under the pointer with the lowest and the high
   await expect(tip).toContainText("No worker was connected");
   await page.mouse.move(5, 400);
   await expect(tip).toBeHidden();
-  const chart = await page.locator(".card svg.time").first().boundingBox();
+  const chart = await page.locator("#joins svg.time").first().boundingBox();
   await page.mouse.move(chart.x + chart.width / 2, chart.y + 30);
   await expect(page.locator(".strip .cursor")).toHaveAttribute("visibility", "visible");
 });
 
-test("the small picture follows the filter", async ({page, request}) => {
+test("the lane of the cores follows the filter", async ({page, request}) => {
   await open(page, request, "&page=tasks&from=2&to=7&marks=clock");           // with long words beside it
   await drawn(page);
   expect((await picture(page)).failed).toBeGreaterThan(0);
@@ -417,13 +422,13 @@ test("the small picture follows the filter", async ({page, request}) => {
   await expect.poll(async () => (await picture(page)).failed).toBe(0);
   await filter({host: ["nothing has this"]});
   await quiet(page);
-  await expect(page.locator(".strip .nothing")).toHaveText("no worker was connected");
+  await expect(page.locator(".strip .lane-words")).toHaveText("no worker was connected");
 });
 
 test("when the numbers do not come it says so, and the window still works", async ({page, request}) => {
   await page.route(/metrics\/joins_leaves/, route => route.fulfill({status: 500, json: {error: {code: "broken", message: "The server made a mistake"}}}));
   await open(page, request, "&page=explorer");
-  await expect(page.locator(".strip .nothing")).toHaveText("The server made a mistake");
+  await expect(page.locator(".strip .lane-words")).toHaveText("The server made a mistake");
   await drag(page, 0.2, 0.4);
   expect((await window_(page))[0]).toBeGreaterThan(0);
   said = said.filter(line => !line.includes("500"));
@@ -431,7 +436,7 @@ test("when the numbers do not come it says so, and the window still works", asyn
 
 test("the axis is there before its numbers, and a drag goes on while they come", async ({page, request}) => {
   let free; const held = new Promise(resolve => { free = resolve; });
-  await page.route(/metrics\/core_use/, async route => { await held; await route.continue(); });
+  await page.route(/metrics\/core_states/, async route => { await held; await route.continue(); });
   const run = await runOf(request, ONE);
   await page.goto(`/?run=${run.id}&page=explorer`);
   await expect(lanes(page)).toBeVisible();

@@ -8,7 +8,7 @@ import {brief, count, duration, size, stamp, timesBy, some} from "./core/format.
 import {gestures} from "./core/gestures.js";
 import {misfits} from "./core/misfits.js";
 import {cards, lists, opened, pages, to} from "./core/open.js";
-import {toPlace, watch, withKeys} from "./core/place.js";
+import {toCard, toPlace, watch, withKeys} from "./core/place.js";
 import {watchPrint} from "./core/print.js";
 import {copyWhole} from "./core/names.js";
 import {change, FRESH, listen, start, state} from "./core/state.js";
@@ -22,7 +22,6 @@ import * as overviewCards from "./views/overview.js";
 import {bill, factLink} from "./views/bill.js";
 import {compare, others} from "./views/compare.js";
 import {explorer, LISTS, listViews} from "./views/explorer.js";
-import {specs} from "./views/page.js";
 import {list} from "./views/runs.js";
 import {side} from "./views/side.js";
 import * as timelineCards from "./views/timeline.js";
@@ -30,21 +29,20 @@ import * as tasksCards from "./views/tasks.js";
 import * as dataCards from "./views/data.js";
 import * as workersCards from "./views/workers.js";
 
-// The pages.  views(run, all runs) gives the entries of the menu in the margin, of which one has the screen.  A page with make draws itself for all of
+// The pages.  views(run, all runs) gives the entries of the menu in the margin, which stand below each other on the page.  A page with make draws itself for all of
 // its entries, and still is for a page where the window of time has no meaning
 const PAGES = {overview: {title: "Run", views: overviewCards.overview}, tasks: {title: "Tasks", views: tasksCards.tasks}, workers: {title: "Workers", views: workersCards.workers}, data: {title: "Data", views: dataCards.data},
   explorer: {title: "Lists", views: listViews, make: explorer}, compare: {title: "Compare", views: others, make: compare, still: true}};
 for (const [name, {title}] of Object.entries(PAGES)) pages[name] = title;
-for (const made of [overviewCards, timelineCards, tasksCards, workersCards, dataCards]) for (const spec of Object.values(made)) if (spec.id && spec.title) { cards[spec.id] = spec.title; specs[spec.id] = spec; }
+for (const made of [overviewCards, timelineCards, tasksCards, workersCards, dataCards]) for (const spec of Object.values(made)) if (spec.id && spec.title) cards[spec.id] = spec.title;
 cards[laststepsCards.spec.id] = laststepsCards.spec.title;
-specs[laststepsCards.spec.id] = {...laststepsCards.spec, made: laststepsCards.lastSteps};
 for (const [name, {title}] of Object.entries(LISTS)) lists[name] = title;
 const app = document.getElementById("app");
 const picker = h("select", {"aria-label": "Run", onchange: () => change({...FRESH, run: picker.value, ...(state().page === "compare" ? {other: state().other} : {})})});     // Compare keeps the other run
 const nav = h("nav", {class: "pages-of", "aria-label": "Pages"}), top = h("div", {class: "top"}, h("div", {class: "bar"}, to({...FRESH, run: null, page: "overview"}, {class: "name", title: "Show the list of runs"}, "TaskVine report"), picker, nav, gestures())), notes = h("div", {class: "notes"}), unfit = h("div", {class: "notes", role: "status"}), page = h("main", {tabindex: -1});
-const entries = h("nav", {class: "views", "aria-label": "Views of this page"}), short = h("select", {class: "views-short", "aria-label": "View", onchange: () => change(placeOf(viewsNow().find(view => view.id === short.value)))});
+const entries = h("nav", {class: "views", "aria-label": "Views of this page"}), short = h("select", {class: "views-short", "aria-label": "View", onchange: () => goTo(short.value)});
 const margin = h("div", {class: "margin"}, entries);
-let run = null, running = [], axis = null, account = null, beside = null, opening = null, all = {runs: []};
+let run = null, running = [], axis = null, account = null, beside = null, opening = null, all = {runs: []}, reading = null;            // reading is the id of the view that is at the top of the screen
 
 // Somebody can have typed the title of a page, or its name in capitals
 function namedPage() {
@@ -52,11 +50,13 @@ function namedPage() {
   if (meant && meant !== state().page) change({page: meant}, "replace");
 }
 const pageNow = () => Object.hasOwn(PAGES, state().page) ? state().page : "overview";
-// A fact is a view of the page that it came from, and all of them are views of the page about the whole run
-const factsNow = () => (run?.facts?.views ?? []).filter(fact => pageNow() === "overview" || fact.page === pageNow());
+// The menu has a fact below the chart that it came from, and the page about the whole run has all of them
+const factsNow = () => (run?.facts ?? []).filter(fact => pageNow() === "overview" || fact.page === pageNow());
 const viewsNow = () => run ? [...PAGES[pageNow()].views(run, all.runs), ...factsNow()] : [];
 // A page that draws itself says which entry is chosen, and else the address has its id
 const chosen = (views, {make} = PAGES[pageNow()]) => make ? views.find(v => v.now) : views.find(v => v.id === state().card) ?? views.find(v => v.make);
+// The views that stand below each other, without the facts, which are together in one of them
+const stacked = () => viewsNow().filter(view => view.make && !view.rule);
 const placeOf = ({id, patch = {}}) => ({...patch, ...(PAGES[pageNow()].make ? {} : {card: id})});
 const halt = () => { for (const part of running.splice(0)) part.stop?.(); };
 const without = part => { part?.stop(); part?.node.remove(); return null; };
@@ -71,7 +71,8 @@ function menu() {
   if (!state().run) picker.prepend(h("option", {value: "", selected: true, disabled: true}, "choose a run"));
   document.body.classList.toggle("no-run", !run);
   put(nav, (run ? Object.entries(PAGES) : []).map(([name, {title}]) => to({page: name}, {class: null, "data-key": name, "aria-current": pageNow() === name ? "page" : null}, title)));
-  const views = viewsNow(), now = chosen(views);
+  const views = viewsNow(), now = views.find(view => view.id === reading) ?? chosen(views);
+  const {make} = PAGES[pageNow()];
   // The facts of the whole run stand in the bill, which a run without workers does not have, and those of another page below the view that they came from
   put(entries, views.filter(view => !view.rule).map(view => view.head ? h("h2", {}, view.head) : [to(placeOf(view), {class: null, "data-key": `view ${view.id}`, title: view.about, "aria-current": view === now ? "true" : null}, h("span", {}, view.title), view.value ? h("span", {class: "value"}, view.value) : null),
     ...(pageNow() === "overview" ? [] : views.filter(fact => fact.rule && fact.of === view.id).map(fact => factLink(fact)))]), pageNow() === "overview" && run && !run.counts.workers ? factsNow().map(factLink) : null);
@@ -87,8 +88,8 @@ addEventListener("checks", () => change({page: "overview", card: "checks"}));
 // What the address asks for and the run does not have
 async function fits() {
   const mine = run, out = mine ? await misfits(mine) : [], {card} = state();
-  // The facts are views too, and come later
-  if (run === mine && mine?.facts && card && !PAGES[pageNow()].make && !viewsNow().some(view => view.id === card)) out.push(card.startsWith("fact-") ? "The fact of this link does not stand out in this run, so this is the first view." : `There is no view "${brief(card, 60)}" on this page, so this is the first one.`);
+  // The facts come later
+  if (run === mine && mine?.facts && card && !PAGES[pageNow()].make && !viewsNow().some(view => view.id === card)) out.push(card.startsWith("fact-") ? "The fact of this link does not stand out in this run, so this is the top of the page." : `There is no view "${brief(card, 60)}" on this page, so this is its top.`);
   if (run === mine) put(unfit, out.map(text => h("p", {class: "alert"}, text)));
 }
 
@@ -116,40 +117,73 @@ bar.observe(top);
 const above = new ResizeObserver(() => account?.settle());
 for (const node of [top, notes, unfit]) above.observe(node);
 
-// The view that the address asks for.  The axis at the top stays, so that only the view changes, and it is low beside the large picture
+// The page that the address asks for, with all its views below each other.  Their numbers are asked for when they come near to the screen
 function show() {
   halt();
+  reading = null;
   menu();
-  const {title, still, make} = PAGES[pageNow()], view = chosen(viewsNow()), made = make ? make(run) : view.make(run), inside = page.contains(document.activeElement);
-  document.title = `${view && !make ? view.title : title}, ${run.name}`;
-  running.push(made);
+  const {title, still, make} = PAGES[pageNow()], made = make ? [make(run)] : stacked().map((view, n) => view.make(run, n === 0)), inside = page.contains(document.activeElement);
+  document.title = `${title}, ${run.name}`;
+  running.push(...made);
   notes.hidden = !!still;             // such a page says for each of its runs what is doubtful
-  const large = pageNow() === "overview" && view?.id === timelineCards.timeline.id && run.counts.workers > 0, low = !make && large;
-  document.body.classList.toggle("with-picture", low);
+  const large = pageNow() === "overview" && run.counts.workers > 0;
+  document.body.classList.toggle("with-picture", large);
   document.body.dataset.page = pageNow();
-  if (still || axis && axis.low !== low) axis = without(axis);
-  if (!still && !axis) {
-    axis = {...strip(run, low), low};
+  if (still) axis = without(axis);
+  else if (!axis) {
+    axis = strip(run);
     top.insertBefore(axis.node, trouble());
     bar.observe(axis.node.querySelector(".strip-plot"));
   }
-  if (pageNow() !== "overview" || !run.counts.workers) account = without(account);
-  else if (!account) { const mine = run; account = bill(run, () => mine.facts?.views ?? []); margin.append(account.node); }
-  if (!low) account?.leave();
-  page.replaceChildren(made.node);
+  if (!large) account = without(account);
+  else if (!account) { const mine = run; account = bill(run, () => mine.facts ?? []); margin.append(account.node); }
+  page.replaceChildren(...made.map(({node}) => node));
   trouble();
   if (inside || nav.contains(document.activeElement) && withKeys()) page.focus({preventScroll: true});              // the link that had the focus is gone, and the keys go on in the page
+  spy();
 }
 
-// What stands out comes after the first view, unless the address asks for it
+// Goes to a view or a fact of this page.  It stays there while the cards around it get their numbers
+function goTo(card) {
+  change({card}, state().card === card ? "replace" : "push");
+  arrive();
+}
+function arrive() {
+  const {card} = state();
+  if (!card || PAGES[pageNow()].make) return;
+  // Links of before had the facts on the page of their chart
+  if (card.startsWith("fact-") && pageNow() !== "overview" && viewsNow().some(view => view.id === card)) { change({page: "overview"}, "replace"); return; }
+  if (stacked()[0]?.id === card) scrollTo(0, 0); else toCard(card);
+}
+entries.addEventListener("click", event => {
+  const key = event.target.closest("a")?.dataset.key;
+  if (key && !PAGES[pageNow()].make && `view ${state().card}` === key) arrive();           // another one has changed the address, which is heard below
+});
+
+// The menu marks the view that is being read
+function spy() {
+  if (!run || PAGES[pageNow()].make) return;
+  // A card that was gone to is 12 pixels below the header, core/place.js
+  const edge = top.getBoundingClientRect().bottom + 60, shownNow = stacked().filter(({id}) => document.getElementById(id)), end = innerHeight + scrollY >= document.documentElement.scrollHeight - 2 && scrollY > 0;
+  const at = end ? shownNow.at(-1) : shownNow.findLast(({id}) => document.getElementById(id).getBoundingClientRect().top <= edge) ?? shownNow[0];
+  if (!at || at.id === reading) return;
+  reading = at.id;
+  for (const link of entries.querySelectorAll("a:not(.fact-of)")) if (link.dataset.key === `view ${reading}`) { link.setAttribute("aria-current", "true"); link.scrollIntoView({block: "nearest"}); } else link.removeAttribute("aria-current");
+  short.value = reading;
+}
+let looking = 0;
+addEventListener("scroll", () => { looking ||= requestAnimationFrame(() => { looking = 0; spy(); }); }, {passive: true});
+
+// What stands out comes after the page
 async function facts() {
-  const mine = run, late = state().card && !PAGES[pageNow()].make && !viewsNow().some(view => view.id === state().card);
+  const mine = run, late = state().card?.startsWith("fact-");
   const found = await overviewCards.factsOf(mine).catch(error => { if (error.status === 0 && run === mine) whenBack(() => { if (run === mine) facts(); }); });
   if (run !== mine || !found) return;
   mine.facts = found;
   fits();
   account?.draw();
-  if (late && !PAGES[pageNow()].make) show(); else menu();
+  menu();
+  if (late) arrive();
 }
 
 const nameOf = id => all.runs.find(r => r.id === id)?.name;
@@ -224,6 +258,7 @@ async function openRun(first) {
     if (all.runs.find(r => r.id === run.id)?.name !== run.name) api.runs().then(list => { all = list; menu(); if (run === found) doubts(); }, () => {});
     doubts();
     show();
+    arrive();
     facts();
     fits();
     beside = side(run);
@@ -253,7 +288,8 @@ listen((_, changed, back) => {
   if (["from", "to", "where"].some(name => changed.has(name))) windowed();
   if (changed.has("run")) { openRun(); return; }
   if (!run) return;
-  if (changed.has("page") || changed.has("card") && !PAGES[pageNow()].make) { show(); if (back) toPlace(back.y); else scrollTo(0, 0); }
+  if (changed.has("page")) { show(); if (back?.y !== undefined) toPlace(back.y); else { scrollTo(0, 0); arrive(); } }
+  else if (changed.has("card") && !PAGES[pageNow()].make) { menu(); if (back?.y !== undefined) toPlace(back.y); else if (state().card) arrive(); else scrollTo(0, 0); }
   else if (["find", "other", "pick"].some(name => changed.has(name))) menu();
   if (["page", "card", "from", "where", "find", "open"].some(name => changed.has(name))) fits();
 });

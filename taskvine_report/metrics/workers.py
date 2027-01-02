@@ -24,7 +24,7 @@ from .core import (
     whole_microseconds,
 )
 from .data import FAILED_TRANSFER, codes_and_words
-from .load import core_rows, ledger
+from .load import core_rows, ledger, stages
 
 SAME_MOMENT = 10.0  # seconds.  Connections of one machine that end this close to each other ended together
 MB = 2**20  # bytes.  TaskVine divides by this for the memory and the disk of a worker
@@ -90,6 +90,14 @@ class RunningSums:
             np.maximum(np.diff((area[n] + value[n] * since).reshape(key.shape), axis=1), 0)
             for value, area in zip(self.value, self.area)
         ]
+
+    def highest(self, place, start, end):
+        """The highest value of the first weight at a place between two times, for many of them."""
+        if not len(place):
+            return np.zeros(0)
+        first = np.searchsorted(self.keys, self.key(place, start), side="right") - 1
+        past = np.maximum(np.searchsorted(self.keys, self.key(place, end), side="left"), first + 1)
+        return np.maximum.reduceat(np.append(self.value[0], 0), np.stack([first, past], axis=1).ravel())[::2]
 
 
 def cores_by_host(result, facts):
@@ -504,21 +512,13 @@ def disk_use(result, facts, a, b):
         )
 
     lines = result.once("disk", make)
-    keys, held, key = lines.keys, lines.value[0], lines.key
     # Every worker is at 0 bytes before its first change and after its last one, so the running sum serves all of them
     grid = (
         disks.join(pl.DataFrame({"bucket": np.arange(n), "start": bounds[:-1], "stop": bounds[1:]}), how="cross")
         .filter((pl.col("connected") < pl.col("stop")) & (pl.col("session_end") > pl.col("start")))
         .sort("session", "bucket")
     )
-    who = grid["session"].to_numpy()
-    first = np.searchsorted(keys, key(who, grid["start"].to_numpy()), side="right") - 1
-    past = np.maximum(np.searchsorted(keys, key(who, grid["stop"].to_numpy()), side="left"), first + 1)
-    most = (
-        np.maximum.reduceat(np.append(held, 0), np.stack([first, past], axis=1).ravel())[::2]
-        if len(grid)
-        else np.zeros(0)
-    )
+    most = lines.highest(*(grid[c].to_numpy() for c in ("session", "start", "stop")))
     grid = grid.with_columns(share=pl.Series(most, dtype=pl.Float64) / (pl.col("disk_mb") * MB))
     table = grid.group_by("bucket").agg(
         p50=pl.col("share").median(), p90=pl.col("share").quantile(0.9, "linear"), max=pl.col("share").max()
@@ -838,6 +838,128 @@ def machine_map(result, facts, a, b, order, most):
     )
     result.tables["rows"] = about
     result.counted = result.total = len(hosts)
+
+
+AT_A_WORKER = {
+    "running": ("attempts", "attempts that ran there"),
+    "retrieval": ("attempts", "finished attempts whose result the manager had not taken"),
+    "incoming": ("transfers", "transfers to the worker"),
+    "outgoing": ("transfers", "transfers from the worker"),
+    "cached": ("bytes", "size of the copies in its cache"),
+}
+
+
+def at_workers(facts, what):
+    """What was at a connection from a start to an end, with its weight."""
+    length = facts["run"]["duration_s"][0]
+    if what in ("running", "retrieval"):
+        return stages(facts).filter(pl.col("stage") == what).select("session", "start", "end", weight=1.0)
+    if what == "cached":
+        size = pl.col("bytes").fill_null(0).cast(pl.Float64)
+        return facts["replicas"].select("session", "start", pl.col("end").fill_null(length), weight=size)
+    session = "dest_session" if what == "incoming" else "source_session"
+    return (
+        facts["transfers"]
+        .select(
+            session=session,
+            start=pl.coalesce("started", "requested"),
+            end=pl.col("ended").fill_null(length),
+            weight=1.0,
+        )
+        .filter(pl.col("session").is_not_null() & (pl.col("end") > pl.col("start")))
+    )
+
+
+@metric(
+    "What was at each worker?",
+    (
+        "One quantity for each worker in each step, for attempts of workflow and recovery tasks.  The rows are in the "
+        "order of the first connection, which does not change with the time range.  A row has no cell "
+        "for a step in which it was not connected.  A transfer counts from the start of the fetch, or from its "
+        "request when the log has no start, to its end."
+    ),
+    ("attempts", "transfers", "replicas", "sessions"),
+    {
+        "main": {
+            "row": ("", "rows.row"),
+            "bucket": ("", "times.bucket"),
+            "mean": ("same", "mean over the step, for all workers of the row together"),
+            "high": ("same", "highest value in the step"),
+        },
+        "times": {"bucket": ("", "number"), **BUCKET},
+        "rows": {
+            "row": ("", "number from the top"),
+            "workers": ("workers", "in this row"),
+            "first": ("id", "workers.worker, or the first of them"),
+            "last": ("id", "the last of them"),
+            "host": ("", "machine of the first one"),
+            "sessions": ("sessions", "connections in the whole run"),
+        },
+        "whole": {
+            "mean": ("same", "largest mean of a cell"),
+            "high": ("same", "highest value of a cell"),
+        },
+    },
+    params={
+        "what": ("running", ", ".join(f"{k} in {unit} is the {how}" for k, (unit, how) in AT_A_WORKER.items())),
+        "most": (300, "rows.  With more workers than that, neighbours share a row"),
+    },
+    filters=("host",),
+    first=tuple(({"what": what}, {}) for what in AT_A_WORKER),
+)
+def worker_map(result, facts, a, b, what, most):
+    if what not in AT_A_WORKER or most < 1:
+        raise ValueError(f"worker_map has no {what} with {most} rows")
+    length = facts["run"]["duration_s"][0]
+
+    def make():
+        sessions = facts["sessions"].select("session", "worker", "host", "connected", "end")
+        each_worker = (
+            sessions.sort("connected", "session")
+            .group_by("worker", maintain_order=True)
+            .agg(pl.col("host").first(), sessions=pl.len().cast(pl.Int64))
+        )
+        each = -(-len(each_worker) // most) or 1
+        each_worker = each_worker.with_row_index("row").with_columns(pl.col("row").cast(pl.Int64) // each)
+        place = sessions.join(each_worker.select("worker", "row"), "worker")
+        sums = lambda rows, weight: RunningSums(
+            *(rows[c].to_numpy() for c in ("row", "start", "end")), [rows[weight].to_numpy()], length
+        )
+        there = place.select("row", start="connected", end="end", weight=1.0)
+        rows = at_workers(facts, what).join(place.select("session", "row"), "session")
+        about = (
+            each_worker.group_by("row")
+            .agg(
+                workers=pl.len().cast(pl.Int64),
+                first=pl.col("worker").first(),
+                last=pl.col("worker").last(),
+                host=pl.col("host").first(),
+                sessions=pl.col("sessions").sum(),
+            )
+            .sort("row")
+        )
+        return about, sums(there, "weight"), sums(rows, "weight"), rows.select("start", "end")
+
+    about, there, lines, rows = result.once(f"worker map {what} {most}", make)
+    bounds, result.bucket_s = edges(a, b)
+    bounds = whole_microseconds(bounds)
+    row, bucket = np.nonzero(there.cells(len(about), bounds)[0] > 0)
+    span = np.maximum(np.diff(bounds), 1e-12)
+    mean = lines.cells(len(about), bounds)[0][row, bucket] / span[bucket]
+    main = pl.DataFrame(
+        {
+            "row": row,
+            "bucket": bucket,
+            "mean": np.round(mean, 4),
+            "high": lines.highest(row, bounds[:-1][bucket], bounds[1:][bucket]),
+        }
+    )
+    result.tables["main"], result.tables["rows"] = main, about
+    result.tables["whole"] = main.select(pl.col("mean").max(), pl.col("high").max())
+    result.tables["times"] = pl.DataFrame(
+        {"bucket": np.arange(len(bounds) - 1), "start": bounds[:-1], "end": bounds[1:]}
+    )
+    result.counted = result.total = len(overlapping(rows, a, b))
 
 
 # ------------------------------------------------------------------------------------- connections and what they

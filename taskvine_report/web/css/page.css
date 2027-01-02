@@ -27,18 +27,21 @@ button[aria-pressed="true"], button[aria-expanded="true"] { background: var(--ho
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 :is(nav a, .chip button):focus-visible { outline-offset: -2px; }          /* inside, where nothing cuts it off */
 
-/* The margin at the right has the views of the page, and beside the large picture the bill of the run.  What is opened lies over it with the same
+/* The margin at the right has the views of the page, which stay in sight, and beside the large picture the bill of the run, which goes with it.  What is opened lies over it with the same
    width, so the page stays as it is */
-body { --bar-height: 48px; --panel: clamp(400px, 27vw, 520px); --margin: var(--panel); padding-right: var(--margin); }
-body:not([data-page="overview"], .with-side) { --margin: 300px; }
+body { position: relative; --bar-height: 48px; --panel: clamp(400px, 27vw, 520px); --margin: var(--panel); padding-right: var(--margin); }
+body:not([data-page="overview"], .with-side) { --margin: 250px; }
 body.no-run { --margin: 0px; }
-.margin { position: fixed; z-index: 9; top: var(--bar-height); right: 0; bottom: 0; width: var(--margin); overflow-y: auto; padding: 8px 28px 28px 12px; }
-.with-picture .margin { position: absolute; bottom: auto; overflow: visible; }
+.margin { position: absolute; z-index: 9; top: var(--bar-height); right: 0; bottom: 0; width: var(--margin); padding: 0 28px 28px 12px; }
+.views { position: sticky; z-index: 2; top: var(--bar-height); max-height: calc(100vh - var(--bar-height)); overflow-y: auto; margin-left: -12px; padding: 8px 0 12px 12px; background: var(--card); }
 .views a { display: flex; justify-content: space-between; gap: 12px; margin-left: -8px; padding: 4px 8px; border-radius: 4px; color: var(--quiet); text-decoration: none; line-height: 1.35; overflow-wrap: anywhere; }
 .views h2 { padding: 4px 0; }
 :is(.views a, .fact-of):hover { background: var(--hover); color: var(--text); }
 .views a[aria-current] { color: var(--text); font-weight: 600; }
 .views .value { flex: none; font-weight: 400; }
+.fact-of { justify-content: space-between; gap: 12px; }
+.part .fact-of { display: flex; }
+.fact-of .value { flex: none; }
 .views a.fact-of { margin-left: 8px; font-size: var(--text-small); }
 .views-short { display: none; }
 .no-run main { max-width: 1400px; }
@@ -132,16 +135,14 @@ body.no-run { --margin: 0px; }
   .strip-text .chips { order: 4; flex-wrap: wrap; max-width: 100%; }
   .panel { top: 34px; }          /* below the buttons, and it stays there when the first chip comes below them */
 }
-/* The small picture of the run has the width of the plots below */
-.strip-plot { position: relative; height: 78px; margin: 4px 0 0; }
-.strip-plot.low { height: 36px; }
+/* The lanes have the width of the plots below */
+.strip-plot { position: relative; height: 97px; margin: 4px 0 0; }
 .strip-plot > div { position: relative; }
-.strip-plot canvas { position: absolute; top: 0; }
 .strip-plot.loading::before { left: 0; right: 0; }
 .strip svg { position: relative; display: block; cursor: crosshair; touch-action: pan-y; user-select: none; overflow: visible; }
 .ground { fill: var(--page); }
 .strip .ground { fill: var(--hover); }
-.strip .ground.drawn { fill: none; }
+.strip .lane-words { text-anchor: middle; stroke: var(--hover); }
 .ticks line { stroke: var(--axis); shape-rendering: crispEdges; }
 .shade { fill: var(--card); opacity: 0.66; }
 .frame { fill: transparent; stroke: var(--limit); stroke-width: 1.5; cursor: grab; }
@@ -154,7 +155,10 @@ body.no-run { --margin: 0px; }
 
 .notes .alert, .card .alert { background: var(--alert); border-radius: 6px; padding: 6px 12px; margin-top: 12px; }
 main { padding-top: 14px; padding-bottom: 48px; }
-.headline, .told { font-size: var(--text-head); font-weight: 400; line-height: 1.3; max-width: 62em; margin: 0 0 18px; text-wrap: pretty; overflow-wrap: anywhere; }
+/* The views of a page below each other */
+main > * + * { margin-top: 56px; }
+.headline { font-size: var(--text-head); font-weight: 400; line-height: 1.3; max-width: 62em; margin: 0 0 18px; text-wrap: pretty; overflow-wrap: anywhere; }
+.told { max-width: 88ch; margin: 2px 0 10px; text-wrap: pretty; overflow-wrap: anywhere; }
 main > div > .headline { margin-bottom: 14px; }
 /* What stays on the whole run says so as soon as a part of it is chosen */
 .as-one { white-space: nowrap; }
@@ -164,24 +168,23 @@ main > div > .headline { margin-bottom: 14px; }
 :is(a, button) .cut { cursor: inherit; }
 abbr { text-decoration: underline dotted; text-underline-offset: 3px; cursor: help; }
 
-/* A card, which is the frame of every chart.  The fact comes first, and the title below it names the chart */
+/* A card, which is the frame of every chart.  The title names the chart, and the fact stands below it */
 .card { display: flex; flex-direction: column; position: relative; min-width: 0; background: var(--card); }
 .card > * { min-width: 0; }
-.card > .told { order: -1; }
 .of-whole { font-size: var(--text-small); }
 p.headline .of-whole { margin-left: 12px; }
-.fact > header .of-whole { margin-left: auto; }
-.card > header, .fact > header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.card > header { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
 .card > header > div:first-child { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 12px; min-width: 0; }
 .actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .actions > button, .popup > button:not(.info) { border-color: transparent; background: none; color: var(--focus); padding: 2px 6px; }
 .actions :is(.popup > button:not(.info), .actions > button):is(:hover, [aria-pressed="true"], [aria-expanded="true"]) { background: var(--hover); }
 .popup { position: relative; }
 .popup > .info + div, .popup > button + div { position: absolute; z-index: 9; top: calc(100% + 6px); right: 0; width: max-content; max-width: min(560px, calc(100vw - var(--margin) - 56px)); max-height: 60vh; overflow: auto; padding: 14px 16px; background: var(--card); border: 1px solid var(--axis); border-radius: 6px; box-shadow: 0 6px 20px rgb(0 0 0 / 0.14); }
-/* A fact with what the log has about it, above the chart that it came from */
-.facts { max-width: 88ch; margin-bottom: 28px; }
+/* The facts with what the log has about each of them */
+.facts { max-width: 88ch; }
+.all-facts { display: grid; gap: 24px; margin-top: 8px; }
+.fact h3 { margin-bottom: 4px; }
 .facts p + p { margin-top: 8px; }
-.fact .told { font-size: inherit; margin-bottom: 12px; max-width: 88ch; }
 .compared { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; }
 .touched { min-height: 0; padding: 0 7px; border: 0; border-radius: 4px; background: var(--alert); color: var(--text); font: inherit; font-size: var(--text-small); font-weight: 400; }
 .card .notes, .limits { padding: 0; font-size: var(--text-small); }
@@ -445,7 +448,7 @@ tr.under .evidence { max-width: min(1200px, calc(100vw - var(--margin) - 76px));
   .zooms { gap: 4px; flex: 0 1 auto; flex-wrap: wrap; }
   .zooms .choice { margin-right: 2px; }
     .strip-text .chips { max-width: 100%; justify-content: flex-start; order: 4; }
-  .strip-plot { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px 12px 0; height: 86px; background: var(--card); }
+  .strip-plot { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px 12px 0; height: 101px; background: var(--card); }
   .panel { left: 12px; right: 12px; top: 100%; width: auto; }
   .tabs button { gap: 8px; padding: 3px 6px; }
   /* These tables are moved to the side anyway, so their rows and their heads stay low */
@@ -585,7 +588,7 @@ tbody tr.open-row, .scroll tbody tr.open-row > td:first-child, .explorer tbody t
   .strip-text { max-width: none; padding-left: 24px; padding-right: 24px; flex-wrap: nowrap; }
   .window { flex: 1 1 auto; min-width: 0; }
   .window span { display: none; }
-  .strip-plot { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px 28px 0; height: 86px; background: var(--card); }
+  .strip-plot { position: sticky; top: 0; z-index: 10; margin: 0; padding: 4px 28px 0; height: 101px; background: var(--card); }
   .gestures { inset: 8px 8px auto auto; max-height: calc(100vh - 16px); }
 }
 @media (max-height: 520px) and (max-width: 720px) {
@@ -603,7 +606,7 @@ tbody tr.open-row, .scroll tbody tr.open-row > td:first-child, .explorer tbody t
   body, body:not([data-page="overview"], .with-side) { --margin: 0px; }
   #app { display: flex; flex-direction: column; }
   #app > * { min-width: 0; }
-  .margin, .with-picture .margin { position: static; width: auto; order: 1; padding: 0 28px 48px; }
+  .margin { position: static; width: auto; padding: 16px 28px 0; }
   .with-picture .bill { position: static; margin-top: 0; }
   .bar { height: auto; flex-wrap: wrap; padding-top: 6px; gap: 0 12px; }
   .bar select { flex: 1; max-width: none; min-width: 0; margin: 0; }
@@ -616,7 +619,7 @@ tbody tr.open-row, .scroll tbody tr.open-row > td:first-child, .explorer tbody t
   .bar, .strip, .notes, main { padding-left: 12px; padding-right: 12px; }
   select.views-short, .bar select, .bar a { min-height: 44px; }
   .bar .name { display: flex; align-items: center; }
-  .margin, .with-picture .margin { padding-left: 12px; padding-right: 12px; }
+  .margin { padding-left: 12px; padding-right: 12px; }
   body:not(.no-run) .views-short { margin: 8px 12px; max-width: none; align-self: stretch; }
   .pages-of { gap: 14px; }
   .popup { position: static; }
@@ -644,3 +647,15 @@ svg.time.by-mouse { outline: none; }
   .info::after { content: ""; position: absolute; inset: -12px; }
 }
 .against { display: flex; align-items: center; gap: 12px; } .against p { margin: 0; }
+
+/* One of several quantities in a card, with its numbers beside its bars */
+.spread { margin-top: 20px; }
+.spread > .grid-of { margin-top: 0; min-width: 0; }
+.spread .scroll:not(.whole) { max-height: 260px; }
+.spread.beside { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 24px; align-items: start; }
+.spread.beside > h3 { grid-column: 1 / -1; }
+/* These tables have many columns of short numbers, and a second line in a cell is better than a column out of sight.  A narrow page moves them sideways */
+@media (min-width: 900px) {
+  :is(.spread, #categories) .scroll :is(th, td) { padding-left: 6px; padding-right: 6px; white-space: normal; }
+  :is(.spread, #categories) .scroll :is(th, td):first-child { padding-left: 0; }
+}

@@ -15,7 +15,7 @@ const {apart, columnsOf} = await import(`${web}marks/graph.js`);
 const {bucketAt, cutSigns, draw, farAbove, isShort, pile, reach, read} = await import(`${web}marks/timeplot.js`);
 
 test("the address holds the whole state", () => {
-  const state = {run: "分析-1f&2", page: "tasks", from: 0, to: 12.5, lanes: [3.25, 40], where: {category: ["a=b&c", null]}, hide: ["load.running.a", "x.y.z"], rows: "machine", what: "waiting", open: "moment-12.5", around: 60, find: {list: "transfers", pick: {error: [null, "x&y"]}, search: "a b", sort: "-bytes"}, other: "ö-2", pick: {"map.order": "lost", machine: "a:b&c"}, card: "times", clock: true};
+  const state = {run: "分析-1f&2", page: "tasks", from: 0, to: 12.5, lanes: [3.25, 40], where: {category: ["a=b&c", null]}, hide: ["load.running.a", "x.y.z"], rows: "machine", open: "moment-12.5", around: 60, find: {list: "transfers", pick: {error: [null, "x&y"]}, search: "a b", sort: "-bytes"}, other: "ö-2", pick: {"map.order": "lost", machine: "a:b&c"}, card: "times", clock: true};
   assert.deepEqual(fromSearch(toSearch(state)), state);
   assert.equal(toSearch(fromSearch("")), "");
   assert.deepEqual([fromSearch("?rows=toString").rows, fromSearch("?attempt=7").open], ["compact", "attempt-7"]);

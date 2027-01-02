@@ -31,8 +31,8 @@ const WHOLE = "Whole run";
 
 // The fact that tell gives stands first and large, and the title below it names the chart.  The question and about are in the explanation.
 // room is about how high the card will be, so that before the first numbers come not all cards of a page look as if they were on the screen
-export function card({id, title, question, metrics, onTable, onAgain, leads, run, room, whole, about: more = []}) {
-  const file = exporting(id, run);
+export function card({id, title, question, metrics, onTable, onAgain, leads, run, room, whole, each, about: more = []}) {
+  const file = exporting(id, run, each?.());
   const plot = h("div", {class: "plot"}), table = h("div", {class: "table", hidden: true, id: `${id}-table`}), help = h("div", {class: "help", id: `${id}-help`});
   const told = h("p", {class: "told", hidden: true}), notes = h("div", {class: "notes"}), limits = h("div", {class: "limits"}), wrong = h("div", {class: "wrong", hidden: true});
   const late = h("p", {class: "late quiet", role: "status", hidden: true}, "Loading the numbers");
@@ -83,7 +83,8 @@ function meanings(node) {
 export function notesOf(results) {
   const out = new Map();
   for (const r of Object.values(results)) {
-    for (const [n, why] of r.left_out) out.set(why, {text: `Not shown, ${n === 1 ? why.replace(/^(recovery )?(attempt|task|transfer|worker|check|value|event)s/, "1 $1$2") : `${n.toLocaleString("en-US")} ${why}`}.`});
+    const of = r.params?.what ? r.what : null;            // one of several quantities in a card
+    for (const [n, why] of r.left_out) out.set(`${of} ${why}`, {text: `Not shown${of ? ` in ${of}` : ""}, ${n === 1 ? why.replace(/^(recovery )?(attempt|task|transfer|worker|check|value|event)s/, "1 $1$2") : `${n.toLocaleString("en-US")} ${why}`}.`});
     for (const name of r.failed_checks) out.set(name, {check: name});
   }
   const left = new Map();

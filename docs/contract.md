@@ -588,6 +588,32 @@ Filters.
 | `result` | result of the attempt |
 | `reason` | reason of the attempt |
 
+### attempt_stages
+
+**How far were the attempts at the workers?** Attempts of workflow and recovery tasks in each stage between the dispatch and the result, as the mean over each step with the lowest and highest value. All stages together are the attempts at the workers of load.
+
+Reads `attempts`, `sessions`. Filters `kind`, `category`, `host`, `worker`, `result`, `reason`.
+
+Table `main`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `start` | s | start of the step |
+| `end` | s | end of the step |
+| `series` |  | sent when sent by the manager and not begun at the worker, running when running at the worker, ended there when ended at the worker before the manager heard of it, retrieval when finished, and the manager had not taken the result, times not known when at the worker, for an attempt of which the log does not say when it began there |
+| `mean` | attempts | mean over time |
+| `low` | attempts | lowest value |
+| `high` | attempts | highest value |
+
+Table `whole`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `series` |  | sent when sent by the manager and not begun at the worker, running when running at the worker, ended there when ended at the worker before the manager heard of it, retrieval when finished, and the manager had not taken the result, times not known when at the worker, for an attempt of which the log does not say when it began there |
+| `mean` | attempts | mean over time in the time range |
+| `low` | attempts | lowest value in the time range |
+| `high` | attempts | highest value in the time range |
+
 ### attempts_ended
 
 **When did attempts end, and with which reason did they fail?** Attempts by the moment the manager had their result or gave them up.
@@ -605,6 +631,28 @@ Table `main`
 | `start` | s | start of the step |
 | `end` | s | end of the step |
 | `series` |  | success, recovery for a recovery attempt that succeeded, cancelled, and the reason of a failure, or failed when they are by result |
+| `count` | attempts | in this step |
+
+Table `totals`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `series` |  | as in main |
+| `count` | attempts | in the time range |
+
+### attempts_sent
+
+**When were attempts sent, and how many of them were not the first one of their task?** Attempts by the moment the manager had sent them.
+
+Reads `attempts`. Filters `kind`, `category`, `host`, `worker`, `result`, `reason`.
+
+Table `main`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `start` | s | start of the step |
+| `end` | s | end of the step |
+| `series` |  | first for the first attempt of a workflow task, again for each later one, and recovery for every attempt of a recovery task |
 | `count` | attempts | in this step |
 
 Table `totals`
@@ -735,6 +783,32 @@ Table `checked`
 | `about` |  | what it looks for |
 | `state` |  | found, below the limit when it counted something that is no finding, nothing found when it counted nothing, or nothing to look at when the log does not have what it needs |
 | `why` |  | what it counted and its limit, or what the log does not have for it, else null |
+
+### copied_bytes
+
+**How much data had been put into the caches, and how much of it was there for the first time?** Bytes of all copies that workers had got since the beginning of the run, as the mean over each step with the lowest and highest value, which are those at its two ends.
+
+Reads `replicas`, `files`. Filters `host`, `worker`.
+
+Table `main`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `start` | s | start of the step |
+| `end` | s | end of the step |
+| `series` |  | copies for all copies, files for the first copy of each file, made for the first copy of each file that a task made |
+| `mean` | bytes | mean over time |
+| `low` | bytes | lowest value |
+| `high` | bytes | highest value |
+
+Table `whole`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `series` |  | copies for all copies, files for the first copy of each file, made for the first copy of each file that a task made |
+| `mean` | bytes | mean over time in the time range |
+| `low` | bytes | lowest value in the time range |
+| `high` | bytes | highest value in the time range |
 
 ### copies
 
@@ -923,7 +997,7 @@ Reads `attempts`, `tasks`, `waits`, `files`, `transfers`. Filters `kind`, `categ
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `what` | `'execution'` | execution in s is the time an attempt that succeeded ran at the worker, by its end, time until lost in s is the time from the dispatch of an attempt without success to its failure, by its end, waiting in s is the length of a wait in the queue, by its end, retrieval in s is the time a finished attempt waited until the manager had its result, by its end, response in s is the time from the submission of a task to its result, by its end, input size in bytes is the size of files that came from the program or a url, by their first copy, output size in bytes is the size of files that tasks made, by their first copy, retention in s is the time a temporary file had at least one copy, by its first copy, transfer speed in bytes/s is the speed of transfers between workers that took at least 1 ms, by their end |
+| `what` | `'execution'` | execution in s is the time an attempt that succeeded ran at the worker, by its end, time until lost in s is the time from the dispatch of an attempt without success to its failure, by its end, waiting in s is the length of a wait in the queue, by its end, retrieval in s is the time a finished attempt waited until the manager had its result, by its end, response in s is the time from the submission of a task to its result, by its end, input size in bytes is the size of files that came from the program or a url, by their first copy, output size in bytes is the size of files that tasks made, by their first copy, retention in s is the time a temporary file had at least one copy, by its first copy, other retention in s is the time a file that is not temporary had at least one copy, by its first copy, most copies in copies is the largest number of copies of a file at the same time, by its first copy, transfer speed in bytes/s is the speed of transfers between workers that took at least 1 ms, by their end |
 | `scale` | `'log'` | log for bars of equal ratio, linear for bars of equal width |
 | `group` | `None` | only this group |
 
@@ -1560,6 +1634,30 @@ Table `main`
 | `whole` |  | for a share, what it is a part of |
 | `about` |  | what it means |
 
+### one_by_one
+
+**How long or how large was each one, in the order in which they came?** The same values as in distribution, in the order of the submission, which for an attempt is the moment when it began to wait, and for a file that of its first copy. With more values than rows, neighbours share a row that has the smallest, the median and the largest one of them.
+
+Reads `attempts`, `tasks`, `waits`, `files`, `transfers`. Filters `kind`, `category`, `host`, `worker`, `result`, `reason`.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `what` | `'execution'` | a quantity as in distribution |
+| `most` | `8000` | rows at most for each series |
+
+Table `main`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `series` |  | the quantity, and for execution also time until lost |
+| `place` |  | place in the order, from 0, of the first value of the row |
+| `count` | values | in the row |
+| `low` | same | the smallest of them |
+| `p50` | same | their median |
+| `high` | same | the largest of them |
+| `number` | id | task or file with the largest one |
+| `try` |  | its attempt, null where the value belongs to no attempt |
+
 ### peer_transfers
 
 **Do transfers between workers work?** Transfers between workers by their end.
@@ -1803,6 +1901,120 @@ Table `main`
 | `took_p50_s` | s | median time from the start of the fetch to its end, with the time to connect |
 | `took_max_s` | s | longest |
 
+### task_graph
+
+**Which tasks give files to which, around one task?** A task and those that are the fewest steps away from it in its group, in the whole run. The time range has no effect.
+
+Reads `tasks`, `files`, `task_files`, `attempts`. No filters.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `task` | `None` | the task in the middle, and the first one of the largest group when none is given |
+| `most` | `16` | tasks at most |
+
+Table `nodes`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `task` | id | tasks.task |
+| `category` |  | category, null for a task that was never sent |
+| `result` |  | success, failed, cancelled, or null for a task without an end |
+| `failed_attempts` | attempts | without success |
+| `recoveries` | tasks | recovery tasks that made its files again |
+| `ran_s` | s | how long its attempt with success ran, null when there is none |
+| `steps` |  | from the task in the middle |
+
+Table `edges`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `source` | id | task that made the files |
+| `target` | id | task that reads them |
+| `files` | files | different files |
+| `bytes` | bytes | their size |
+| `name` |  | name of the first of them |
+| `waited_s` | s | from the first copy of the last of them to the dispatch of the first attempt that read them, null when one of the two is not known |
+
+Table `whole`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `task` | id | the task in the middle, null when the workflow has no such task |
+| `group` |  | its group as in task_links |
+| `tasks` | tasks | in the group |
+
+### task_links
+
+**How many other tasks does each task depend on, how many depend on it, and which ones hang together?** Workflow tasks of the whole run, where each other task counts once however many files it gives. Two tasks are in one group when files lead from one to the other, over as many tasks as it takes. The time range has no effect.
+
+Reads `tasks`, `files`, `task_files`. No filters.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `most` | `8000` | rows at most in order for each direction |
+
+Table `summary`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `direction` |  | before for the other tasks that made a file which the task reads, after for the other tasks that read a file which the task made |
+| `n` | count | values |
+| `sum` | same | all values together |
+| `p50` | same | median |
+| `p90` | same | 90th percentile |
+| `p99` | same | 99th percentile |
+| `max` | same | largest |
+| `min` | same | smallest |
+
+Table `bars`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `direction` |  | as in summary |
+| `low` | same | lower edge of the bar, null for values of 0 or less |
+| `high` | same | upper edge of the bar |
+| `count` | count | values from low up to high |
+
+Table `order`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `direction` |  | as in summary |
+| `place` |  | place in the order, from 0, of the first value of the row |
+| `count` | values | in the row |
+| `low` | same | the smallest of them |
+| `p50` | same | their median |
+| `high` | same | the largest of them |
+| `number` | id | task or file with the largest one |
+| `try` |  | its attempt, null where the value belongs to no attempt |
+
+Table `sizes`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `tasks` | tasks | in a group |
+| `groups` | groups | of this size |
+
+Table `groups`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `group` |  | number, 1 for the largest |
+| `tasks` | tasks | in it |
+| `files` | files | that one of its tasks made and another one reads |
+| `succeeded` | tasks | with success |
+| `failed_attempts` | attempts | without success |
+| `created` | s | first submission |
+| `done` | s | last end of a task, null when none ended |
+| `task` | id | its task that was submitted first |
+
+Table `whole`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `groups` | groups | all of them |
+| `alone` | tasks | that share no file with another task |
+
 ### throughput
 
 **When did data move, and how fast?** Bytes of transfers that worked, spread evenly from their start to their end.
@@ -1909,6 +2121,52 @@ Table `whole`
 | `waits` | waits | that ended |
 | `p50_s` | s | median length |
 | `mean_s` | s | mean length |
+
+### worker_map
+
+**What was at each worker?** One quantity for each worker in each step, for attempts of workflow and recovery tasks. The rows are in the order of the first connection, which does not change with the time range. A row has no cell for a step in which it was not connected. A transfer counts from the start of the fetch, or from its request when the log has no start, to its end.
+
+Reads `attempts`, `transfers`, `replicas`, `sessions`. Filters `host`, `worker`.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `what` | `'running'` | running in attempts is the attempts that ran there, retrieval in attempts is the finished attempts whose result the manager had not taken, incoming in transfers is the transfers to the worker, outgoing in transfers is the transfers from the worker, cached in bytes is the size of the copies in its cache |
+| `most` | `300` | rows. With more workers than that, neighbours share a row |
+
+Table `main`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `row` |  | rows.row |
+| `bucket` |  | times.bucket |
+| `mean` | same | mean over the step, for all workers of the row together |
+| `high` | same | highest value in the step |
+
+Table `times`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `bucket` |  | number |
+| `start` | s | start of the step |
+| `end` | s | end of the step |
+
+Table `rows`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `row` |  | number from the top |
+| `workers` | workers | in this row |
+| `first` | id | workers.worker, or the first of them |
+| `last` | id | the last of them |
+| `host` |  | machine of the first one |
+| `sessions` | sessions | connections in the whole run |
+
+Table `whole`
+
+| Column | Unit | Meaning |
+|---|---|---|
+| `mean` | same | largest mean of a cell |
+| `high` | same | highest value of a cell |
 
 ### workers_connected
 

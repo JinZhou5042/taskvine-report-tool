@@ -100,6 +100,7 @@ def every(facts, **about):
 # Cards that are a table or a list, which a paper has as a table when it has them at all
 NO_FIGURE = {
     "what-stands-out",
+    "checks",
     "main-numbers",
     "last-steps",
     "recovery",
@@ -110,6 +111,15 @@ NO_FIGURE = {
     "senders",
     "costs",
     "losses",
+    "times-in-order",
+    "files-in-order",
+    "links",
+    "groups",
+    "worker-running",
+    "worker-retrieval",
+    "worker-incoming",
+    "worker-outgoing",
+    "worker-cached",
 }
 
 

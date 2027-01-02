@@ -706,6 +706,40 @@ def distinct_bytes(result, facts, a, b):
     result.counted = result.total = count_files(overlapping(r, a, b))
 
 
+@metric(
+    "How much data had been put into the caches, and how much of it was there for the first time?",
+    (
+        "Bytes of all copies that workers had got since the beginning of the run, as the mean over each step with the "
+        "lowest and highest value, which are those at its two ends."
+    ),
+    ("replicas", "files"),
+    level_columns(
+        "bytes",
+        "copies for all copies, files for the first copy of each file, made for the first copy of each file that a "
+        "task made",
+    ),
+    filters=("host",),
+    first=AS_IT_IS,
+)
+def copied_bytes(result, facts, a, b):
+    bounds, result.bucket_s = edges(a, b)
+
+    def make():
+        r = facts["replicas"].select("file", "start", "bytes").sort("start", maintain_order=True)
+        new = r.select(pl.col("file").is_first_distinct()).to_series()
+        made = r["file"].is_in(facts["files"].filter(pl.col("producer").is_not_null())["file"].implode())
+        size = r["bytes"].fill_null(0)
+        parts = {"copies": size, "files": size * new, "made": size * (new & made)}
+        lines = {name: np.append(0.0, np.cumsum(part.to_numpy())) for name, part in parts.items()}
+        return r["start"], (np.append(0.0, r["start"].to_numpy()), lines), r["bytes"].is_null()
+
+    start, lines, missing = result.once("copied bytes", make)
+    show_levels(result, in_buckets(lines, bounds, {name: [name] for name in lines[1]}), bounds)
+    result.counted = result.total = int(np.searchsorted(start.to_numpy(), b, side="right"))
+    if short := int(missing[: result.counted].sum()):
+        result.left_out.append([short, "copies of which the log does not say the size"])
+
+
 def open_copies(rows, **more):
     """The files, the moments, and the number of copies of the file from then on, in the order of the files.
     What is in more is counted at each moment by the rows of a rule that end then."""

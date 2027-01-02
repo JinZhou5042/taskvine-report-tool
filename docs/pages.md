@@ -153,6 +153,8 @@ A card that is made with `card()` itself gives `run` to it, like the others do. 
 * `unit` of a row is for values that are no counts. `core/units.js` has `bytes`, `speed`, `seconds` and `share`, each with the axis, the texts beside it, and the way in which the tooltip and the table write a value.
 * `pictureCard` of `core/picturecard.js` is for a picture over time whose height is no number, such as the machines below each other. It has the axis, the pointer, the keys and the window of the other plots. The top of the file says what the chart has to give.
 * A small choice of one card stands in the address as `pick=card.choice:value`. `buttons` in `core/more.js` draws the buttons, `picked` in `core/state.js` reads the choice, and `again: ["pick"]` asks or draws again after it. A choice that is not known is the first one.
+* `byWorker` of `views/workers.js` is a picture of one quantity of the metric `worker_map`, with a row for each worker. `marks/heatmap.js` draws the cells for it and for the machines over time.
+* `oneByOne` of `views/inorder.js` is a card with every value of some quantities in the order in which they came, and `panel` there is one such picture. A dot opens its task or file.
 * `first` in `core/more.js` shows the first rows of a long list. `inLog` of `core/evidence.js` opens lines of the debug log below a row, on every page.
 * `shade` and `key` in `core/ramp.js` are for amounts as colour. One colour of `style.json` gets paler toward the ground, so no second table of colours is needed.
 * `room` of a chart is about how high its card will be, in pixels. It holds the place until the first numbers come, so that only the cards that will be on the screen ask first.
@@ -162,7 +164,7 @@ A card that is made with `card()` itself gives `run` to it, like the others do. 
 
 `core/asking.js` does this for both kinds of card.
 
-* A page shows one view, so only the cards of that view ask. Where a view has several, those on the screen ask first and the others when they come near.
+* All cards of a page stand below each other. Those on the screen ask for their numbers first and the others when they come near, so a long page is as fast as the part of it that is seen. `room` is about how high a card will be before it has its numbers.
 * A question that is no longer needed is given up. The server cannot stop to work on it, so while the window is dragged, or a key or the wheel goes on, the cards draw the numbers that they have and ask when the hand rests for 150 ms or lets go. Whatever moves the window in small steps calls `hold` and `release` of `core/window.js`.
 * `data-seen` on the html element counts the cards on the screen that wait, and `data-busy` counts all work. The tests and the measuring wait for them. Work outside of a card calls `busy(1)` before and `busy(-1)` after it.
 
@@ -189,7 +191,7 @@ that calls `change({where: ...})`.
 * `link(kind, number, text)` gives a link that opens a `task`, a `worker` or a `file` by its number in the tables, or a `moment` in seconds. Without a text it writes the number, and without a number it gives the text alone. `fileLink(file, name)` cuts a long name. A machine has no number, so `machineLink(host, text)` takes its name.
 * `rows(list, where, text, window)` gives a link to the rows of a list in Lists, for example `rows("transfers", {result: ["failed"]}, "5,666 failed")`. `list` is a name in `LISTS` of `server/tables.py` and `where` names its columns, where `{from, to}` in the place of the values takes a range of numbers. A list can also be sorted by the lengths in `LENGTHS`, and `found_rows` there says what a number in the search means in each list. A link has to open exactly the rows that its number counts, and a browser test clicks all of them to see that. A number that counts what ended in the window gives `ended`, since the list has what touches the window without it.
 * A link that shows the whole run says so while a time range is chosen, and `core/open.js` adds these words.
-* `cardLink` gives a link to one view of a page. The rules in `insights/rules.py` name the `card` that answers a problem, and the page of the fact shows that card below its text.
+* `cardLink` gives a link to one view of a page. The rules in `insights/rules.py` name the `card` that answers a problem, and the text of the fact has a link to it.
 * `rich(text, hosts, told)` of `core/terms.js` makes links of the tasks and machines in a sentence, and gives the words of TaskVine their meaning at the pointer. A new word that a reader may not know gets a line in `TERMS`, and the help of each card that uses it explains it by itself.
 * `leads` of a chart is a list of `[list, where, text]`, and the card ends with a sentence that opens these rows, for example `[["attempts", {result: ["failed"]}, "attempts without success"]]`. Give it to every card that counts failures, workers that left, or errors, so that each of them leads to its lines.
 * `pageLink(name, text, window)` gives a link to another page, or nothing when there is no page of this name yet.
@@ -220,8 +222,8 @@ ended and why a worker left, with their colours, so that all lists say the same.
 
 ## Run, Lists and Compare
 
-* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all main numbers as a table, and the other checks, which are those that found nothing. Beside the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
-* A fact is a title that is itself a statement, its share of the core time or of its own kind, and one sentence with at most three numbers. Its view has the `details`, the links, the lines of the log and the chart that it belongs to. It never says why something happened, what to do, or what would have been. A test reads the texts of all rules and fails on words of guessing.
+* Run begins with the headline and Task Execution Details. Its other views are the cores, attempts and workers over time, the chain of steps before the end, all facts with everything that the log has about them, all main numbers as a table, and the other checks, which are those that found nothing. Beside the picture stands the bill, see below. The facts come from the metric `conclusions`, which also says of every rule whether it found nothing or could not judge. A rule that needs more than the log has says so, and the page never calls such a run healthy.
+* A fact is a title that is itself a statement, its share of the core time or of its own kind, and one sentence with at most three numbers. Below it stand the `details`, the lines of the log and the links, one of them to the chart that it belongs to. It never says why something happened, what to do, or what would have been. A test reads the texts of all rules and fails on words of guessing.
 * A word for a state, a reason or a time agrees with the code of TaskVine that writes the line. It has one place, which is `style.json` for names, `core/terms.js` for meanings, and `core/names.js` for values of tables. What is worked out and stands in no line of the log says so in `about` of its card.
 * A card with numbers of the whole run gives `whole: true` in `ask`, so that it does not follow the window and is not asked again. While a window is chosen the card says that it is about the whole run. A card of which only a part follows the window has its own sentence in `whole`.
 * `here(result)` of `core/window.js` ends a sentence such as No transfer ended. It names the filter too, unless the metric does not follow it. Without this the sentence would be read as one about all machines.
@@ -234,9 +236,11 @@ ended and why a worker left, with their colours, so that all lists say the same.
 
 ## The axis at the top
 
-`core/strip.js` puts it together. It stands on every page that follows the window and always shows the whole run. On Run, where the large picture is, it is only a track with the frame. On the other pages it has Task Execution Details of the whole run in small. A double click on it makes half of the time fill the charts, as on a chart.
+`core/strip.js` puts it together. It stands on every page that follows the window and always shows the whole run, so it asks its questions once, and again only for another filter. A double click on it makes half of the time fill the charts, as on a chart.
 
-* `marks/engine.js` has the one worker of a run that holds the attempts and paints, for the large picture and, with `sketch`, for the small one.
+* `marks/lanes.js` draws the lanes, which are listed in `LANES`. The first has the cores in each state, in the colours of Task Execution Details, so its area is the bill of the run over time. Below it are the tasks that waited in the queue, the attempts without success and the unplanned ends of connections. Each lane has a scale of its own, and the smallest mark of an event has 3 pixels. Unplanned are the groups `lost`, `closed`, `stopped` and `unknown` of `ends` in `style.json`, and the tooltip has the number of each group.
+* The tooltip says when the connections cannot follow the filter. The attempts are those of the workflow, unless the filter names a kind.
+* `marks/engine.js` has the one worker of a run that holds the attempts and paints.
 * `core/grips.js` is the frame with its two handles, for the mouse, a finger and the keys. `movement` and `step` of `core/window.js` make one step for the back button out of many small changes.
 * `core/typed.js` has the two fields that open with a click on the words, and `core/readtime.js` reads what is typed.
 * `clock` in the state makes the time marks of all charts say the time of the clock. A chart has nothing to do for it but to give the run to `timeTicks` and to draw again when `clock` changes. `stamp(t, step)` of `core/format.js` writes every moment on the pages in the time that was chosen, and `duration` writes a length of time. So a view never asks for `clock` itself. A sentence of an insight names its moments in the column `moments`, and `stamped` puts them into the text. Figures have the time since the start.
@@ -260,14 +264,14 @@ and paints, and `marks/timeline.js` has the steps as functions without a documen
 
 A page is an entry of `PAGES` in `web/main.js`. The name there is the one in the address, `title` is the word at the top, `views(run, facts)` gives its views, and `still` leaves out the axis for a page that is always about the whole run.
 
-The menu in the margin at the right lists the views, and one of them has the screen. `viewsOf(run, needs, list)` of `views/page.js` makes the list out of cards, `viewOf(spec)` makes one, and an entry with only a `head` is a heading in the menu. On Tasks, Workers and Data a fact is an entry below the view that it is about. The view that is open is `card` in the state, so it stands in the address and Back leads to the one before. Without it the first view is shown. Below 980 pixels the menu is one field.
+The menu in the margin at the right lists the views, which stand below each other on the page. It stays in sight, marks the view that is being read, and leads to each of them. This is software for scientists, so nothing of a page waits behind a click. `viewsOf(run, needs, list)` of `views/page.js` makes the list out of cards, `viewOf(spec)` makes one, and an entry with only a `head` is a heading in the menu. On Tasks, Workers and Data a fact is an entry below the view that it is about, and it leads to its text on Run. The view that somebody went to is `card` in the state, so it stands in the address and Back leads to the place before. Without it the page begins at its top. Below 980 pixels the menu is one field.
 
-| page | views, the first one opens |
+| page | views, from the top to the bottom |
 |---|---|
-| Run | Task Execution Details, cores, attempts and workers, what the length of the run was made of, all numbers, other checks, then the facts |
-| Tasks | how attempts ended, waiting tasks and idle cores, categories, durations, retries, progress, recovery and libraries, files between kinds of tasks |
-| Workers | the machines, the machines over time, workers connected and left, how long they stayed, those that were lost, idle cores, resources and disks |
-| Data | where the data went, data over time, files that cost the most, transfers between machines, caches, copies and lost files, sizes and speeds, the manager |
+| Run | Task Execution Details, cores, attempts and workers, what the length of the run was made of, what stands out, all numbers, other checks |
+| Tasks | how attempts ended, waiting tasks and idle cores, categories, durations, every attempt in order, retries, progress, attempts over time, recovery and libraries, files between kinds of tasks, tasks that need each other, groups of tasks that share files |
+| Workers | the machines, the machines over time, running attempts and attempts waiting for the manager by worker, workers connected and left, how long they stayed, those that were lost, idle cores, resources and disks |
+| Data | where the data went, data over time, files that cost the most, transfers between machines, transfers to and from each worker, caches, the cache of each worker, copies and lost files, sizes and speeds, every file in order, the manager |
 | Lists | one view for each list |
 | Compare | one view for each other run |
 
@@ -277,7 +281,7 @@ The area of Task Execution Details is core time. Pressed together it is one colu
 
 A click on a part shows only this part in the picture, and a second click all of them, as in every legend (`core/legend.js`). With Ctrl, Cmd or Shift a click takes one away or brings it back.
 
-A chart has one place. Only the view of a fact shows a card again, because the fact is about it. A chart that says nothing for a run is one sentence. So there are no bars of attempts when 99% of the tasks were sent once and no picture of the disks when less than 1% of each was in use.
+A chart has one place. A chart that says nothing for a run is one sentence. So there are no bars of attempts when 99% of the tasks were sent once and no picture of the disks when less than 1% of each was in use.
 
 `missing(run, needs)` of `views/page.js` says what a whole run does not have, such as a worker. The page then has this sentence alone. It reads `counts`, which the answer about a run has, so nothing else is asked.
 
@@ -354,5 +358,5 @@ them again from the tables when the summary does not have them. Then look at the
 
 - A row of a time card without any value is one line with its sentence `nothing`, without axes. Its legend stays only while one of its lines is switched off. Counts have marks only at whole numbers. A histogram whose values lie in one bar is a sentence.
 - Bars are at most 24 pixels wide over time and at most 60 in a histogram.
-- A print has the view that is shown. Before it every card draws itself for the width of the paper, so a new kind of card has to give its paint function to `printing`.
+- A print has all views of the page. Before it every card draws itself for the width of the paper, so a new kind of card has to give its paint function to `printing`.
 - Times of attempts and waits are those of workflow tasks, unless the filter names a kind.

@@ -25,7 +25,7 @@ function inList(what, more = {}) {
   return {page: "explorer", find: {list, pick: {...rowsOfCard(what), ...more}, ended: true, sort: `-${column}`}};
 }
 
-let last = {};                  // the last answer, {key, row}
+const last = new Map();         // the last answer of each time, {key, row}
 
 // Opens the rows of one bar
 export const openBar = (what, {low, high}) => change(inList(what, {[LISTS[what].column]: {from: low, to: high}}));
@@ -37,8 +37,8 @@ export function longest(run, what) {
   const name = r => list === "attempts" ? [link("attempt", r.attempt, `attempt ${id(r.try)} of task ${id(r.task)}`)] : list === "waits" ? ["before ", link("task", r.task, `attempt ${id(r.try)} of task ${id(r.task)}`)] : [link("task", r.task, `task ${id(r.task)}`)];
   const query = {...window, where, ended: 1, sort: `-${column}`, size: 1}, key = JSON.stringify([run.version, list, query]);
   const fill = row => node.replaceChildren(...row ? [h("span", {}, `The longest one is ${duration(row[column])}, `, name(row), ".  "), to(inList(what), {title: "Show these rows in Lists"}, "List all, the longest first"), "."] : []);
-  if (last.key === key) { fill(last.row); return node; }               // a print waits for nothing
+  if (last.get(what)?.key === key) { fill(last.get(what).row); return node; }               // a print waits for nothing
   busy(1);
-  api.table(run, list, query).then(found => { last = {key, row: api.rowsOf(found)[0]}; fill(last.row); }, () => node.replaceChildren()).finally(() => busy(-1));                 // the bars do not need this sentence
+  api.table(run, list, query).then(found => { const [row] = api.rowsOf(found); last.set(what, {key, row}); fill(row); }, () => node.replaceChildren()).finally(() => busy(-1));                 // the bars do not need this sentence
   return node;
 }

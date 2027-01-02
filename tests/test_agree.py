@@ -183,6 +183,14 @@ def idle_cores_asked_for(ask):
     }
 
 
+def attempts_at_workers(ask):
+    """The mean of them.  The stages of an attempt leave nothing out."""
+    return {
+        "load": ask.sum("load", "mean", of("series", "at the workers"), table="whole"),
+        "stages": ask.sum("attempt_stages", "mean", table="whole"),
+    }
+
+
 THINGS = {
     "attempts without success": attempts_without_success,
     "attempts of machines without success": attempts_of_machines,
@@ -197,6 +205,7 @@ THINGS = {
     "idle cores": functools.partial(core_time, "idle", ["idle"], "idle_core_s"),
     "cores without success": functools.partial(core_time, "lost", ["failed"], "lost_core_s"),
     "idle cores asked for": idle_cores_asked_for,
+    "attempts at the workers": attempts_at_workers,
 }
 
 

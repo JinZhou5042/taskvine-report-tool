@@ -350,7 +350,11 @@ def the_tasks_page(facts, text, page):
     assert {name: causes.get(name) for name in listed} == listed
 
     # The phases
-    spent = {row[0]: row[2:6] for row in page["times"]["rows"] if len(row) == 7}
+    spent = {
+        row[0]: [cell.replace("< ", "less than ") for cell in row[2:6]]
+        for row in page["times"]["rows"]
+        if len(row) == 7
+    }
     for name, long in (
         ("waiting", "waiting in the queue"),
         ("sent", "sent, not begun"),
