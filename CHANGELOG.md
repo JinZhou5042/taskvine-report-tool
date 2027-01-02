@@ -1,5 +1,35 @@
 # Changelog
 
+## 2027.1.0 - 2027-01-01
+
+The tool was written again from the start. It has new pages, one command and a new parser.
+
+### New
+
+- The report says in words what stands out, how much core time each finding touches, and which lines of the log show it. `vine_report RUN --summary` prints this in the terminal.
+- Everything comes from the debug log alone. Every line of the log is known or is counted as unknown, and the numbers are checked against each other.
+- The pages Run, Tasks, Workers, Data, Lists and Compare. Where the core time went stands beside the drawing of what every core did, and the list of runs has a small picture of each run. A window of time and a filter hold for all of them, and the address of a page has everything that was chosen.
+- An axis at the top of the pages shows for the whole run how busy the cores were, when attempts ended without success, and when workers were lost. The window is chosen in it with the mouse, a finger, the keys, or by typing its start and its end, and all time marks can show the clock time.
+- `vine_report --export` draws figures for papers as PDF, SVG or PNG, and writes their numbers and whole lists as csv files. The name of a file says which part of the run it is about.
+- A log is read when it is opened for the first time, and the result is kept in `.vine-report` beside `vine-logs`. Cut and damaged logs, logs of running managers, and logs with several managers can be read.
+- A scanner in C reads the log, and one in Python does the same where there is no compiler.
+- Nothing is loaded from the internet, and the server can only be reached from its own machine unless `--host` says something else.
+
+### Gone
+
+- The commands `vine_parse` and `vine_export`. `vine_report` is the only command. It parses a log when that is needed, `--parse` only parses, and `--export` writes figures.
+- The options `--templates`, `--logs-dir` and all that chose how much data is left out. The command takes a path now, and an old option says what to do instead.
+- The folders `csv-files`, `pkl-files` and `svg-files`. Old ones are not read and not deleted. `vine_report --export --csv` and `--tables` write csv files when you want them.
+- `/api/v1` and the old addresses of the pages.
+- The HTML file and the long picture of the old `vine_export`.
+- The logs `transactions`, `performance` and `taskgraph` are not read any more.
+
+### Changed
+
+- Python 3.10 to 3.14 on Linux and macOS, with Flask, Waitress, Polars, NumPy and Matplotlib as the only packages that are needed. Polars has to be 1.42 or newer.
+- The package says GPL version 2 everywhere, as `COPYING` always did. It has only the parts of D3 that the pages use, without the palettes of ColorBrewer, whose license does not go with that.
+- The conda package belongs to one system and one version of Python, since it has the scanner in C.
+
 ## 2026.8.2 - 2026-08-22
 
 ### Added

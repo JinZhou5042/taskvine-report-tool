@@ -1,0 +1,89 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "taskvine-report-tool"
+dynamic = ["version"]
+description = "Shows what stands out in a TaskVine run, from its debug log alone"
+readme = "README.md"
+license = "GPL-2.0-only"
+license-files = ["COPYING", "taskvine_report/web/vendor/*.LICENSE.txt", "taskvine_report/web/fonts/*.LICENSE.txt"]
+authors = [{name = "Collaborative Computing Lab (CCL), University of Notre Dame", email = "jzhou24@nd.edu"}]
+keywords = ["taskvine", "workflow", "debug log", "visualization", "distributed computing"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS",
+    "Programming Language :: C",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering",
+    "Topic :: System :: Distributed Computing",
+    "Topic :: System :: Monitoring",
+]
+requires-python = ">=3.10"
+# Why each lower bound is what it is stands in BUILD_DEPLOY_GUIDE.md.  The conda recipe says the same.
+dependencies = [
+    "flask>=3.0,<4",
+    "waitress>=3.0.1,<4",
+    "polars>=1.42,<3",
+    "numpy>=1.22,<3",
+    "matplotlib>=3.6,<4",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<10"]
+
+[project.scripts]
+vine_report = "taskvine_report.cli:report"
+
+[project.urls]
+Repository = "https://github.com/cooperative-computing-lab/taskvine-report-tool"
+Issues = "https://github.com/cooperative-computing-lab/taskvine-report-tool/issues"
+TaskVine = "https://ccl.cse.nd.edu/software/taskvine/"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = {attr = "taskvine_report.__version__"}
+
+[tool.setuptools.packages.find]
+include = ["taskvine_report*"]
+namespaces = false
+
+[tool.setuptools.package-data]
+taskvine_report = ["style.json", "web/**/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.cibuildwheel]
+build = "cp310-* cp311-* cp312-* cp313-* cp314-*"
+skip = "*-musllinux* *_i686"
+build-frontend = "build"
+# A wheel without the scanner would be built without an error, so its import is the test
+test-command = "python -c \"import taskvine_report.grammar._scan, taskvine_report._rows, taskvine_report.server\" && vine_report {project}/tests/fixtures/producer-logs/fork-lose-worker --summary"
+
+[tool.cibuildwheel.macos]
+archs = ["x86_64", "arm64"]
+
+# Only for those who change the code, see docs/develop.md
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+extend-exclude = ["*.md", "examples"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "W"]
+ignore = ["E731"]               # a short function inside of another one can be a lambda with a name
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/write_contract.py" = ["E501"]          # it writes long lines of Markdown

@@ -1,12 +1,18 @@
 {
-  "name": "taskvine-report-tool-e2e",
+  "name": "taskvine-report-tool-tests",
   "private": true,
+  "license": "GPL-2.0-only",
   "scripts": {
-    "test:e2e": "playwright test",
-    "test:js": "node --test tests/js/*.test.mjs"
+    "test:web": "node --test tests/web/*.test.mjs && playwright test -c tests/web/playwright.config.mjs",
+    "vendor": "node scripts/build_d3.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.62.1",
-    "d3": "7.9.0"
+    "d3-array": "3.2.4",
+    "d3-color": "3.1.0",
+    "d3-format": "3.1.0",
+    "d3-interpolate": "3.0.1",
+    "d3-scale": "4.0.2",
+    "esbuild": "0.28.2"
   }
 }

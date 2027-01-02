@@ -1,0 +1,131 @@
+{
+  "font": "'Fira Sans', system-ui, sans-serif",
+  "text": {"small": 13, "body": 15, "head": 22},
+  "colour": {
+    "page": {"light": "#f6f7f8", "dark": "#0f1113"},
+    "card": {"light": "#ffffff", "dark": "#16181b"},
+    "edge": {"light": "#e1e5e9", "dark": "#2a2e33"},
+    "grid": {"light": "#eceff2", "dark": "#24282d"},
+    "axis": {"light": "#b6bec7", "dark": "#4a5159"},
+    "control": {"light": "#8a95a1", "dark": "#6b747e"},
+    "text": {"light": "#1c2126", "dark": "#e8eaed"},
+    "quiet": {"light": "#59636e", "dark": "#a3abb5"},
+    "hover": {"light": "#eef1f4", "dark": "#22262b"},
+    "focus": {"light": "#1f5fa8", "dark": "#7ab3ec"},
+    "alert": {"light": "#fdf3dc", "dark": "#33290f"},
+    "success": {"light": "#4682b4", "dark": "#55a6da"},
+    "failed": {"light": "#be2323", "dark": "#e95a42"},
+    "failed-2": {"light": "#8a2a98", "dark": "#e069a3"},
+    "failed-3": {"light": "#dc7440", "dark": "#da9f72"},
+    "reason-start": {"light": "#4b0a7a", "dark": "#c591f2"},
+    "reason-fetch": {"light": "#2a6b22", "dark": "#629036"},
+    "reason-exit": {"light": "#661e04", "dark": "#945818"},
+    "reason-other": {"light": "#14142b", "dark": "#c2c2c3"},
+    "cancelled": {"light": "#ad6787", "dark": "#925b88"},
+    "waiting": {"light": "#c48108", "dark": "#d2a22c"},
+    "recovery": {"light": "#9263e5", "dark": "#8561ec"},
+    "transfer": {"light": "#0d936d", "dark": "#2fb39c"},
+    "transfer-low": {"light": "#c4e4da", "dark": "#23423d"},
+    "transfer-mid": {"light": "#7cc3b0", "dark": "#277969"},
+    "idle": {"light": "#d9dee3", "dark": "#363c43"},
+    "other": {"light": "#b3bdc8", "dark": "#4f5963"},
+    "harmless": {"light": "#8f94a3", "dark": "#566774"},
+    "neutral": {"light": "#525c67", "dark": "#8b8782"},
+    "limit": {"light": "#30353a", "dark": "#c9d0d8"}
+  },
+  "opacity": {"success": 0.88},
+  "print": {"texture": {"failed": "/", "failed-2": "x", "failed-3": "\\", "recovery": "\\", "harmless": "-", "cancelled": "-", "waiting": "|"}, "stripe": 0.25, "width": 0.4, "darker": {"failed": 0.78, "neutral": 0.7}},
+  "ends": {
+    "lost": ["lost", "send failed"], "closed": ["kicked", "keeps failing", "too slow", "no heartbeat", "bad message", "evicted", "rejected"], "stopped": ["disk full", "memory full", "disk error", "wall time", "vacated"],
+    "planned": ["idle exit", "released", "turned away"], "unknown": ["unknown"]
+  },
+  "names": {
+    "core_use": {
+      "useful": ["in attempts that succeeded", "success"], "lost": ["in attempts without success", "failed"], "cancelled": ["in attempts with no result taken", "cancelled"], "unfinished": ["in attempts not finished", "neutral"],
+      "waiting": ["finished, waiting for the manager", "waiting"], "idle": ["idle", "idle"], "in use": ["in use", "success"], "connected": ["connected", "limit"], "other": ["other attempts", "other"]
+    },
+    "core_states": {
+      "success": ["succeeded", "success"], "recovery": ["recovery attempts that succeeded", "recovery"], "failed": ["without success", "failed"], "cancelled": ["no result taken", "cancelled"], "unfinished": ["not finished", "neutral"],
+      "waiting": ["sent or finished, waiting", "waiting"], "idle": ["idle", "idle"], "other": ["other attempts", "other"], "connected": ["connected", "limit"],
+      "worker lost": ["worker gone", "failed"], "forsaken": ["given back by the worker", "reason-start"], "output not fetched": ["result not fetched", "reason-fetch"], "exit code": ["status not 0", "reason-exit"], "other reason": ["other reasons", "reason-other"]
+    },
+    "attempts_ended": {
+      "success": ["succeeded", "success"], "failed": ["without success", "failed"], "recovery": ["recovery attempts that succeeded", "recovery"], "cancelled": ["no result taken", "cancelled"],
+      "recovery failed": ["recovery attempts without success", "recovery", "hatched"],
+      "worker lost": ["worker gone", "failed"], "forsaken": ["given back by the worker", "reason-start"], "output not fetched": ["result not fetched", "reason-fetch"],
+      "send failed": ["could not be sent", "failed-2"], "exit code": ["status not 0", "reason-exit"], "signal": ["signal", "reason-exit", "hatched"], "input missing": ["input missing", "failed", "hatched"], "input lost": ["temporary input lost", "failed-3", "hatched"], "output missing": ["output missing", "failed-3", "hatched"], "stdout missing": ["standard output cut", "failed-2", "hatched"], "resource limit": ["resource limit", "failed", "hatched"], "sandbox full": ["sandbox full", "failed-3", "hatched"], "end time": ["end time", "failed-2", "hatched"], "wall time": ["wall time", "failed", "hatched"], "monitor error": ["monitor error", "failed-3", "hatched"], "output transfer": ["output not stored", "failed-2", "hatched"], "fixed location": ["no worker had a fixed input", "failed", "hatched"], "library missing": ["library missing", "failed-3", "hatched"], "library exit": ["library exit", "failed-2", "hatched"], "retries used up": ["retries used up", "failed", "hatched"], "too slow": ["ended by the manager for its run time", "failed-3", "hatched"], "unknown": ["unknown", "failed-2", "hatched"]
+    },
+    "workers_connected": {"connected": ["connected", "neutral"]},
+    "wait_states": {
+      "no worker": ["no worker was connected", "neutral"], "all in use": ["all cores of the connected workers were in use", "neutral"], "some free": ["a connected worker had a free core", "neutral"], "no wait": ["it lasted 0 s", "neutral"]
+    },
+    "last_steps": {
+      "lost": ["in attempts without success", "failed"], "cancelled": ["in attempts with no result taken", "cancelled"], "running": ["running", "success"], "waiting": ["waiting in the queue", "neutral"], "sent": ["sent, not begun", "success", "hatched"], "retrieving": ["finished, waiting for the manager", "waiting"],
+      "not submitted yet": ["before the submission of a task", "other"], "after the last task": ["after the last end of a task that had been sent", "other", "hatched"], "no task ended": ["no task ended", "neutral", "hatched"]
+    },
+    "phases": {
+      "waiting": ["waiting in the queue", "neutral"], "sent": ["sent, not begun", "success", "hatched"], "execution": ["running", "success"], "retrieval": ["finished, waiting for the manager", "waiting"]
+    },
+    "result": {"success": ["succeeded", "success"], "failed": ["without success", "failed"], "unfinished": ["not finished", "neutral"], "cancelled": ["no result taken", "cancelled"]},
+    "task_result": {"success": ["succeeded", "success"], "failed": ["failed", "failed"], "unfinished": ["not finished", "neutral"], "cancelled": ["no result taken", "cancelled"]},
+    "end_reason": {"null": ["still there", "neutral"], "stopped": ["ended after kill", "neutral"], "ended": ["ended at the worker", "neutral"], "given back": ["given back by the worker", "neutral"], "worker left": ["its worker was gone", "failed"]},
+    "how": {"ok": ["worked", "transfer"], "given up": ["the manager gave the copy up", "failed"], "worker left": ["its worker was gone", "failed"], "not there": ["the worker did not have it", "neutral"], "unfinished": ["not finished", "neutral"]},
+    "queue_ends": {"failed": ["failed", "failed"], "cancelled": ["no result taken", "cancelled"]},
+    "numbers": {
+      "tasks for each second": ["tasks that succeeded for each second", "success"], "data for each task": ["data moved to workers for each task", "transfer"], "time without workers": ["time with no worker connected", "neutral"],
+      "useful": ["in attempts that succeeded", "success"], "lost": ["in attempts without success", "failed"], "cancelled": ["in attempts with no result taken", "cancelled"], "waiting": ["finished, waiting for the manager", "waiting"], "failed attempts": ["attempts without success", "failed"],
+      "worker lost": ["attempts whose worker was gone", "failed"], "forsaken": ["attempts given back by the worker", "failed"], "other failures": ["other attempts without success", "failed"],
+      "lost connections": ["connections that were lost", "failed"], "closed connections": ["connections closed by the manager", "failed"], "stopped workers": ["connections ended by the worker", "failed"], "end in lost attempts": ["attempts without success in the last chain of steps", "failed"], "inputs already there": ["inputs that needed no new transfer", "neutral"],
+      "tasks without an end": ["tasks not finished", "neutral"], "unfinished": ["in attempts not finished", "neutral"], "last tenth": ["the last tenth of the tasks", "neutral"]
+    },
+    "joins_leaves": {
+      "null": ["still connected when the log ended", "neutral"],
+      "joined": ["connected", "neutral"], "unknown": ["reason not known", "neutral", "hatched"], "lost": ["lost", "failed"], "kicked": ["closed after failed transfers", "failed-2"], "too slow": ["closed for the run time of a task", "failed-3"], "keeps failing": ["closed for giving tasks back", "failed-3"], "bad message": ["message that the manager could not read", "failed-3"], "no heartbeat": ["closed without a sign of life", "failed-3"], "evicted": ["closed by the manager on purpose", "failed-3"], "rejected": ["turned away at the beginning", "failed-3"],
+      "disk full": ["worker used more disk than it offered", "failed-3"], "memory full": ["worker used more memory than it offered", "failed-3"], "disk error": ["disk smaller than the worker offered", "failed-3"], "wall time": ["worker at the end of its time", "failed-3"], "vacated": ["worker stopped by a signal", "failed-3"],
+      "send failed": ["lost while a task was sent to it", "failed-3"], "idle exit": ["asked to leave when idle", "harmless"], "released": ["told to disconnect", "harmless", "hatched"], "turned away": ["turned away, max-workers reached", "harmless"]
+    },
+    "load": {
+      "runs and succeeds": ["succeeded", "success"], "runs and fails": ["without success", "failed"], "runs and is not taken": ["no result taken", "cancelled"], "runs and never ends": ["not finished", "neutral"],
+      "recovery runs": ["recovery attempts", "recovery"], "waits for retrieval": ["finished, waiting for the manager", "waiting"],
+      "queued tasks": ["tasks", "neutral"], "queued recovery": ["recovery tasks", "recovery"], "connected cores": ["connected cores", "limit"]
+    },
+    "idle_states": {
+      "tasks waited": ["asked for by waiting tasks", "neutral"],
+      "never used": ["not asked for, at a worker that never got a task", "harmless", "hatched"], "no task waited": ["not asked for, at another worker", "harmless"]
+    },
+    "machine_map": {"busy": ["in use", "neutral"], "lost": ["in attempts without success", "failed"], "idle": ["idle", "idle"]},
+    "lifetimes": {
+      "lost": ["lost", "failed"], "kicked": ["closed after failed transfers", "failed-2"], "too slow": ["closed for the run time of a task", "failed-3"], "keeps failing": ["closed for giving tasks back", "failed-3"], "bad message": ["message that the manager could not read", "failed-3"], "no heartbeat": ["closed without a sign of life", "failed-3"], "evicted": ["closed by the manager on purpose", "failed-3"], "rejected": ["turned away at the beginning", "failed-3"],
+      "disk full": ["worker used more disk than it offered", "failed-3"], "memory full": ["worker used more memory than it offered", "failed-3"], "disk error": ["disk smaller than the worker offered", "failed-3"], "wall time": ["worker at the end of its time", "failed-3"], "vacated": ["worker stopped by a signal", "failed-3"], "never used": ["never got a task", "neutral"], "until the end": ["until the end of the log", "limit"], "stayed to the end": ["still connected at the end", "limit", "hatched"], "unknown": ["reason not known", "neutral", "hatched"],
+      "send failed": ["lost while a task was sent to it", "failed-3"], "idle exit": ["asked to leave when idle", "harmless"], "released": ["told to disconnect", "harmless", "hatched"], "turned away": ["turned away, max-workers reached", "harmless"]
+    },
+    "disk_use": {"max": ["largest part in use", "limit"], "p90": ["90% of the disks are below", "harmless"], "p50": ["median", "neutral"]},
+    "throughput": {
+      "manager to worker, needed": ["files that a task needed", "transfer"], "worker to worker, needed": ["files that a task needed", "transfer"], "worker to worker, extra copy": ["copies that no task asked for", "transfer", "hatched"],
+      "url to worker, needed": ["files that a task needed", "transfer"], "url to worker, extra copy": ["copies that no task asked for", "transfer", "hatched"], "worker to manager, result": ["results", "transfer"], "worker to manager, stdout": ["standard output", "harmless"],
+      "worker to manager, checkpoint": ["checkpoints", "transfer", "hatched"]
+    },
+    "transfers_open": {"moving": ["fetch under way", "transfer"], "waiting": ["asked for, not begun", "neutral"], "fails": ["failed later", "failed"]},
+    "peer_transfers": {
+      "needed ok": ["files that a task needed", "transfer"], "extra copy ok": ["copies that no task asked for", "transfer", "hatched"], "needed failed": ["needed, failed", "failed"], "extra copy failed": ["copies that no task asked for, failed", "failed", "hatched"],
+      "worker left": ["the worker that received it left", "failed"]
+    },
+    "routes": {
+      "manager to worker": ["From the manager to workers", "transfer"], "worker to worker": ["Between workers", "transfer"], "url to worker": ["From urls to workers", "transfer"], "worker to manager": ["From workers to the manager", "transfer"],
+      "needed": ["a task needed it", "transfer"], "extra copy": ["a copy that no task asked for", "transfer", "hatched"], "result": ["a result", "transfer"], "stdout": ["standard output", "harmless"], "checkpoint": ["a checkpoint", "transfer", "hatched"]
+    },
+    "cache_hits": {
+      "cached": ["needed no new transfer", "neutral"], "worker to worker": ["from another worker", "transfer"], "manager to worker": ["from the manager", "transfer"], "url to worker": ["from a url", "transfer"]
+    },
+    "distribution": {
+      "execution": ["Running", "success"], "waiting": ["In the queue", "neutral"], "response": ["From submission to result", "neutral"], "time until lost": ["Until a failure", "failed"], "retrieval": ["Waiting for the manager", "waiting"],
+      "input size": ["Files of the program", "neutral"], "output size": ["Files that tasks made", "neutral"], "transfer speed": ["Speed between workers", "transfer"], "retention": ["Time that files were kept", "neutral"]
+    },
+    "host_matrix": {"speed": ["speed", "transfer"], "failed": ["failed", "failed"], "small": ["only small files", "harmless"]},
+    "copies": {"0 copies": ["none, lost", "failed"], "1 copy": ["1 copy", "transfer-low", "edged"], "2 copies": ["2 copies", "transfer-mid", "edged"], "3 or more copies": ["3 or more copies", "transfer"]},
+    "files_lost": {"lost": ["lost their last copy", "failed"], "at the end": ["lost after the last attempt", "harmless"], "back": ["there again", "recovery"]},
+    "cached_bytes": {"temp": ["temporary files", "harmless"], "file": ["files of the program", "neutral"], "buffer": ["buffers", "harmless", "hatched"], "url": ["from urls", "transfer"], "mini task": ["mini tasks", "neutral", "hatched"], "unknown": ["kind not known", "other", "hatched"]},
+    "distinct_bytes": {"one copy": ["one copy of each file", "limit"]},
+    "manager": {"sending": ["sending files", "transfer"], "fetching": ["fetching results", "transfer", "hatched"], "longest": ["longest answer", "harmless"], "median": ["median answer", "neutral"]}
+  }
+}

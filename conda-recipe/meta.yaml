@@ -1,75 +1,53 @@
-{% set name = "taskvine-report-tool" %}
-{% set version = "2026.8.0" %}
+# The version and nothing else comes from the code.  The C scanner makes the package belong to one system and one Python.
+{% set version = load_file_regex(load_file="../taskvine_report/__init__.py", regex_pattern='__version__ = "([^"]+)"', from_recipe_dir=True).group(1) %}
 
 package:
-  name: {{ name|lower }}
+  name: taskvine-report-tool
   version: {{ version }}
 
 source:
-  path: ../
+  path: ..
 
 build:
-  noarch: python
-  script: "{{ PYTHON }} -m pip install . -vv"
   number: 0
+  skip: true  # [win or py<310]
+  script: {{ PYTHON }} -m pip install . -vv --no-deps --no-build-isolation
   entry_points:
-    - vine_parse = taskvine_report.vine_parse.parse:main
-    - vine_report = taskvine_report.vine_report.report:main
-    - vine_export = taskvine_report.vine_export.export:main
+    - vine_report = taskvine_report.cli:report
 
 requirements:
+  build:
+    - {{ compiler('c') }}
   host:
-    - python >=3.10
+    - python
     - pip
-    - setuptools
-    - python-graphviz
-    - tqdm
-    - bitarray
-    - cloudpickle
-    - rich
-    - flask
-    - pytz
-    - polars >=0.20
-    - pyarrow
-    - numpy
-    - matplotlib
+    - setuptools >=77
   run:
-    - python >=3.10
-    - flask
-    - cloudpickle
-    - rich
-    - tqdm
-    - bitarray
-    - pytz
-    - python-graphviz
-    - polars >=0.20
-    - pyarrow
-    - numpy
-    - matplotlib
+    - python
+    - flask >=3.0,<4
+    - waitress >=3.0.1,<4
+    - polars >=1.42,<3
+    - numpy >=1.22,<3
+    - matplotlib-base >=3.6,<4
 
 test:
   imports:
-    - taskvine_report
-    - taskvine_report.vine_parse
-    - taskvine_report.vine_report
-    - taskvine_report.vine_report.routes
-    - taskvine_report.vine_export
+    - taskvine_report.grammar._scan
+    - taskvine_report._rows
+    - taskvine_report.server
+    - taskvine_report.figures
   commands:
-    - vine_parse --help
     - vine_report --help
-    - vine_export --help
+    - vine_report --export --list
 
 about:
   home: https://github.com/cooperative-computing-lab/taskvine-report-tool
-  license: MIT
-  license_family: MIT
-  license_file: COPYING
-  summary: "Visualization and analysis tool for TaskVine execution logs"
-  description: |
-    TaskVine Report Tool provides visualization and analysis capabilities
-    for TaskVine execution logs, enabling users to monitor and analyze
-    distributed computing workflows.
-  doc_url: https://ccl.cse.nd.edu/software/taskvine/
+  license: GPL-2.0-only
+  license_family: GPL2
+  license_file:
+    - COPYING
+    - taskvine_report/web/vendor/d3.LICENSE.txt
+  summary: Says what went wrong in a TaskVine run, from its debug log alone
   dev_url: https://github.com/cooperative-computing-lab/taskvine-report-tool
 
 extra:
